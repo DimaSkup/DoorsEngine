@@ -77,8 +77,8 @@
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <LinkIncremental>true</LinkIncremental>
-    <IncludePath>$(WindowsSDK_IncludePath);$(DXSDK_DIR)Include\;$(VC_IncludePath);$(SolutionDir)Core\;$(SolutionDir)Core\UI\;$(SolutionDir)Core\ImGuizmo\;$(SolutionDir)ECS;$(SolutionDir)ImGui\;$(SolutionDir)Render;$(SolutionDir)Image\;$(SolutionDir)DirectXTex\;$(SolutionDir)Linking\include;$(SolutionDir)Shared\</IncludePath>
-    <LibraryPath>$(DXSDK_DIR)Lib\x64;$(VC_LibraryPath_x64);$(WindowsSDK_LibraryPath_x64);$(NETFXKitsDir)Lib\um\x64;$(SolutionDir)Lib\$(Platform)\$(Configuration);$(SolutionDir)Linking\lib</LibraryPath>
+    <IncludePath>$(WindowsSDK_IncludePath);$(VC_IncludePath);$(DXSDK_DIR)Include\;$(SolutionDir);$(SolutionDir)external\include;$(SolutionDir)Core\;$(SolutionDir)Shared\;$(SolutionDir)Render\;$(SolutionDir)Core\UI\Editor\;$(SolutionDir)Core\ImGuizmo\;$(SolutionDir)ImGui\;$(SolutionDir)Image\;$(SolutionDir)DirectXTex\</IncludePath>
+    <LibraryPath>$(DXSDK_DIR)Lib\x64;$(VC_LibraryPath_x64);$(WindowsSDK_LibraryPath_x64);$(NETFXKitsDir)Lib\um\x64;$(SolutionDir)Lib\$(Platform)\$(Configuration);$(SolutionDir)external\lib</LibraryPath>
     <ExternalIncludePath>$(VC_IncludePath);$(WindowsSDK_IncludePath);</ExternalIncludePath>
     <OutDir>$(SolutionDir)Lib\$(IntDir)</OutDir>
     <TargetName>$(ProjectName)_d</TargetName>
@@ -88,8 +88,8 @@
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <LinkIncremental>false</LinkIncremental>
-    <IncludePath>$(WindowsSDK_IncludePath);$(DXSDK_DIR)Include\;$(VC_IncludePath);$(SolutionDir)Core;$(SolutionDir)Core\UI;$(SolutionDir)Core\ImGuizmo\;$(SolutionDir)ECS;$(SolutionDir)ImGui\;$(SolutionDir)Render;$(SolutionDir)Image\;$(SolutionDir)DirectXTex\;$(SolutionDir)Linking\include;$(SolutionDir)Shared\</IncludePath>
-    <LibraryPath>$(DXSDK_DIR)Lib\x64;$(VC_LibraryPath_x64);$(WindowsSDK_LibraryPath_x64);$(NETFXKitsDir)Lib\um\x64;$(SolutionDir)Lib\$(Platform)\$(Configuration);$(SolutionDir)Linking\lib</LibraryPath>
+    <IncludePath>$(WindowsSDK_IncludePath);$(DXSDK_DIR)Include\;$(VC_IncludePath);$(SolutionDir);$(SolutionDir)external\include;$(SolutionDir)Core;$(SolutionDir)Core\UI\Editor\;$(SolutionDir)Core\ImGuizmo\;$(SolutionDir)ImGui\;$(SolutionDir)Render;$(SolutionDir)Image\;$(SolutionDir)DirectXTex\;$(SolutionDir)Shared\;$(IncludePath)</IncludePath>
+    <LibraryPath>$(DXSDK_DIR)Lib\x64;$(VC_LibraryPath_x64);$(WindowsSDK_LibraryPath_x64);$(NETFXKitsDir)Lib\um\x64;$(SolutionDir)Lib\$(Platform)\$(Configuration);$(SolutionDir)external\lib</LibraryPath>
     <ExcludePath>$(ExcludePath)</ExcludePath>
     <OutDir>$(SolutionDir)Lib\$(IntDir)</OutDir>
   </PropertyGroup>
@@ -381,12 +381,22 @@ if not exist "$(SolutionDir)build\$(IntDir)data\shaders\input_layouts.json"   xc
     </Lib>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="Collision\collision.cpp" />
     <ClCompile Include="CoreCommon\pch.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>
       <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">pch.h</PrecompiledHeaderFile>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Create</PrecompiledHeader>
       <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Release|x64'">pch.h</PrecompiledHeaderFile>
     </ClCompile>
+    <ClCompile Include="CoreCommon\sys.cpp">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="CoreCommon\sys_state.cpp">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="Engine\ecs_facade.cpp" />
     <ClCompile Include="Engine\event_handler.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
@@ -445,8 +455,13 @@ if not exist "$(SolutionDir)build\$(IntDir)data\shaders\input_layouts.json"   xc
       <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
       </PrecompiledHeaderFile>
     </ClCompile>
-    <ClCompile Include="Render\debug_draw_manager.cpp" />
-    <ClCompile Include="Render\r_debug_draw.cpp" />
+    <ClCompile Include="Render\color_pass.cpp" />
+    <ClCompile Include="Render\debug_draw_mgr.cpp" />
+    <ClCompile Include="Render\debug_pass.cpp" />
+    <ClCompile Include="Render\depth_pass.cpp" />
+    <ClCompile Include="Render\editor_pass.cpp" />
+    <ClCompile Include="Render\post_fx_pass.cpp" />
+    <ClCompile Include="Render\shadow_pass.cpp" />
     <ClCompile Include="Sound\direct_sound.cpp" />
     <ClCompile Include="Sound\sound.cpp" />
     <ClCompile Include="Sound\sound_mgr.cpp" />
@@ -466,10 +481,6 @@ if not exist "$(SolutionDir)build\$(IntDir)data\shaders\input_layouts.json"   xc
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="Render\r_data_preparator.cpp">
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
-    </ClCompile>
     <ClCompile Include="Render\frame_buffer.cpp" />
     <ClCompile Include="Timers\cpuclass.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Use</PrecompiledHeader>
@@ -477,43 +488,44 @@ if not exist "$(SolutionDir)build\$(IntDir)data\shaders\input_layouts.json"   xc
     <ClCompile Include="Engine\engine.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Use</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="UI\Editor\Debug\ui_debug_control.cpp" />
-    <ClCompile Include="UI\Editor\EditorPanelElement\ui_materials_browser.cpp" />
-    <ClCompile Include="UI\Editor\EditorPanelElement\ui_models_browser.cpp" />
-    <ClCompile Include="UI\Editor\EditorPanelElement\ui_r_states_controller.cpp" />
-    <ClCompile Include="UI\Editor\EditorPanelElement\ui_textures_browser.cpp" />
-    <ClCompile Include="UI\Editor\Entity\Controller\ui_entt_dir_light_controller.cpp" />
-    <ClCompile Include="UI\Editor\Entity\EnttEditorController.cpp" />
-    <ClCompile Include="UI\Editor\Entity\Controller\EnttParticlesController.cpp" />
-    <ClCompile Include="UI\Editor\Entity\Controller\ui_entt_transform_controller.cpp" />
-    <ClCompile Include="UI\Editor\Entity\Controller\ui_entt_point_light_controller.cpp" />
-    <ClCompile Include="UI\Editor\Entity\Controller\ui_entt_animation_controller.cpp" />
-    <ClCompile Include="UI\Editor\Entity\View\EnttParticlesView.cpp" />
-    <ClCompile Include="UI\Editor\Entity\View\ui_entt_animation_view.cpp" />
-    <ClCompile Include="UI\Editor\Fog\FogEditorView.cpp" />
+    <ClCompile Include="UI\Editor\Debug\ui_ed_debug_control.cpp" />
+    <ClCompile Include="UI\Editor\Browser\ui_ed_material_browser.cpp" />
+    <ClCompile Include="UI\Editor\Browser\ui_ed_model_browser.cpp" />
+    <ClCompile Include="UI\Editor\Browser\ui_ed_r_states_controller.cpp" />
+    <ClCompile Include="UI\Editor\Browser\ui_ed_texture_browser.cpp" />
+    <ClCompile Include="UI\Editor\Entity\Controller\ui_ed_entt_collider_controller.cpp" />
+    <ClCompile Include="UI\Editor\Entity\Controller\ui_ed_entt_light_controller.cpp" />
+    <ClCompile Include="UI\Editor\Entity\ui_ed_entt_controller.cpp" />
+    <ClCompile Include="UI\Editor\Entity\Controller\ui_ed_entt_particles_controller.cpp" />
+    <ClCompile Include="UI\Editor\Entity\Controller\ui_ed_entt_transform_controller.cpp" />
+    <ClCompile Include="UI\Editor\Entity\Controller\ui_ed_entt_animation_controller.cpp" />
+    <ClCompile Include="UI\Editor\Entity\View\ui_ed_entt_particles_view.cpp" />
+    <ClCompile Include="UI\Editor\Entity\View\ui_ed_entt_animation_view.cpp" />
+    <ClCompile Include="UI\Editor\Entity\View\ui_ed_entt_collider_view.cpp" />
+    <ClCompile Include="UI\Editor\Fog\ui_ed_fog.cpp" />
+    <ClCompile Include="UI\Editor\Panels\ui_model_importer.cpp">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="UI\Editor\Panels\ui_post_fx_control.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="UI\Editor\Terrain\Sky\SkyController.cpp" />
-    <ClCompile Include="UI\Editor\Entity\Controller\ui_entt_spotlight_controller.cpp" />
-    <ClCompile Include="UI\Editor\Entity\View\ui_entt_transform_view.cpp" />
-    <ClCompile Include="UI\Editor\Entity\View\ui_entt_light_view.cpp">
+    <ClCompile Include="UI\Editor\Entity\View\ui_ed_entt_transform_view.cpp" />
+    <ClCompile Include="UI\Editor\Entity\View\ui_ed_entt_light_view.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Use</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="UI\Editor\Fog\FogEditorController.cpp" />
-    <ClCompile Include="UI\Editor\MainMenuBar\MainMenuBar.cpp">
+    <ClCompile Include="UI\Editor\MainMenuBar\ui_ed_main_menu_bar.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="UI\Editor\Panels\EditorPanels.cpp" />
-    <ClCompile Include="UI\Editor\Terrain\Sky\SkyEditorView.cpp" />
+    <ClCompile Include="UI\Editor\Panels\ui_ed_panels.cpp" />
+    <ClCompile Include="UI\Editor\Sky\ui_ed_sky.cpp" />
     <ClCompile Include="UI\Editor\Tools\model_screenshot.cpp" />
-    <ClCompile Include="UI\UICommon\events_history.cpp">
+    <ClCompile Include="UI\Editor\UICommon\ui_ed_events_history.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="UI\Text\fontclass.cpp" />
+    <ClCompile Include="UI\Text\font.cpp" />
     <ClCompile Include="Render\CGraphics.cpp" />
     <ClCompile Include="Input\inputmanager.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
@@ -523,38 +535,20 @@ if not exist "$(SolutionDir)build\$(IntDir)data\shaders\input_layouts.json"   xc
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="UI\UICommon\FacadeEngineToUI.cpp" />
-    <ClCompile Include="UI\UICommon\gui_states.cpp">
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">NotUsing</PrecompiledHeader>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
-      </PrecompiledHeaderFile>
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">NotUsing</PrecompiledHeader>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
-      </PrecompiledHeaderFile>
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
-      </PrecompiledHeaderFile>
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
-      </PrecompiledHeaderFile>
-    </ClCompile>
-    <ClCompile Include="UI\user_interface.cpp" />
+    <ClCompile Include="UI\Editor\UICommon\FacadeEngineToUI.cpp" />
+    <ClCompile Include="UI\Editor\ui_editor.cpp" />
     <ClCompile Include="Window\render_window.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Use</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="UI\Text\TextStore.cpp" />
-    <ClCompile Include="Timers\game_timer.cpp">
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
-      </PrecompiledHeaderFile>
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
-    </ClCompile>
+    <ClCompile Include="UI\Text\text_mgr.cpp" />
     <ClCompile Include="Window\window_container.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Use</PrecompiledHeader>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Collision\collisions.h" />
     <ClInclude Include="CoreCommon\pch.h" />
+    <ClInclude Include="CoreCommon\sys.h" />
     <ClInclude Include="ECS_Components\MeshComponent.h" />
     <ClInclude Include="ECS_Components\Rendered.h" />
     <ClInclude Include="ECS_Components\WorldMatrix.h" />
@@ -569,13 +563,15 @@ if not exist "$(SolutionDir)build\$(IntDir)data\shaders\input_layouts.json"   xc
     <ClInclude Include="ECS_Entity\Utils.h" />
     <ClInclude Include="ECS_System\TransformSystem.h" />
     <ClInclude Include="Engine\dump_generator.h" />
+    <ClInclude Include="Engine\ecs_facade.h" />
+    <ClInclude Include="Model\animation_helper.h" />
+    <ClInclude Include="Render\enum_r_stages.h" />
     <ClInclude Include="Engine\event_handler.h" />
     <ClInclude Include="Engine\event_listener.h" />
     <ClInclude Include="Engine\gpu_profiler.h" />
     <ClInclude Include="ECS_Entity\ECS_Types.h" />
     <ClInclude Include="Mesh\material_reader.h" />
     <ClInclude Include="Mesh\material_writer.h" />
-    <ClInclude Include="Model\animation_helper.h" />
     <ClInclude Include="Model\animation_importer.h" />
     <ClInclude Include="Model\animation_loader.h" />
     <ClInclude Include="Model\animation_mgr.h" />
@@ -607,8 +603,14 @@ if not exist "$(SolutionDir)build\$(IntDir)data\shaders\input_layouts.json"   xc
     <ClInclude Include="Input\keyboard_event.h" />
     <ClInclude Include="Mesh\material_mgr.h" />
     <ClInclude Include="Mesh\vertex3d_terrain.h" />
-    <ClInclude Include="Render\debug_draw_manager.h" />
-    <ClInclude Include="Render\r_debug_draw.h" />
+    <ClInclude Include="Render\color_pass.h" />
+    <ClInclude Include="Render\debug_draw_mgr.h" />
+    <ClInclude Include="Render\debug_pass.h" />
+    <ClInclude Include="Render\depth_pass.h" />
+    <ClInclude Include="Render\editor_pass.h" />
+    <ClInclude Include="Render\post_fx_pass.h" />
+    <ClInclude Include="Render\shadow_pass.h" />
+    <ClInclude Include="Render\transient_render_data.h" />
     <ClInclude Include="Sound\direct_sound.h" />
     <ClInclude Include="Sound\sound.h" />
     <ClInclude Include="Sound\sound_mgr.h" />
@@ -623,46 +625,41 @@ if not exist "$(SolutionDir)build\$(IntDir)data\shaders\input_layouts.json"   xc
     <ClInclude Include="Terrain\terrain.h" />
     <ClInclude Include="Terrain\TerrainLodMgr.h" />
     <ClInclude Include="Texture\texture_type_names.h" />
-    <ClInclude Include="UI\Editor\Debug\rnd_dbg_type_switcher.h" />
-    <ClInclude Include="UI\Editor\Debug\ui_debug_control.h" />
-    <ClInclude Include="UI\Editor\EditorPanelElement\ui_materials_browser.h" />
-    <ClInclude Include="UI\Editor\EditorPanelElement\ui_models_browser.h" />
-    <ClInclude Include="UI\Editor\EditorPanelElement\ui_r_states_controller.h" />
-    <ClInclude Include="UI\Editor\EditorPanelElement\ui_textures_browser.h" />
-    <ClInclude Include="UI\Editor\Entity\Controller\ui_entt_dir_light_controller.h" />
-    <ClInclude Include="UI\Editor\Entity\EnttEditorController.h" />
-    <ClInclude Include="UI\Editor\Entity\Controller\EnttParticlesController.h" />
-    <ClInclude Include="UI\Editor\Entity\Controller\ui_entt_transform_controller.h" />
-    <ClInclude Include="UI\Editor\Entity\Controller\ui_entt_point_light_controller.h" />
-    <ClInclude Include="UI\Editor\Entity\Controller\ui_entt_animation_controller.h" />
-    <ClInclude Include="UI\Editor\Entity\Model\EnttAnimationData.h" />
-    <ClInclude Include="UI\Editor\Entity\Model\EnttParticlesModel.h" />
-    <ClInclude Include="UI\Editor\Entity\View\EnttParticlesView.h" />
-    <ClInclude Include="UI\Editor\Entity\View\ui_entt_animation_view.h" />
+    <ClInclude Include="UI\Editor\Debug\ui_ed_debug_control.h" />
+    <ClInclude Include="UI\Editor\Browser\ui_ed_material_browser.h" />
+    <ClInclude Include="UI\Editor\Browser\ui_ed_model_browser.h" />
+    <ClInclude Include="UI\Editor\Browser\ui_ed_r_states_controller.h" />
+    <ClInclude Include="UI\Editor\Browser\ui_ed_texture_browser.h" />
+    <ClInclude Include="UI\Editor\Entity\Controller\ui_ed_entt_collider_controller.h" />
+    <ClInclude Include="UI\Editor\Entity\Controller\ui_ed_entt_light_controller.h" />
+    <ClInclude Include="UI\Editor\Entity\ui_ed_entt_controller.h" />
+    <ClInclude Include="UI\Editor\Entity\Controller\ui_ed_entt_particles_controller.h" />
+    <ClInclude Include="UI\Editor\Entity\Controller\ui_ed_entt_transform_controller.h" />
+    <ClInclude Include="UI\Editor\Entity\Controller\ui_ed_entt_animation_controller.h" />
+    <ClInclude Include="UI\Editor\Entity\Model\ui_ed_entt_animation_data.h" />
+    <ClInclude Include="UI\Editor\Entity\Model\ui_ed_entt_collider_data.h" />
+    <ClInclude Include="UI\Editor\Entity\Model\ui_ed_entt_particles_data.h" />
+    <ClInclude Include="UI\Editor\Entity\View\ui_ed_entt_particles_view.h" />
+    <ClInclude Include="UI\Editor\Entity\View\ui_ed_entt_animation_view.h" />
+    <ClInclude Include="UI\Editor\Entity\View\ui_ed_entt_collider_view.h" />
+    <ClInclude Include="UI\Editor\Fog\ui_ed_fog.h" />
+    <ClInclude Include="UI\Editor\Panels\ui_model_importer.h" />
     <ClInclude Include="UI\Editor\Panels\ui_post_fx_control.h" />
-    <ClInclude Include="UI\Editor\Terrain\Sky\SkyController.h" />
-    <ClInclude Include="UI\Editor\Entity\Controller\ui_entt_spotlight_controller.h" />
-    <ClInclude Include="UI\Editor\Entity\Model\EnttTransformData.h" />
-    <ClInclude Include="UI\Editor\Entity\Model\SelectedEnttData.h" />
-    <ClInclude Include="UI\Editor\Entity\View\ui_entt_transform_view.h" />
-    <ClInclude Include="UI\Editor\Entity\Model\EnttLightData.h" />
-    <ClInclude Include="UI\Editor\Entity\View\ui_entt_light_view.h" />
-    <ClInclude Include="UI\Editor\Fog\FogEditorController.h" />
-    <ClInclude Include="UI\Editor\Fog\FogEditorModel.h" />
-    <ClInclude Include="UI\Editor\Fog\FogEditorView.h" />
-    <ClInclude Include="UI\Editor\MainMenuBar\MainMenuBar.h" />
-    <ClInclude Include="UI\Editor\Panels\EditorPanels.h" />
+    <ClInclude Include="UI\Editor\Entity\Model\ui_ed_entt_transform_data.h" />
+    <ClInclude Include="UI\Editor\Entity\View\ui_ed_entt_transform_view.h" />
+    <ClInclude Include="UI\Editor\Entity\Model\ui_ed_entt_light_data.h" />
+    <ClInclude Include="UI\Editor\Entity\View\ui_ed_entt_light_view.h" />
+    <ClInclude Include="UI\Editor\MainMenuBar\ui_ed_main_menu_bar.h" />
+    <ClInclude Include="UI\Editor\Panels\ui_ed_panels.h" />
+    <ClInclude Include="UI\Editor\Sky\ui_ed_sky.h" />
     <ClInclude Include="UI\Editor\Tools\model_screenshot.h" />
-    <ClInclude Include="UI\UICommon\color.h" />
-    <ClInclude Include="UI\UICommon\editor_cmd.h" />
-    <ClInclude Include="UI\UICommon\events_history.h" />
-    <ClInclude Include="UI\UICommon\icommand.h" />
-    <ClInclude Include="UI\UICommon\gui_states.h" />
-    <ClInclude Include="UI\UICommon\ieditor_controller.h" />
-    <ClInclude Include="UI\Editor\Terrain\Sky\SkyEditorModel.h" />
-    <ClInclude Include="UI\Editor\Terrain\Sky\SkyEditorView.h" />
-    <ClInclude Include="UI\UICommon\FacadeEngineToUI.h" />
-    <ClInclude Include="UI\UICommon\IFacadeEngineToUI.h" />
+    <ClInclude Include="UI\Editor\UICommon\ui_ed_cmd.h" />
+    <ClInclude Include="UI\Editor\UICommon\ui_ed_events_history.h" />
+    <ClInclude Include="UI\Editor\UICommon\ui_ed_cmd_base.h" />
+    <ClInclude Include="UI\Editor\UICommon\ui_ed_state.h" />
+    <ClInclude Include="UI\Editor\UICommon\ui_ieditor_controller.h" />
+    <ClInclude Include="UI\Editor\UICommon\FacadeEngineToUI.h" />
+    <ClInclude Include="UI\Editor\UICommon\IFacadeEngineToUI.h" />
     <ClInclude Include="Texture\enum_texture_types.h" />
     <ClInclude Include="Engine\engine_configs.h" />
     <ClInclude Include="Mesh\material.h" />
@@ -672,14 +669,12 @@ if not exist "$(SolutionDir)build\$(IntDir)data\shaders\input_layouts.json"   xc
     <ClInclude Include="Model\model_math.h" />
     <ClInclude Include="Model\model_mgr.h" />
     <ClInclude Include="Texture\texture_mgr.h" />
-    <ClInclude Include="Render\Color.h" />
     <ClInclude Include="Input\keyboard.h" />
     <ClInclude Include="Texture\texture.h" />
-    <ClInclude Include="Render\r_data_preparator.h" />
     <ClInclude Include="Render\frame_buffer.h" />
-    <ClInclude Include="CoreCommon\system_state.h" />
+    <ClInclude Include="CoreCommon\sys_state.h" />
     <ClInclude Include="Timers\cpuclass.h" />
-    <ClInclude Include="UI\Text\fontclass.h" />
+    <ClInclude Include="UI\Text\font.h" />
     <ClInclude Include="Render\CGraphics.h" />
     <ClInclude Include="Input\inputcodes.h" />
     <ClInclude Include="Input\inputlistener.h" />
@@ -688,13 +683,13 @@ if not exist "$(SolutionDir)build\$(IntDir)data\shaders\input_layouts.json"   xc
     <ClInclude Include="Input\mouse_event.h" />
     <ClInclude Include="Mesh\vertex.h" />
     <ClInclude Include="Mesh\vertex_buffer.h" />
-    <ClInclude Include="UI\UICommon\mat_data_container.h" />
-    <ClInclude Include="UI\UICommon\ui_common_types.h" />
-    <ClInclude Include="UI\user_interface.h" />
+    <ClInclude Include="UI\Editor\UICommon\ui_ed_material_data.h" />
+    <ClInclude Include="UI\Editor\UICommon\ui_ed_types.h" />
+    <ClInclude Include="UI\Editor\ui_editor.h" />
+    <ClInclude Include="UI\Text\text_conv.h" />
     <ClInclude Include="Window\render_window.h" />
     <ClInclude Include="Engine\engine.h" />
-    <ClInclude Include="UI\Text\TextStore.h" />
-    <ClInclude Include="Timers\game_timer.h" />
+    <ClInclude Include="UI\Text\text_mgr.h" />
     <ClInclude Include="Window\window_container.h" />
   </ItemGroup>
   <ItemGroup>

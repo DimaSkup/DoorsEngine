@@ -46,15 +46,13 @@ Model::~Model()
 Model::Model(Model&& rhs) noexcept :
     id_         (rhs.id_),
     meshes_     (std::move(rhs.meshes_)),
-    modelAABB_  (std::exchange(rhs.modelAABB_, {})),
-    
-    subsetsAABB_(std::exchange(rhs.subsetsAABB_, nullptr)),
+
+    pBoundings_ (std::exchange(rhs.pBoundings_, nullptr)),
     vertices_   (std::exchange(rhs.vertices_, nullptr)),
     indices_    (std::exchange(rhs.indices_, nullptr)),
 
     numVertices_ (rhs.numVertices_),
     numIndices_  (rhs.numIndices_),
-    numSubsets_  (rhs.numSubsets_),
     primTopology_(rhs.primTopology_),
     numLods_     (rhs.numLods_)
 {
@@ -84,14 +82,24 @@ Model& Model::operator=(Model&& rhs) noexcept
 void Model::Copy(const Model& rhs)
 {
     Shutdown();
-    AllocMem(rhs.numVertices_, rhs.numIndices_, rhs.numSubsets_);
+
+    const int numMeshes = rhs.GetNumSubsets();
+    AllocMem(rhs.numVertices_, rhs.numIndices_, numMeshes);
 
     snprintf(name_, MAX_LEN_MODEL_NAME, "copy_of_%s", rhs.name_);
 
     // copy bounding shapes
-    modelBoundSphere_ = rhs.modelBoundSphere_;
-    modelAABB_        = rhs.modelAABB_;
-    std::copy(rhs.subsetsAABB_, rhs.subsetsAABB_ + numSubsets_, subsetsAABB_);
+    assert(pBoundings_);
+    assert(pBoundings_->subsetsAABB_);
+
+    pBoundings_->modelBoundSphere_ = rhs.GetModelBoundSphere();
+    pBoundings_->modelAABB_        = rhs.GetModelAABB();
+
+    // setup bounding for each mesh
+    DirectX::BoundingBox* srcMeshesAABBs = rhs.pBoundings_->subsetsAABB_;
+    DirectX::BoundingBox* dstMeshesAABBs = pBoundings_->subsetsAABB_;
+    std::copy(srcMeshesAABBs, srcMeshesAABBs + numMeshes, dstMeshesAABBs);
+
 
     // copy geometry
     CopyVertices(rhs.vertices_, rhs.numVertices_);
@@ -102,7 +110,6 @@ void Model::Copy(const Model& rhs)
 
     numVertices_  = rhs.numVertices_;
     numIndices_   = rhs.numIndices_;
-    numSubsets_   = rhs.numSubsets_;
     primTopology_ = rhs.primTopology_;
 
     // copy LODs data
@@ -130,13 +137,17 @@ void Model::Shutdown(void)
 
     meshes_.Shutdown();
 
-    SafeDeleteArr(subsetsAABB_);
+    if (pBoundings_)
+    {
+        SafeDeleteArr(pBoundings_->subsetsAABB_);
+        SafeDelete(pBoundings_);
+    }
+    
     SafeDeleteArr(vertices_);
     SafeDeleteArr(indices_);
 
     numVertices_  = 0;
     numIndices_   = 0;
-    numSubsets_   = 0;
 }
 
 //---------------------------------------------------------
@@ -146,7 +157,12 @@ void Model::ClearMemory()
 {
     meshes_.Shutdown();
 
-    SafeDeleteArr(subsetsAABB_);
+    if (pBoundings_)
+    {
+        SafeDeleteArr(pBoundings_->subsetsAABB_);
+        SafeDelete(pBoundings_);
+    }
+
     SafeDeleteArr(vertices_);
     SafeDeleteArr(indices_);
 }
@@ -162,6 +178,7 @@ bool Model::AllocMem(const int numVerts, const int numIdxs, const int numMeshes)
         return false;
     }
 
+    // release all the prev dynamically allocated data
     ClearMemory();
 
     if (!meshes_.AllocateSubsets(numMeshes))
@@ -171,15 +188,21 @@ bool Model::AllocMem(const int numVerts, const int numIdxs, const int numMeshes)
         return false;
     }
 
-    numVertices_ = numVerts;
-    numIndices_  = numIdxs;
-    numSubsets_  = numMeshes;
+    numVertices_        = numVerts;
+    numIndices_         = numIdxs;
+    meshes_.numSubsets_ = numMeshes;
 
-    vertices_    = NEW Vertex3D[numVerts];
-    indices_     = NEW UINT[numIdxs];
-    subsetsAABB_ = NEW DirectX::BoundingBox[numMeshes];
+    assert(vertices_   == nullptr);
+    assert(indices_    == nullptr);
+    assert(pBoundings_ == nullptr);
 
-    if (!vertices_ || !indices_ || !subsetsAABB_)
+    vertices_ = NEW Vertex3D[numVerts];
+    indices_  = NEW UINT[numIdxs];
+
+    pBoundings_               = NEW ModelBoundings;
+    pBoundings_->subsetsAABB_ = NEW DirectX::BoundingBox[numMeshes];
+
+    if (!vertices_ || !indices_ || !pBoundings_ || !pBoundings_->subsetsAABB_)
     {
         LogErr(LOG, "can't alloc mem for geometry data of model: %s", name_);
         ClearMemory();
@@ -262,7 +285,7 @@ void Model::SetMaterialsForSubsets(
     for (int i = 0; i < count; ++i)
     {
         const SubsetID subsetID     = subsetsIds[i];
-        assert(subsetID < numSubsets_);
+        assert(subsetID < GetNumSubsets());
 
         meshes_.subsets_[subsetID].materialId = materialsIds[i];
     }
@@ -282,10 +305,10 @@ void Model::SetSubsetAABBs(
 
     for (int i = 0; i < count; ++i)
     {
-        const SubsetID meshId = subsetsIds[i];
-        assert(meshId < numSubsets_);
+        const SubsetID meshIdx = subsetsIds[i];
+        assert(meshIdx < GetNumSubsets());
 
-        subsetsAABB_[meshId] = boundBoxes[i];
+        pBoundings_->subsetsAABB_[meshIdx] = boundBoxes[i];
     }
 }
 
@@ -299,7 +322,7 @@ void Model::ComputeBoundings()
 {
     using namespace DirectX;
 
-    // 1. local box for each subset
+    // 1. calc local box for each subset
     ComputeSubsetsAABB();
 
 
@@ -307,10 +330,14 @@ void Model::ComputeBoundings()
     XMVECTOR modelMin{ +FLT_MAX, +FLT_MAX, +FLT_MAX };
     XMVECTOR modelMax{ -FLT_MIN, -FLT_MIN, -FLT_MIN };
 
-    for (int i = 0; i < numSubsets_; ++i)
+    assert(pBoundings_->subsetsAABB_);
+    DirectX::BoundingBox& modelAABB   = pBoundings_->modelAABB_;
+    DirectX::BoundingBox* meshesAABBs = pBoundings_->subsetsAABB_;
+
+    for (int i = 0; i < GetNumSubsets(); ++i)
     {
-        const XMFLOAT3& c = subsetsAABB_[i].Center;
-        const XMFLOAT3& e = subsetsAABB_[i].Extents;
+        const XMFLOAT3& c = meshesAABBs[i].Center;
+        const XMFLOAT3& e = meshesAABBs[i].Extents;
 
         const XMVECTOR meshMin = { c.x-e.x, c.y-e.y, c.z-e.z };
         const XMVECTOR meshMax = { c.x+e.x, c.y+e.y, c.z+e.z };
@@ -320,14 +347,14 @@ void Model::ComputeBoundings()
     }
 
     // convert min/max representation to center and extents representation
-    XMStoreFloat3(&modelAABB_.Center,  0.5f * (modelMax + modelMin));
-    XMStoreFloat3(&modelAABB_.Extents, 0.5f * (modelMax - modelMin));
+    XMStoreFloat3(&modelAABB.Center,  0.5f * (modelMax + modelMin));
+    XMStoreFloat3(&modelAABB.Extents, 0.5f * (modelMax - modelMin));
 
 
     // 3. compute bounding sphere of the model
-    const XMFLOAT3&        e = modelAABB_.Extents;
-    modelBoundSphere_.Center = modelAABB_.Center;
-    modelBoundSphere_.Radius = sqrtf(SQR(e.x) + SQR(e.y) + SQR(e.z));
+    const XMFLOAT3& e = modelAABB.Extents;
+    pBoundings_->modelBoundSphere_.Center = modelAABB.Center;
+    pBoundings_->modelBoundSphere_.Radius = sqrtf(SQR(e.x) + SQR(e.y) + SQR(e.z));
 }
 
 //---------------------------------------------------------
@@ -337,12 +364,12 @@ void Model::ComputeBoundings()
 void Model::ComputeSubsetsAABB()
 {
     assert(meshes_.subsets_);
-    assert(numSubsets_ > 0);
+    assert(GetNumSubsets() > 0);
 
     using namespace DirectX;
     
     // go through each subset (mesh)
-    for (int i = 0; i < numSubsets_; ++i)
+    for (int i = 0; i < GetNumSubsets(); ++i)
     {
         const Subset& subset     = meshes_.subsets_[i];
         const Vertex3D* vertices = vertices_ + subset.vertexStart;
@@ -359,8 +386,8 @@ void Model::ComputeSubsetsAABB()
         }
 
         // convert min/max representation to center and extents representation
-        XMStoreFloat3(&subsetsAABB_[i].Center,  0.5f * (vMin + vMax));
-        XMStoreFloat3(&subsetsAABB_[i].Extents, 0.5f * (vMax - vMin));
+        XMStoreFloat3(&pBoundings_->subsetsAABB_[i].Center,  0.5f * (vMin + vMax));
+        XMStoreFloat3(&pBoundings_->subsetsAABB_[i].Extents, 0.5f * (vMax - vMin));
     }
 }
 

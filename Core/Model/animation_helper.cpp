@@ -330,9 +330,9 @@ void AnimationClip::Interpolate(const float t, cvector<XMMATRIX>& outBoneTransfo
 //---------------------------------------------------------
 int AnimSkeleton::GetAnimationIdx(const char* animName) const
 {
-    if (StrHelper::IsEmpty(animName))
+    if (IsStrEmpty(animName))
     {
-        LogErr(LOG, "input name is empty");
+        LogErr(LOG, ERR_EMPTY_NAME);
         return -1;
     }
 
@@ -346,13 +346,25 @@ int AnimSkeleton::GetAnimationIdx(const char* animName) const
 }
 
 //---------------------------------------------------------
+// Desc:  return ID of animation by input name
+//---------------------------------------------------------
+AnimationID AnimSkeleton::GetAnimationId(const char* animName) const
+{
+    const int idx = GetAnimationIdx(animName);
+    if (idx == -1)
+        return INVALID_ANIM_ID;
+    return animations_[idx].id;
+}
+
+
+//---------------------------------------------------------
 // Desc:  get start time of animation clip by its idx (id)
 //---------------------------------------------------------
 float AnimSkeleton::GetAnimationStartTime(const int animIdx) const
 {
-    if (animations_.is_valid_index(animIdx))
+    if (!animations_.is_valid_index(animIdx))
     {
-        LogErr(LOG, "input animation idx is invalid (%d)", animIdx);
+        LogErr(LOG, "invalid index (%d)", animIdx);
         return 0.0f;
     }
 
@@ -364,9 +376,9 @@ float AnimSkeleton::GetAnimationStartTime(const int animIdx) const
 //---------------------------------------------------------
 float AnimSkeleton::GetAnimationEndTime(const int animIdx) const
 {
-    if (animations_.is_valid_index(animIdx))
+    if (!animations_.is_valid_index(animIdx))
     {
-        LogErr(LOG, "input animation idx is invalid (%d)", animIdx);
+        LogErr(LOG, "invalid index (%d)", animIdx);
         return 0.0f;
     }
 
@@ -418,12 +430,11 @@ ID3D11Buffer* AnimSkeleton::GetBonesVB() const
 //---------------------------------------------------------
 int AnimSkeleton::AddAnimation(const char* animName)
 {
-    if (StrHelper::IsEmpty(animName))
+    if (IsStrEmpty(animName))
     {
-        LogErr(LOG, "input name is empty");
+        LogErr(LOG, ERR_EMPTY_NAME);
         return -1;
     }
-
 
     int animId = GetAnimationIdx(animName);
 
@@ -443,15 +454,14 @@ int AnimSkeleton::AddAnimation(const char* animName)
     return animId;
 }
 
-
 //---------------------------------------------------------
 // Desc:  return a name of animation by input index
 //---------------------------------------------------------
 const char* AnimSkeleton::GetAnimationName(const int animIdx) const
 {
-    if (animations_.is_valid_index(animIdx))
+    if (!animations_.is_valid_index(animIdx))
     {
-        LogErr(LOG, "input animation idx is invalid (%d), so return nullptr", animIdx);
+        LogErr(LOG, "invalid index (%d), so return nullptr", animIdx);
         return nullptr;
     }
 
@@ -463,9 +473,9 @@ const char* AnimSkeleton::GetAnimationName(const int animIdx) const
 //---------------------------------------------------------
 void AnimSkeleton::SetAnimationName(const int animIdx, const char* newName)
 {
-    if (animations_.is_valid_index(animIdx))
+    if (!animations_.is_valid_index(animIdx))
     {
-        LogErr(LOG, "input animation idx is invalid (%d)", animIdx);
+        LogErr(LOG, "invalid index (%d)", animIdx);
         return;
     }
 
@@ -487,23 +497,6 @@ const AnimationClip& AnimSkeleton::GetAnimation(const int animIdx) const
     return animations_[animIdx];
 }
 
-#if 0
-//---------------------------------------------------------
-// Desc:  setup animations for this skinned object
-//---------------------------------------------------------
-void AnimSkeleton::Set(
-    const cvector<int>& boneHierarchy,
-    const cvector<XMMATRIX>& boneOffsets,
-    const cvector<AnimationName>& names,
-    const cvector<AnimationClip>& animations)
-{
-    assert(0 && "FIXME");
-    boneHierarchy_ = boneHierarchy;
-    animNames_     = names;
-    animations_    = animations;
-}
-#endif
-
 //---------------------------------------------------------
 // Desc:  calculate all the bones transformation for animation clip
 //        by input name at particular time position
@@ -515,7 +508,7 @@ void AnimSkeleton::GetFinalTransforms(
 {
     if (animId >= animations_.size())
     {
-        LogErr(LOG, "input animation id (%d) is invalid (must be lower than %d)", (int)animId, (int)animations_.size());
+        LogErr(LOG, "invalid animation id (%d, must be lower than %d)", (int)animId, (int)animations_.size());
         return;
     }
     const AnimationClip& animation = animations_[animId];
@@ -552,9 +545,9 @@ void AnimSkeleton::GetFinalTransforms(
 //---------------------------------------------------------
 int AnimSkeleton::GetBoneIdByName(const char* name)
 {
-    if (StrHelper::IsEmpty(name))
+    if (IsStrEmpty(name))
     {
-        LogErr(LOG, "input name is empty");
+        LogErr(LOG, ERR_EMPTY_NAME);
         return -1;
     }
 
@@ -593,12 +586,10 @@ int AnimSkeleton::AddBone(const char* boneName)
 void AnimSkeleton::SetBoneNameById(const int id, const char* name)
 {
     assert(id >= 0 && id <= (int)vertexToBones.size());
-    assert(!StrHelper::IsEmpty(name));
+    assert(!IsStrEmpty(name));
 
     strncpy(boneNames_[id].name, name, MAX_LEN_BONE_NAME);
     boneNames_[id].name[MAX_LEN_BONE_NAME - 1] = '\0';
 }
-
-
 
 } // namespace

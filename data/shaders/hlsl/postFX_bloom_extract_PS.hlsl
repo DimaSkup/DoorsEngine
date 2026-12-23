@@ -2,7 +2,7 @@
 // Desc:  a pixel shader for a bloom (extract bright areas) post effect
 //        (this is usually the first pass of a bloom pipeline)
 //==================================================================================
-#include "const_buffers/cbps_post_fx2.hlsli"
+#include "const_buffers/cb_post_fx2.hlsli"
 #include "const_buffers/post_fx_params_enum.hlsli"
 
 //---------------------------

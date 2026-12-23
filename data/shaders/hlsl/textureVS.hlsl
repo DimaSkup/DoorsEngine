@@ -2,7 +2,7 @@
 // Filename:  textureVS.hlsl
 // Desc:      vertex shader for texturing
 //==================================================================================
-#include "const_buffers/cb_view_proj.hlsli"
+#include "const_buffers/cb_camera.hlsli"
 
 
 //---------------------------

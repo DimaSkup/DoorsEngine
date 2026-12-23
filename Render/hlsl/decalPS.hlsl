@@ -2,21 +2,20 @@
 // Filename:  decalPS.hlsl
 // Desc:      a pixel shader for 3d decals rendering
 //==================================================================================
-#include "LightHelper.hlsli"
-#include "const_buffers/cbps_per_frame.hlsli"       // lights data
-#include "const_buffers/cbps_material_colors.hlsli" // colors: diffuse, ambient, etc.
-#include "const_buffers/cb_weather.hlsli"           // fog data
+#include "const_buffers/cb_per_frame.hlsli"       // lights data
+#include "const_buffers/cb_material_colors.hlsli" // colors: diffuse, ambient, etc.
+#include "const_buffers/cb_weather.hlsli"         // fog data
 #include "const_buffers/cb_camera.hlsli"
-#include "const_buffers/cbps_rare_changed.hlsli"
+#include "const_buffers/cb_rare_changed.hlsli"
+
+#include "helpers/fog.hlsli"
+#include "helpers/light.hlsli"
 
 
 //---------------------------
 // GLOBALS
 //---------------------------
-TextureCube  gCubeMap       : register(t0);
 Texture2D    gTextures[22]  : register(t100);
-
-SamplerState gSkySampler    : register(s1);
 SamplerState gSamLinearWrap : register(s3);
 
 //---------------------------
@@ -24,15 +23,11 @@ SamplerState gSamLinearWrap : register(s3);
 //---------------------------
 struct PS_IN
 {
-    float4 posH : SV_POSITION;
-    float3 posW : POSITION;
-    float2 tex  : TEXCOORD;
-    float3 normW : NORMAL;
-    float  translucency : TRANSLUCENCY;
-    /*float4 posH  : SV_POSITION;
-    float  texU  : TEXCOORD0;
-    float3 normW : NORMAL;
-    float  texV  : TEXCOORD1;*/
+    float4 posH             : SV_POSITION;
+    float3 posW             : POSITION;
+    float2 tex              : TEXCOORD;
+    float3 normW            : NORMAL;
+    float  translucency     : TRANSLUCENCY;
 };
 
 //---------------------------
@@ -41,8 +36,8 @@ struct PS_IN
 float4 PS(PS_IN pin) : SV_TARGET
 {
     int i;
-    const float4 diffTex        = gTextures[1].Sample(gSamLinearWrap, pin.tex);
-    const float4 skyBottomColor = gCubeMap.Sample(gSkySampler, float3(0, -490, 0));
+    const float4 diffTex  = gTextures[1].Sample(gSamLinearWrap, pin.tex);
+    const float3 fogColor = GetFogColor();
     
     const float specStrength    = 1.0;
     const float alpha           = diffTex.a;
@@ -91,7 +86,7 @@ float4 PS(PS_IN pin) : SV_TARGET
     // ...from each point light source
     for (i = 0; i < gCurrNumPointLights; ++i)
     {
-        ComputePointLight2(
+        ComputePointLight(
             material,
             gPointLights[i],
             pin.posW,
@@ -141,13 +136,17 @@ float4 PS(PS_IN pin) : SV_TARGET
     }
     
     // modulate with late add
-    float4 litColor = (diffTex * (ambient + diffuse) + spec);
+    float4 color = (diffTex * (ambient + diffuse) + spec);
 
     // calc how much this pixel is fogged
     if (gFogEnabled)
     {
-        CalcFog(skyBottomColor, gFixedFogColor, distToEye, gFogStart, gFogRange, litColor);
+         // blend sky pixel color with fixed fog color
+        float fogLerp = saturate((distToEye - gFogStart) / gFogRange);
+
+        // blend the fog color and the lit color
+        color = lerp(color, float4(fogColor, 1.0), fogLerp);
     }
     
-    return float4(litColor.xyz, pin.translucency * alpha);
+    return float4(color.xyz, pin.translucency * alpha);
 }

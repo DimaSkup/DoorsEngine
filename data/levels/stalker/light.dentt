@@ -32,7 +32,7 @@ point "pointL_rainbow_0" {
 }
 
 point "pointL_firecamp" {
-	pos           265.05 66.94 186.88
+	pos           265.99 66.94 187.61
 	ambient       0.23 0.17 0.05 1.0
 	diffuse       0.47 0.35 0.10 1.0
 	specular      0.47 0.35 0.10 1.0

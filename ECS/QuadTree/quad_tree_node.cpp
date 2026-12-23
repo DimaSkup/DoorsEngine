@@ -20,9 +20,9 @@
 #include "../Common/pch.h"
 #include "quad_tree_node.h"
 #include "scene_object.h"
-#include <geometry/frustum.h>
-#include <geometry/rect3d_functions.h>
-#include <bit_flags_functions.h>
+#include <math/frustum.h>
+#include <math/rect3d_functions.h>
+#include <math/intersection_tests.h>
 
 
 //---------------------------------------------------------

@@ -20,13 +20,13 @@ using MATRIX = DirectX::XMMATRIX;
 //---------------------------------------------------------
 // forward declarations of helper functions
 //---------------------------------------------------------
-bool LoadAnimationsNames(FILE* pFile, AnimSkeleton* pSkeleton);
-bool LoadBonesHierarchy (FILE* pFile, AnimSkeleton* pSkeleton);
-void LoadBonesBaseframe (FILE* pFile, AnimSkeleton* pSkeleton);
-void LoadBonesOffsets   (FILE* pFile, AnimSkeleton* pSkeleton);
-void LoadBonesWeights   (FILE* pFile, AnimSkeleton* pSkeleton, const char* buf);
-void LoadAnimation      (FILE* pFile, AnimSkeleton* pSkeleton, const char* buf, const index animIdx);
-void LoadKeyframes      (FILE* pFile, Keyframe* keyframes, const int numFrames);
+bool LoadAnimationsNames(FILE* fp, AnimSkeleton* pSkeleton);
+bool LoadBonesHierarchy (FILE* fp, AnimSkeleton* pSkeleton);
+void LoadBonesBaseframe (FILE* fp, AnimSkeleton* pSkeleton);
+void LoadBonesOffsets   (FILE* fp, AnimSkeleton* pSkeleton);
+void LoadBonesWeights   (FILE* fp, AnimSkeleton* pSkeleton, const char* buf);
+void LoadAnimation      (FILE* fp, AnimSkeleton* pSkeleton, const char* buf, const index animIdx);
+void LoadKeyframes      (FILE* fp, Keyframe* keyframes, const int numFrames);
 void InitSkeletonBonesVB(AnimSkeleton* pSkeleton);
 
 
@@ -38,21 +38,21 @@ void InitSkeletonBonesVB(AnimSkeleton* pSkeleton);
 //---------------------------------------------------------
 SkeletonID AnimationLoader::Load(const char* filename)
 {
-    if (StrHelper::IsEmpty(filename))
+    if (IsStrEmpty(filename))
     {
-        LogErr(LOG, "empty filename");
+        LogErr(LOG, ERR_EMPTY_PATH);
         return false;
     }
 
-    FILE* pFile = fopen(filename, "r");
-    if (!pFile)
+    FILE* fp = fopen(filename, "r");
+    if (!fp)
     {
-        LogErr(LOG, "can't open file: %s", filename);
+        LogErr(LOG, ERR_OPEN_FILE, filename);
         return false;
     }
 
 
-    LogMsg(LOG, "\n\n\nload skeleton and animations from file: %s", filename);
+    LogMsg(LOG, "\t%s", filename);
 
     char skeletonName[MAX_LEN_SKELETON_NAME]{'\0'};
     FileSys::GetFileStem(filename, skeletonName);
@@ -68,11 +68,8 @@ SkeletonID AnimationLoader::Load(const char* filename)
     index animationIdx = 0;
 
 
-    while (!feof(pFile))
+    while (fgets(buf, sizeof(buf), fp))
     {
-        // read whole line
-        fgets(buf, sizeof(buf), pFile);
-
         if (sscanf(buf, "numAnimations %d", &numAnimations) == 1)
         {
             // alloc memory for animations
@@ -97,27 +94,27 @@ SkeletonID AnimationLoader::Load(const char* filename)
         }
         else if (strncmp(buf, "animations", 10) == 0)
         {
-            LoadAnimationsNames(pFile, &skeleton);
+            LoadAnimationsNames(fp, &skeleton);
         }
         else if (strncmp(buf, "hierarchy", 9) == 0)
         {
-            LoadBonesHierarchy(pFile, &skeleton);
+            LoadBonesHierarchy(fp, &skeleton);
         }
         else if (strncmp(buf, "baseframe", 9) == 0)
         {
-            LoadBonesBaseframe(pFile, &skeleton);
+            LoadBonesBaseframe(fp, &skeleton);
         }
         else if (strncmp(buf, "offsets", 7) == 0)
         {
-            LoadBonesOffsets(pFile, &skeleton);
+            LoadBonesOffsets(fp, &skeleton);
         }
         else if (strncmp(buf, "numweights", 10) == 0)
         {
-            LoadBonesWeights(pFile, &skeleton, buf);
+            LoadBonesWeights(fp, &skeleton, buf);
         }
         else if (strncmp(buf, "animation", 9) == 0)
         {
-            LoadAnimation(pFile, &skeleton, buf, animationIdx);
+            LoadAnimation(fp, &skeleton, buf, animationIdx);
             animationIdx++;
         }
     }
@@ -125,17 +122,16 @@ SkeletonID AnimationLoader::Load(const char* filename)
     // init vertex buffer which contains bones weights and ids
     InitSkeletonBonesVB(&skeleton);
 
-    LogMsg("%sis loaded%s", YELLOW, RESET);
-    fclose(pFile);
+    fclose(fp);
     return true;
 }
 
 //---------------------------------------------------------
 // Desc:  load a name for each animation
 //---------------------------------------------------------
-bool LoadAnimationsNames(FILE* pFile, AnimSkeleton* pSkeleton)
+bool LoadAnimationsNames(FILE* fp, AnimSkeleton* pSkeleton)
 {
-    assert(pFile);
+    assert(fp);
     assert(pSkeleton);
 
     AnimationName* animNames = pSkeleton->animNames_.data();
@@ -147,14 +143,14 @@ bool LoadAnimationsNames(FILE* pFile, AnimSkeleton* pSkeleton)
     {
         char* animName = animNames[i].name;
 
-        count = fscanf(pFile, " %d \"%s", &animIdx, animName);
+        count = fscanf(fp, " %d \"%s", &animIdx, animName);
         assert(count == 2);
         assert(animIdx == i);
 
         // skip the last quote (") symbol in the name
         animName[strlen(animName) - 1] = '\0';
     }
-    fscanf(pFile, "\n");
+    fscanf(fp, "\n");
 
     return true;
 }
@@ -175,9 +171,9 @@ inline void CalcTransform(const Vec4& pos, const Vec4& quat, MATRIX& m)
 //---------------------------------------------------------
 // Desc:  read in bones names and its parent bone's idxs
 //---------------------------------------------------------
-bool LoadBonesHierarchy(FILE* pFile, AnimSkeleton* pSkeleton)
+bool LoadBonesHierarchy(FILE* fp, AnimSkeleton* pSkeleton)
 {
-    assert(pFile);
+    assert(fp);
     assert(pSkeleton);
 
     char buf[512]{'\0'};
@@ -189,7 +185,7 @@ bool LoadBonesHierarchy(FILE* pFile, AnimSkeleton* pSkeleton)
     for (index i = 0; i < pSkeleton->GetNumBones(); ++i)
     {
         // read whole line
-        fgets(buf, sizeof(buf), pFile);
+        fgets(buf, sizeof(buf), fp);
 
         char* boneName = names[i].name;
 
@@ -202,7 +198,7 @@ bool LoadBonesHierarchy(FILE* pFile, AnimSkeleton* pSkeleton)
     }
 
     // skip "\n" after block
-    fscanf(pFile, "\n");
+    fscanf(fp, "\n");
 
     return true;
 }
@@ -210,9 +206,9 @@ bool LoadBonesHierarchy(FILE* pFile, AnimSkeleton* pSkeleton)
 //---------------------------------------------------------
 // Desc:  read base frame joints matrices (bind-pose / T-pose tranformations)
 //---------------------------------------------------------
-void LoadBonesBaseframe(FILE* pFile, AnimSkeleton* pSkeleton)
+void LoadBonesBaseframe(FILE* fp, AnimSkeleton* pSkeleton)
 {
-    assert(pFile);
+    assert(fp);
     assert(pSkeleton);
 
     char    buf[512]{ '\0' };
@@ -223,7 +219,7 @@ void LoadBonesBaseframe(FILE* pFile, AnimSkeleton* pSkeleton)
     for (index i = 0; i < pSkeleton->GetNumBones(); ++i)
     {
         // read whole line
-        fgets(buf, sizeof(buf), pFile);
+        fgets(buf, sizeof(buf), fp);
 
         // read (position) (rot_quat)
         count = sscanf(buf, " ( %f %f %f ) ( %f %f %f %f )", &p.x, &p.y, &p.z, &q.x, &q.y, &q.z, &q.w);
@@ -233,15 +229,15 @@ void LoadBonesBaseframe(FILE* pFile, AnimSkeleton* pSkeleton)
     }
 
     // skip "\n" after block
-    fscanf(pFile, "\n");
+    fscanf(fp, "\n");
 }
 
 //---------------------------------------------------------
 // Desc:  read offset matrix for each bone
 //---------------------------------------------------------
-void LoadBonesOffsets(FILE* pFile, AnimSkeleton* pSkeleton)
+void LoadBonesOffsets(FILE* fp, AnimSkeleton* pSkeleton)
 {
-    assert(pFile);
+    assert(fp);
     assert(pSkeleton);
 
     char    buf[512]{ '\0' };
@@ -252,7 +248,7 @@ void LoadBonesOffsets(FILE* pFile, AnimSkeleton* pSkeleton)
     for (index i = 0; i < pSkeleton->GetNumBones(); ++i)
     {
         // read whole line
-        fgets(buf, sizeof(buf), pFile);
+        fgets(buf, sizeof(buf), fp);
 
         // read (position) (rot_quat)
         count = sscanf(buf, " ( %f %f %f ) ( %f %f %f %f )", &p.x, &p.y, &p.z, &q.x, &q.y, &q.z, &q.w);
@@ -262,15 +258,15 @@ void LoadBonesOffsets(FILE* pFile, AnimSkeleton* pSkeleton)
     }
 
     // skip "\n" after the block
-    fscanf(pFile, "\n");
+    fscanf(fp, "\n");
 }
 
 //---------------------------------------------------------
 // Desc:  load bones weights for each vertex
 //---------------------------------------------------------
-void LoadBonesWeights(FILE* pFile, AnimSkeleton* pSkeleton, const char* buf)
+void LoadBonesWeights(FILE* fp, AnimSkeleton* pSkeleton, const char* buf)
 {
-    assert(pFile);
+    assert(fp);
     assert(pSkeleton);
     assert(buf && buf[0] != '\0');
 
@@ -296,7 +292,7 @@ void LoadBonesWeights(FILE* pFile, AnimSkeleton* pSkeleton, const char* buf)
     // read in each weight
     for (int i = 0; i < numWeights; ++i)
     {
-        count = fscanf(pFile, " w %d %d %d %d %f\n",
+        count = fscanf(fp, " w %d %d %d %d %f\n",
             &weightIdx,
             &vertIdx,
             &offset,
@@ -315,19 +311,19 @@ void LoadBonesWeights(FILE* pFile, AnimSkeleton* pSkeleton, const char* buf)
     }
 
     // skip "\n" after the block
-    fscanf(pFile, "\n");
+    fscanf(fp, "\n");
 }
 
 //---------------------------------------------------------
 // Desc:  load in data for animation by animationIdx
 //---------------------------------------------------------
 void LoadAnimation(
-    FILE* pFile,
+    FILE* fp,
     AnimSkeleton* pSkeleton,
     const char* buf,
     const index animationIdx)
 {
-    assert(pFile);
+    assert(fp);
     assert(pSkeleton);
 
     cvector<AnimationClip>& anims = pSkeleton->animations_;
@@ -346,10 +342,10 @@ void LoadAnimation(
     count = sscanf(buf, "animation %d", &animIdx);
     assert(count == 1);
 
-    count = fscanf(pFile, "numFrames %d\n", &numFrames);
+    count = fscanf(fp, "numFrames %d\n", &numFrames);
     assert(count == 1);
 
-    count = fscanf(pFile, "frameRate %d\n", &frameRate);
+    count = fscanf(fp, "frameRate %d\n", &frameRate);
     assert(count == 1);
 
     assert(frameRate > 0);
@@ -370,20 +366,20 @@ void LoadAnimation(
     // read each keyframe for each bone
     for (int i = 0; i < numBones; ++i)
     {
-        count = fscanf(pFile, " frames for bone %d\n", &boneIdx);
+        count = fscanf(fp, " frames for bone %d\n", &boneIdx);
         assert(count == 1);
         assert(boneIdx == i);
 
-        LoadKeyframes(pFile, anim.boneAnimations[boneIdx].keyframes.data(), numFrames);
+        LoadKeyframes(fp, anim.boneAnimations[boneIdx].keyframes.data(), numFrames);
     }
 }
 
 //---------------------------------------------------------
 // Desc:  read in a set of keyframes for bone
 //---------------------------------------------------------
-void LoadKeyframes(FILE* pFile, Keyframe* keyframes, const int numFrames)
+void LoadKeyframes(FILE* fp, Keyframe* keyframes, const int numFrames)
 {
-    assert(pFile);
+    assert(fp);
     assert(keyframes);
     assert(numFrames > 0);
 
@@ -393,10 +389,10 @@ void LoadKeyframes(FILE* pFile, Keyframe* keyframes, const int numFrames)
         DirectX::XMFLOAT3& p = keyframes[i].translation;
         DirectX::XMFLOAT4& q = keyframes[i].rotQuat;
 
-        int count = fscanf(pFile, "(%f %f %f) (%f %f %f %f)\n", &p.x, &p.y, &p.z, &q.x, &q.y, &q.z, &q.w);
+        int count = fscanf(fp, "(%f %f %f) (%f %f %f %f)\n", &p.x, &p.y, &p.z, &q.x, &q.y, &q.z, &q.w);
         assert(count == 7);
     }
-    fscanf(pFile, "\n");
+    fscanf(fp, "\n");
 }
 
 //---------------------------------------------------------

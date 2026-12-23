@@ -50,7 +50,7 @@ Image::~Image()
 }
 
 // --------------------------------------------------------
-// Desc:   create empty image
+// Desc:   create empty RGB image filling it with white
 // Args:   - width, height: dimensions of the new image
 //         - bpp:           bits per pixel
 // --------------------------------------------------------
@@ -58,12 +58,8 @@ bool Image::CreateEmpty(const uint width, const uint height, const uint bpp)
 {
     Shutdown();
 
-    // allocate memory
     const int numBytes = width * height * (bpp >> 3);
-
     pixels_ = new uint8[numBytes];
-
-    // fill in the pixels buffer with white color
     memset(pixels_, 255, numBytes);
 
     // set the member variables
@@ -289,7 +285,7 @@ bool Image::Save(const char* filepath) const
         return false;
     }
 
-    LogMsg(LOG, "The height map was saved successfully: %s", filepath);
+    LogMsg(LOG, "An image was saved successfully: %s", filepath);
     return true;
 }
 
@@ -386,6 +382,7 @@ uint8* LoadBmpData(
         LogErr(LOG, "can't read the bitmap image data: %s", filepath);
         fclose(pFile);
         SafeDeleteArr(pixels);
+		return nullptr;
     }
 
     fclose(pFile);

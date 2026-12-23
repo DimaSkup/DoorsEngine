@@ -14,8 +14,6 @@
 \***************************************************************/
 #pragma once
 
-#include "math_helpers.h"
-
 struct Vec4
 {
     //-----------------------------------------------------
@@ -24,18 +22,10 @@ struct Vec4
     union
     {
         float xyzw[4];
-
         float m[4];
 
-        struct
-        {
-            float x, y, z, w;
-        };
-
-        struct
-        {
-            float r, g, b, a;
-        };
+        struct { float x, y, z, w; };
+        struct { float r, g, b, a; };
     };
 
     //-----------------------------------------------------
@@ -55,10 +45,9 @@ struct Vec4
 
     Vec4(Vec4&& v) noexcept :
         x(v.x), y(v.y), z(v.z), w(v.w) {}
-    
 
     //-----------------------------------------------------
-    // operators
+    // assignment
     //-----------------------------------------------------
     inline Vec4& operator = (const Vec4& v)
     {
@@ -66,36 +55,15 @@ struct Vec4
         y = v.y;
         z = v.z;
         w = v.w;
-
         return *this;
     }
 
-    inline Vec4& operator = (Vec4&& v) noexcept
+    inline Vec4& operator = (const Vec4&& v) noexcept
     {
         x = v.x;
         y = v.y;
         z = v.z;
         w = v.w;
-
         return *this;
     }
-
-    inline bool operator == (const Vec4& v) const
-    {
-        return FloatEqual(x, v.x) && FloatEqual(y, v.y) && FloatEqual(z, v.z) && FloatEqual(w, v.w);
-    }
-
-    inline Vec4 operator+(const Vec4& v) const
-    {
-        return { x + v.x, y + v.y, z + v.z, w + v.w };
-    }
-
-    inline Vec4 operator-(const Vec4& v) const
-    {
-        return { x - v.x, y - v.y, z - v.z, w - v.w };
-    }
-
-    inline float  operator[](const int n) const { return xyzw[n]; }
-    inline float& operator[](const int n)       { return xyzw[n]; }
-
 };

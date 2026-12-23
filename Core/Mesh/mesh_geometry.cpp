@@ -5,13 +5,17 @@
 // =================================================================================
 #include <CoreCommon/pch.h>
 #include "mesh_geometry.h"
-
 #pragma warning (disable : 4996)
 
 
 namespace Core
 {
 
+static const char ERR_INVALID_MESH_IDX[] = "invalid mesh idx: %d";
+
+//---------------------------------------------------------
+// constructor and destructor
+//---------------------------------------------------------
 MeshGeometry::MeshGeometry() 
 {
 }
@@ -25,12 +29,11 @@ MeshGeometry::~MeshGeometry()
 // move constructor
 //---------------------------------------------------------
 MeshGeometry::MeshGeometry(MeshGeometry&& rhs) noexcept :
-    vb_(std::move(rhs.vb_)),
-    ib_(std::move(rhs.ib_)),
-    vertexStride_(std::exchange(rhs.vertexStride_, 0)),
-    subsets_(std::exchange(rhs.subsets_, nullptr)),
-    localSpaceMatrices_(std::exchange(rhs.localSpaceMatrices_, nullptr)),
-    numSubsets_(std::exchange(rhs.numSubsets_, 0))
+    vb_                 (std::move(rhs.vb_)),
+    ib_                 (std::move(rhs.ib_)),
+    subsets_            (std::exchange(rhs.subsets_, nullptr)),
+    localSpaceMatrices_ (std::exchange(rhs.localSpaceMatrices_, nullptr)),
+    numSubsets_         (std::exchange(rhs.numSubsets_, 0))
 {
 }
 
@@ -74,10 +77,10 @@ void MeshGeometry::Copy(
     const MeshGeometry& mesh)
 {
     // I just want to be sure that it won't be a pain in my ass someday :)
-    CAssert::True(vertices != nullptr, "input ptr to vertices == NULL");
-    CAssert::True(indices != nullptr,  "input ptr to indices == NULL ");
-    CAssert::True(numVertices > 0,     "input number of vertices must be > 0");
-    CAssert::True(numIndices > 0,      "input number of indices must be > 0");
+    assert(vertices);
+    assert(indices);
+    assert(numVertices > 0);
+    assert(numIndices > 0);
 
     InitVertexBuffer(vertices, numVertices);
     InitIndexBuffer(indices, numIndices);
@@ -92,7 +95,7 @@ bool MeshGeometry::AllocateSubsets(const int numSubsets)
 {
     if (numSubsets <= 0)
     {
-        LogErr(LOG, "num of subsets must be > 0");
+        LogErr(LOG, "num of meshes must be > 0");
         return false;
     }
 
@@ -108,7 +111,7 @@ bool MeshGeometry::AllocateSubsets(const int numSubsets)
     if (!subsets_)
     {
         Shutdown();
-        LogErr(LOG, "can't alloc mem for subsets of model");
+        LogErr(LOG, ERR_ALLOC_MEM_FOR, "meshes of model");
         return false;
     }
 
@@ -116,7 +119,7 @@ bool MeshGeometry::AllocateSubsets(const int numSubsets)
     if (!localSpaceMatrices_)
     {
         Shutdown();
-        LogErr(LOG, "can't alloc mem for local space matrices of model");
+        LogErr(LOG, ERR_ALLOC_MEM_FOR, "local space matrices of model");
         return false;
     }
 
@@ -134,8 +137,8 @@ bool MeshGeometry::AllocateSubsets(const int numSubsets)
 //---------------------------------------------------------
 void MeshGeometry::SetSubsets(const Subset* subsets, const int numSubsets)
 {
-    CAssert::True(subsets != nullptr, "input ptr to subset arr == nullptr");
-    CAssert::True(numSubsets > 0,     "input number of subsets must be > 0");
+    assert(subsets);
+    assert(numSubsets);
     
     AllocateSubsets(numSubsets);
     std::copy(subsets, subsets + numSubsets, subsets_);
@@ -146,13 +149,11 @@ void MeshGeometry::SetSubsets(const Subset* subsets, const int numSubsets)
 //---------------------------------------------------------
 void MeshGeometry::InitVertexBuffer(const Vertex3D* vertices, const int numVertices)
 {
-    CAssert::True(vertices != nullptr, "input ptr to vertices arr == nullptr");
-    CAssert::True(numVertices > 0,     "input number of vertices must be > 0");
+    assert(vertices);
+    assert(numVertices > 0);
 
-    constexpr bool isDynamic = false;
     vb_.Shutdown();
-    vb_.Init(vertices, numVertices, isDynamic);
-    vertexStride_ = sizeof(Vertex3D);
+    vb_.Init(vertices, numVertices, !DYNAMIC_BUFFER);
 }
 
 //---------------------------------------------------------
@@ -160,56 +161,46 @@ void MeshGeometry::InitVertexBuffer(const Vertex3D* vertices, const int numVerti
 //---------------------------------------------------------
 void MeshGeometry::InitIndexBuffer(const UINT* indices, int numIndices)
 {
-    CAssert::True(indices != nullptr, "input ptr to indices arr == nullptr");
-    CAssert::True(numIndices > 0,     "input number of indices must be > 0");
+    assert(indices);
+    assert(numIndices > 0);
 
-    constexpr bool isDynamic = false;
     ib_.Shutdown();
-    ib_.Init(indices, numIndices, isDynamic);
+    ib_.Init(indices, numIndices, !DYNAMIC_BUFFER);
 }
 
 //---------------------------------------------------------
 // Desc:   set a name for subset by Id (identifier is the same as subset's idx)
 //---------------------------------------------------------
-void MeshGeometry::SetSubsetName(const SubsetID subsetId, const char* inName)
+void MeshGeometry::SetSubsetName(const SubsetID meshIdx, const char* inName)
 {
-    if (subsetId >= numSubsets_)
+    if (meshIdx >= numSubsets_)
     {
-        LogErr(LOG, "subset id is invalid: %" PRIu16, subsetId);
+        LogErr(LOG, ERR_INVALID_MESH_IDX, (int)meshIdx);
         return;
     }
 
-    if (StrHelper::IsEmpty(inName))
+    if (IsStrEmpty(inName))
     {
-        LogErr(LOG, "input name is empty");
+        LogErr(LOG, ERR_EMPTY_NAME);
         return;
     }
-
-    size_t len = strlen(inName);
-
-    // if input name is too long we limit its length
-    if (len > MAX_LEN_MESH_NAME-1)
-        len = MAX_LEN_MESH_NAME-1;
 
     // set new name
-    char* name = subsets_[subsetId].name;
-    strncpy(name, inName, len);
-    name[len] = '\0';
+    snprintf(subsets_[meshIdx].name, MAX_LEN_MESH_NAME, "%s", inName);
 }
-
 
 //---------------------------------------------------------
 // Desc:   setup local space matrix for subset (submesh) by id (its idx)
 //---------------------------------------------------------
-void MeshGeometry::SetSubsetLSpaceMatrix(const SubsetID subsetId, const DirectX::XMMATRIX& m)
+void MeshGeometry::SetSubsetLSpaceMatrix(const SubsetID meshIdx, const DirectX::XMMATRIX& m)
 {
-    if (subsetId >= numSubsets_)
+    if (meshIdx >= numSubsets_)
     {
-        LogErr(LOG, "subset id is invalid: %" PRIu16, subsetId);
+        LogErr(LOG, ERR_INVALID_MESH_IDX, (int)meshIdx);
         return;
     }
 
-    localSpaceMatrices_[subsetId] = m;
+    localSpaceMatrices_[meshIdx] = m;
 }
 
 //---------------------------------------------------------
@@ -220,13 +211,13 @@ void MeshGeometry::SetMaterialForSubset(const SubsetID subsetId, const MaterialI
     // check input args
     if (subsetId < 0 || subsetId > numSubsets_)
     {
-        LogErr(LOG, "input ID to subset is invalid (its value: %" PRIu16 ")", subsetId);
+        LogErr(LOG, ERR_INVALID_MESH_IDX, (int)subsetId);
         return;
     }
 
     if (matID == INVALID_MAT_ID)
     {
-        LogErr(LOG, "input ID to material is invalid (is equal 0)");
+        LogErr(LOG, "invalid material ID: %d", (int)matID);
         return;
     }
 
@@ -241,10 +232,9 @@ void MeshGeometry::SetMaterialsForSubsets(
     const MaterialID* materialsIDs,
     const size count)
 {
-
     if (!CheckInputParamsForMaterialsSetting(subsetsIDs, materialsIDs, count))
     {
-        LogErr(LOG, "can't set materials for subsets: invalid input args");
+        LogErr(LOG, "invalid input args");
         return;
     }
 

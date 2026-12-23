@@ -10,10 +10,23 @@
 
 #pragma warning(disable : 4996)
 
-
 namespace Render
 {
 
+// some static stuff
+static const char* ERR_NO_RS_BY_NAME            = "no raster state by name: %s";
+static const char* ERR_NO_BS_BY_NAME            = "no blend state by name: %s";
+static const char* ERR_NO_DSS_BY_NAME           = "no depth-stencil state by name: %s";
+static const char* ERR_EMPTY_VALUE              = "empty string value";
+static const char* ERR_INVALID_PARAM_TYPE       = "invalid param type: %d";
+
+static const char* ERR_INVALID_RS_PARAM_TYPE    = "invalid rasterizer state ([%u] '%s') param type (%d)";
+static const char* ERR_INVALID_BS_PARAM_TYPE    = "invalid blend state ([%u] '%s') param type (%d)";
+static const char* ERR_INVALID_DSS_PARAM_TYPE   = "invalid depth-stencil state ([%u] '%s') param type (%d)";
+
+//---------------------------------------------------------
+// constructor and destructor
+//---------------------------------------------------------
 RenderStates::RenderStates() 
 {
 }
@@ -95,9 +108,9 @@ void RenderStates::DestroyAll()
 //---------------------------------------------------------
 RsID RenderStates::AddRs(const char* name, D3D11_RASTERIZER_DESC& desc)
 {
-    if (StrHelper::IsEmpty(name))
+    if (IsStrEmpty(name))
     {
-        LogErr(LOG, "empty name");
+        LogErr(LOG, ERR_EMPTY_NAME);
         return 0;
     }
 
@@ -136,9 +149,9 @@ RsID RenderStates::AddRs(const char* name, D3D11_RASTERIZER_DESC& desc)
 //---------------------------------------------------------
 RsID RenderStates::GetRsId(const char* name) const
 {
-    if (StrHelper::IsEmpty(name))
+    if (IsStrEmpty(name))
     {
-        LogErr(LOG, "empty rs name");
+        LogErr(LOG, ERR_EMPTY_NAME);
         return 0;
     }
 
@@ -148,7 +161,7 @@ RsID RenderStates::GetRsId(const char* name) const
             return rsIds_[i];
     }
 
-    LogErr(LOG, "no raster state by name: %s", name);
+    LogErr(LOG, ERR_NO_RS_BY_NAME, name);
     PrintDumpRs();
     return 0;
 }
@@ -158,13 +171,11 @@ RsID RenderStates::GetRsId(const char* name) const
 //---------------------------------------------------------
 const char* RenderStates::GetRsName(const RsID id) const
 {
-    if (!IsRsExist(id))
-    {
-        LogErr(LOG, "no raster state by id: %d", (int)id);
-        return rsNames_[0].name;
-    }
+    if (IsRsExist(id))
+        return rsNames_[id].name;
 
-    return rsNames_[id].name;
+    LogErr(LOG, ERR_INVALID_ID, id);
+    return rsNames_[0].name;
 }
 
 //---------------------------------------------------------
@@ -177,17 +188,25 @@ void RenderStates::SetRs(const RsID id)
 }
 
 //---------------------------------------------------------
+// Desc:  bind (set) a raster state by name to output merget stage (OM)
+//---------------------------------------------------------
+void RenderStates::SetRs(const char* rsName)
+{
+    const RsID id = GetRsId(rsName);
+    if (id != 0)
+        SetRs(id);
+}
+
+//---------------------------------------------------------
 // Desc:  return a ptr to rasterizer state by input id
 //---------------------------------------------------------
 ID3D11RasterizerState* RenderStates::GetRs(const RsID id)
 {
-    if (!IsRsExist(id))
-    {
-        LogErr(LOG, "invalid raster state id: %d", (int)id);
-        return nullptr;
-    }
+    if (IsRsExist(id))
+        return rsPtrs_[id];
 
-    return rsPtrs_[id];
+    LogErr(LOG, ERR_INVALID_ID, id);
+    return nullptr;
 }
 
 //---------------------------------------------------------
@@ -208,7 +227,7 @@ void RenderStates::UpdateCustomRsParam(const eRsParamType type, const bool value
 
     if (!IsRsExist(customRsId))
     {
-        LogErr(LOG, "no raster state by id: %d", customRsId);
+        LogErr(LOG, ERR_INVALID_ID, customRsId);
         return;
     }
 
@@ -240,12 +259,12 @@ void RenderStates::UpdateCustomRsParam(const eRsParamType type, const char* valu
 
     if (!IsRsExist(customRsId))
     {
-        LogErr(LOG, "no raster state by id: %d", customRsId);
+        LogErr(LOG, ERR_INVALID_ID, customRsId);
         return;
     }
-    if (StrHelper::IsEmpty(value))
+    if (IsStrEmpty(value))
     {
-        LogErr(LOG, "empty value");
+        LogErr(LOG, ERR_EMPTY_VALUE);
         return;
     }
 
@@ -276,7 +295,7 @@ void RenderStates::UpdateCustomRsParam(const eRsParamType type, const int value)
 
     if (!IsRsExist(customRsId))
     {
-        LogErr(LOG, "no raster state by id: %d", customRsId);
+        LogErr(LOG, ERR_INVALID_ID, customRsId);
         return;
     }
     if (type != RS_DEPTH_BIAS)
@@ -300,7 +319,7 @@ void RenderStates::UpdateCustomRsParam(const eRsParamType type, const float valu
 
     if (!IsRsExist(customRsId))
     {
-        LogErr(LOG, "no raster state by id: %d", customRsId);
+        LogErr(LOG, ERR_INVALID_ID, customRsId);
         return;
     }
 
@@ -309,7 +328,6 @@ void RenderStates::UpdateCustomRsParam(const eRsParamType type, const float valu
         LogErr(LOG, "you can't setup this rs param with float value (param_type: %d, value: %d)", (int)type, value);
         return;
     }
-
 
     RsParams& params = rsParams_[customRsId];
 
@@ -335,9 +353,9 @@ void RenderStates::UpdateCustomRsParam(const eRsParamType type, const float valu
 //---------------------------------------------------------
 BsID RenderStates::AddBs(const char* name, const D3D11_BLEND_DESC& desc)
 {
-    if (StrHelper::IsEmpty(name))
+    if (IsStrEmpty(name))
     {
-        LogErr(LOG, "empty name");
+        LogErr(LOG, ERR_EMPTY_NAME);
         return 0;
     }
 
@@ -376,9 +394,9 @@ BsID RenderStates::AddBs(const char* name, const D3D11_BLEND_DESC& desc)
 //---------------------------------------------------------
 BsID RenderStates::GetBsId(const char* name) const
 {
-    if (StrHelper::IsEmpty(name))
+    if (IsStrEmpty(name))
     {
-        LogErr(LOG, "empty bs name");
+        LogErr(LOG, ERR_EMPTY_NAME);
         return 0;
     }
 
@@ -388,7 +406,7 @@ BsID RenderStates::GetBsId(const char* name) const
             return bsIds_[i];
     }
 
-    LogErr(LOG, "no blend state by name: %s", name);
+    LogErr(LOG, ERR_NO_BS_BY_NAME, name);
     return 0;
 }
 
@@ -397,13 +415,11 @@ BsID RenderStates::GetBsId(const char* name) const
 //---------------------------------------------------------
 const char* RenderStates::GetBsName(const BsID id) const
 {
-    if (!IsBsExist(id))
-    {
-        LogErr(LOG, "no blend state by id: %d", (int)id);
-        return bsNames_[0].name;
-    }
+    if (IsBsExist(id))
+        return bsNames_[id].name;
 
-    return bsNames_[id].name;
+    LogErr(LOG, ERR_INVALID_ID, id);
+    return bsNames_[0].name;
 }
 
 //---------------------------------------------------------
@@ -416,17 +432,25 @@ void RenderStates::SetBs(const BsID id)
 }
 
 //---------------------------------------------------------
+// Desc:  bind (set) a blend state by input name to output merget stage (OM)
+//---------------------------------------------------------
+void RenderStates::SetBs(const char* bsName)
+{
+    BsID id = GetBsId(bsName);
+    if (id != 0)
+        SetBs(id);
+}
+
+//---------------------------------------------------------
 // Desc:  return a ptr to blend state by input id
 //---------------------------------------------------------
 ID3D11BlendState* RenderStates::GetBs(const BsID id)
 {
     if (!IsBsExist(id))
-    {
-        LogErr(LOG, "invalid blend state id: %d", (int)id);
-        return nullptr;
-    }
+        return bsPtrs_[id];
 
-    return bsPtrs_[id];
+    LogErr(LOG, ERR_INVALID_ID, id);
+    return nullptr;
 }
 
 //---------------------------------------------------------
@@ -449,7 +473,7 @@ void RenderStates::IsBlendEnabled(
 {
     if (!IsBsExist(id))
     {
-        LogErr(LOG, "invalid blend state id: %d", (int)id);
+        LogErr(LOG, ERR_INVALID_ID, id);
         isTransparent = false;
         blendEnabled = false;
         return;
@@ -471,7 +495,7 @@ void RenderStates::UpdateCustomBsParam(const eBsParamType type, const bool value
 
     if (!IsBsExist(customBsId))
     {
-        LogErr(LOG, "no blend state by id: %d", customBsId);
+        LogErr(LOG, ERR_INVALID_ID, customBsId);
         return;
     }
 
@@ -501,7 +525,7 @@ void RenderStates::UpdateCustomBsParam(const eBsParamType type, const char* valu
 
     if (!IsBsExist(customBsId))
     {
-        LogErr(LOG, "no blend state by id: %d", customBsId);
+        LogErr(LOG, ERR_INVALID_ID, customBsId);
         return;
     }
 
@@ -559,9 +583,9 @@ void RenderStates::UpdateCustomBsParam(const eBsParamType type, const char* valu
 //---------------------------------------------------------
 DssID RenderStates::AddDss(const char* name, D3D11_DEPTH_STENCIL_DESC& desc)
 {
-    if (StrHelper::IsEmpty(name))
+    if (IsStrEmpty(name))
     {
-        LogErr(LOG, "empty name");
+        LogErr(LOG, ERR_EMPTY_NAME);
         return 0;
     }
 
@@ -600,9 +624,9 @@ DssID RenderStates::AddDss(const char* name, D3D11_DEPTH_STENCIL_DESC& desc)
 //---------------------------------------------------------
 DssID RenderStates::GetDssId(const char* name) const
 {
-    if (StrHelper::IsEmpty(name))
+    if (IsStrEmpty(name))
     {
-        LogErr(LOG, "empty dss name");
+        LogErr(LOG, ERR_EMPTY_NAME);
         return 0;
     }
 
@@ -612,7 +636,7 @@ DssID RenderStates::GetDssId(const char* name) const
             return dssIds_[i];
     }
 
-    LogErr(LOG, "no depth-stencil state by name: %s", name);
+    LogErr(LOG, ERR_NO_DSS_BY_NAME, name);
     PrintDumpDss();
     return 0;
 }
@@ -622,13 +646,11 @@ DssID RenderStates::GetDssId(const char* name) const
 //---------------------------------------------------------
 const char* RenderStates::GetDssName(const DssID id) const
 {
-    if (!IsDssExist(id))
-    {
-        LogErr(LOG, "no depth-stencil state by id: %d", (int)id);
-        return dssNames_[0].name;
-    }
+    if (IsDssExist(id))
+        return dssNames_[id].name;
 
-    return dssNames_[id].name;
+    LogErr(LOG, ERR_INVALID_ID, id);
+    return dssNames_[0].name;
 }
 
 //---------------------------------------------------------
@@ -636,13 +658,11 @@ const char* RenderStates::GetDssName(const DssID id) const
 //---------------------------------------------------------
 ID3D11DepthStencilState* RenderStates::GetDss(const DssID id)
 {
-    if (!IsDssExist(id))
-    {
-        LogErr(LOG, "invalid depth-stencil state id: %d", (int)id);
-        return nullptr;
-    }
+    if (IsDssExist(id))
+        return dssPtrs_[id];
 
-    return dssPtrs_[id];
+    LogErr(LOG, ERR_INVALID_ID, id);
+    return nullptr;
 }
 
 //---------------------------------------------------------
@@ -660,6 +680,16 @@ void RenderStates::SetDss(const DssID id, const UINT stencilRef)
 {
     assert(pCtx_);
     pCtx_->OMSetDepthStencilState(GetDss(id), stencilRef);
+}
+
+//---------------------------------------------------------
+// Desc:  bind (set) a depth-stencil state by id to output merget stage (OM)
+//---------------------------------------------------------
+void RenderStates::SetDss(const char* dssName, const UINT stencilRef)
+{
+    const DssID id = GetDssId(dssName);
+    if (id != 0)
+        SetDss(id, stencilRef);
 }
 
 //-----------------------------------------------------
@@ -684,7 +714,7 @@ void RenderStates::UpdateCustomDssParam(const eDssParamType type, const bool val
         case DSS_STENCIL_ENABLED:   params.stencilEnable = value;   break;
 
         default:
-            LogErr(LOG, "invalid depth-stencil param type: %d", (int)type);
+            LogErr(LOG, ERR_INVALID_PARAM_TYPE, (int)type);
             return;
     }
 
@@ -701,12 +731,12 @@ void RenderStates::UpdateCustomDssParam(const eDssParamType type, const char* va
 
     if (!IsDssExist(customDssId))
     {
-        LogErr(LOG, "no depth-stencil state by id: %d", (int)customDssId);
+        LogErr(LOG, ERR_INVALID_ID, customDssId);
         return;
     }
-    if (StrHelper::IsEmpty(value))
+    if (IsStrEmpty(value))
     {
-        LogErr(LOG, "empty str value");
+        LogErr(LOG, ERR_EMPTY_VALUE);
         return;
     }
 
@@ -848,7 +878,7 @@ int RenderStates::GetNumRsParams(const eRsParamType type) const
         case RS_CULL:                      return NUM_RS_CULL_MODES;
     }
 
-    LogErr(LOG, "invalid rs param type: %d", (int)type);
+    LogErr(LOG, ERR_INVALID_PARAM_TYPE, (int)type);
     return 0;
 }
 
@@ -864,7 +894,7 @@ int RenderStates::GetNumBsParams(const eBsParamType type) const
         case BLEND_RND_TARGET_WRITE_MASK:  return NUM_BS_RENDER_TARGET_WRITE_MASKS;
     }
 
-    LogErr(LOG, "invalid blend state parameters type: %d", (int)type);
+    LogErr(LOG, ERR_INVALID_PARAM_TYPE, (int)type);
     return 0;
 }
 
@@ -881,7 +911,7 @@ int RenderStates::GetNumDssParams(const eDssParamType type) const
         case DSS_STENCIL_OP:               return NUM_DSS_STENCIL_OPERATIONS;
     }
 
-    LogErr(LOG, "invalid depth-stencil param type: %d", (int)type);
+    LogErr(LOG, ERR_INVALID_PARAM_TYPE, (int)type);
     return 0;
 }
 
@@ -896,7 +926,7 @@ const char** RenderStates::GetArrRsParamsNames(const eRsParamType type) const
         case RS_CULL:                      return s_RasterCullModeNames;
     }
 
-    LogErr(LOG, "invalid rasterizer param type: %d", (int)type);
+    LogErr(LOG, ERR_INVALID_PARAM_TYPE, (int)type);
     return s_InvalidStr;
 }
 
@@ -913,7 +943,7 @@ const char** RenderStates::GetArrBsParamsNames(const eBsParamType type) const
 
     }
 
-    LogErr(LOG, "invalid blend params type: %d", (int)type);
+    LogErr(LOG, ERR_INVALID_PARAM_TYPE, (int)type);
     return s_InvalidStr;
 }
 
@@ -929,7 +959,7 @@ const char** RenderStates::GetArrDssParamsNames(const eDssParamType type) const
         case DSS_STENCIL_OP:               return s_DssStencilOpsNames;
     }
 
-    LogErr(LOG, "invalid depth-stencil params type: %d", (int)type);
+    LogErr(LOG, ERR_INVALID_PARAM_TYPE, (int)type);
     return s_InvalidStr;
 }
 
@@ -940,14 +970,14 @@ int RenderStates::GetRsParamInt(const RsID id, const eRsParamType type) const
 {
     if (!IsRsExist(id))
     {
-        LogErr(LOG, "invalid raster state id: %d", (int)id);
+        LogErr(LOG, ERR_INVALID_ID, id);
         return 0;
     }
 
     if (type == RS_DEPTH_BIAS)
         return rsParams_[id].depthBias;
 
-    LogErr(LOG, "invalid rasterizer state param type (rs: [%d] '%s', param_type: %d)", (int)id, rsNames_[id].name, (int)type);
+    LogErr(LOG, ERR_INVALID_RS_PARAM_TYPE, id, rsNames_[id].name, (int)type);
     return 0;
 }
 
@@ -958,7 +988,7 @@ float RenderStates::GetRsParamFloat(const RsID id, const eRsParamType type) cons
 {
     if (!IsRsExist(id))
     {
-        LogErr(LOG, "invalid raster state id: %d", (int)id);
+        LogErr(LOG, ERR_INVALID_ID, id);
         return 0.0f;
     }
 
@@ -968,7 +998,7 @@ float RenderStates::GetRsParamFloat(const RsID id, const eRsParamType type) cons
     if (type == RS_SLOPE_SCALED_DEPTH_BIAS)
         return rsParams_[id].slopeScaledDepthBias;
 
-    LogErr(LOG, "invalid rasterizer state param type (rs: [%d] '%s', param_type: %d)", (int)id, rsNames_[id].name, (int)type);
+    LogErr(LOG, ERR_INVALID_RS_PARAM_TYPE, id, rsNames_[id].name, (int)type);
     return 0.0f;
 }
 
@@ -979,7 +1009,7 @@ const char* RenderStates::GetRsParamStr(const RsID id, const eRsParamType type) 
 {
     if (!IsRsExist(id))
     {
-        LogErr(LOG, "invalid raster state id: %d", (int)id);
+        LogErr(LOG, ERR_INVALID_ID, id);
         return s_InvalidStr[0];
     }
 
@@ -1008,7 +1038,7 @@ const char* RenderStates::GetRsParamStr(const RsID id, const eRsParamType type) 
             return s_RasterCullModeNames[2];
     }
 
-    LogErr(LOG, "invalid rasterizer state param type (rs: [%d] '%s', param_type: %d)", (int)id, rsNames_[id].name, (int)type);
+    LogErr(LOG, ERR_INVALID_RS_PARAM_TYPE, id, rsNames_[id].name, (int)type);
     return s_InvalidStr[0];
 }
 
@@ -1019,7 +1049,7 @@ const char* RenderStates::GetBsParamStr(const BsID id, const eBsParamType type) 
 {
     if (!IsBsExist(id))
     {
-        LogErr(LOG, "invalid blend state id: %d", (int)id);
+        LogErr(LOG, ERR_INVALID_ID, id);
         return s_InvalidStr[0];
     }
 
@@ -1051,7 +1081,7 @@ const char* RenderStates::GetBsParamStr(const BsID id, const eBsParamType type) 
             return GetStrByBlendOp(D3D11_BLEND_OP(params.blendOpAlpha));
     }
 
-    LogErr(LOG, "invalid blend state param type: (bs id: %d;   param: %d)", (int)id, (int)type);
+    LogErr(LOG, ERR_INVALID_BS_PARAM_TYPE, id, bsNames_[id].name, (int)type);
     return s_InvalidStr[0];
 }
 
@@ -1062,7 +1092,7 @@ const char* RenderStates::GetDssParamStr(const DssID id, const eDssParamType typ
 {
     if (!IsDssExist(id))
     {
-        LogErr(LOG, "invalid depth-stencil id: %d", (int)id);
+        LogErr(LOG, ERR_INVALID_ID, id);
         return s_InvalidStr[0];
     }
 
@@ -1114,7 +1144,7 @@ const char* RenderStates::GetDssParamStr(const DssID id, const eDssParamType typ
             return GetStrByCmpFunc(D3D11_COMPARISON_FUNC(params.bfStencilFunc));
     }
 
-    LogErr(LOG, "invalid depth-stencil state param type: (dss_id: %d, param_type: %d)", (int)id, (int)type);
+    LogErr(LOG, ERR_INVALID_DSS_PARAM_TYPE, id, dssNames_[id].name, (int)type);
     return s_InvalidStr[0];
 }
 
@@ -1125,7 +1155,7 @@ bool RenderStates::GetRsParamBool(const RsID id, const eRsParamType type) const
 {
     if (!IsRsExist(id))
     {
-        LogErr(LOG, "invalid raster state id: %d", (int)id);
+        LogErr(LOG, ERR_INVALID_ID, id);
         return false;
     }
 
@@ -1138,7 +1168,7 @@ bool RenderStates::GetRsParamBool(const RsID id, const eRsParamType type) const
         case RS_ANTIALIASED_LINE_ENABLE:  return rsParams_[id].antialiasedLineEnable;
     }
 
-    LogErr(LOG, "can't get bool param for rs: (%d) %s,  param_type: %d", (int)id, rsNames_[id].name, (int)type);
+    LogErr(LOG, ERR_INVALID_RS_PARAM_TYPE, id, rsNames_[id].name, (int)type);
     return false;
 }
 
@@ -1149,7 +1179,7 @@ bool RenderStates::GetBsParamBool(const BsID id, const eBsParamType type) const
 {
     if (!IsBsExist(id))
     {
-        LogErr(LOG, "invalid blend state id: %d", (int)id);
+        LogErr(LOG, ERR_INVALID_ID, id);
         return false;
     }
 
@@ -1160,7 +1190,7 @@ bool RenderStates::GetBsParamBool(const BsID id, const eBsParamType type) const
         case BLEND_IS_ENABLED:            return bsParams_[id].isBlendEnabled;
     }
 
-    LogErr(LOG, "can't get bool param for bs: (%d) %s,  param_type: %d", (int)id, bsNames_[id].name, (int)type);
+    LogErr(LOG, ERR_INVALID_BS_PARAM_TYPE, id, bsNames_[id].name, (int)type);
     return false;
 }
 
@@ -1171,7 +1201,7 @@ bool RenderStates::GetDssParamBool(const DssID id, const eDssParamType type) con
 {
     if (!IsDssExist(id))
     {
-        LogErr(LOG, "invalid depth-stencil state id: %d", (int)id);
+        LogErr(LOG, ERR_INVALID_ID, id);
         return false;
     }
 
@@ -1181,7 +1211,7 @@ bool RenderStates::GetDssParamBool(const DssID id, const eDssParamType type) con
     if (type == DSS_STENCIL_ENABLED)
         return dssParams_[id].stencilEnable;
 
-    LogErr(LOG, "can't get bool param for dss: (%d) %s,  param_type: %d", (int)id, dssNames_[id].name, (int)type);
+    LogErr(LOG, ERR_INVALID_DSS_PARAM_TYPE, id, dssNames_[id].name, (int)type);
     return false;
 }
 
@@ -1233,7 +1263,7 @@ void RenderStates::PrintDumpRsDesc(const RsID id) const
 {
     if (!IsRsExist(id))
     {
-        LogErr(LOG, "invalid rasterizer state id: %d", (int)id);
+        LogErr(LOG, ERR_INVALID_ID, id);
         return;
     }
 
@@ -1244,7 +1274,7 @@ void RenderStates::PrintDumpRsDesc(const RsID id) const
     const RsParams& params = rsParams_[id];
 
     printf("\n");
-    printf("Print a description of a RASTERIZER state: [%d] %s\n", (int)id, rsNames_[id].name);
+    printf("Print a description of a RASTERIZER state: [%u] %s\n", id, rsNames_[id].name);
 
     printf(fmtS, "fill",                    GetRsParamStr(id, RS_FILL));
     printf(fmtS, "cull",                    GetRsParamStr(id, RS_CULL));
@@ -1267,7 +1297,7 @@ void RenderStates::PrintDumpBsDesc(const BsID id) const
 {
     if (!IsBsExist(id))
     {
-        LogErr(LOG, "invalid blend state id: %d", (int)id);
+        LogErr(LOG, ERR_INVALID_ID, id);
         return;
     }
 
@@ -1275,7 +1305,7 @@ void RenderStates::PrintDumpBsDesc(const BsID id) const
     const char* fmtS = "\t %-28s %s\n";
 
     printf("\n");
-    printf("Print a description of a BLEND state: [%d] %s\n", (int)id, bsNames_[id].name);
+    printf("Print a description of a BLEND state: [%u] %s\n", id, bsNames_[id].name);
 
     printf(fmtD, "alpha_to_coverage", GetBsParamBool(id, BLEND_IS_ALPHA_TO_COVERAGE));
     printf(fmtD, "blend_independent", GetBsParamBool(id, BLEND_IS_INDEPENDENT));
@@ -1300,7 +1330,7 @@ void RenderStates::PrintDumpDssDesc(const DssID id) const
 {
     if (!IsDssExist(id))
     {
-        LogErr(LOG, "invalid depth-stencil state id: %d", (int)id);
+        LogErr(LOG, ERR_INVALID_ID, id);
         return;
     }
 
@@ -1312,7 +1342,7 @@ void RenderStates::PrintDumpDssDesc(const DssID id) const
     const DssParams& params = dssParams_[id];
 
     printf("\n");
-    printf("Print a description of a DEPTH-STENCIL state: [%d] %s\n", (int)id, dssNames_[id].name);
+    printf("Print a description of a DEPTH-STENCIL state: [%u] %s\n", id, dssNames_[id].name);
 
     printf(fmtD, "depth_enabled",              params.depthEnable);
     printf(fmtS, "depth_write_mask",           GetDssParamStr(id, DSS_DEPTH_WRITE_MASK));
@@ -1349,29 +1379,27 @@ void RenderStates::LoadRs(const char* cfgFilepath, const bool msaaEnabled)
 {
     assert(cfgFilepath && cfgFilepath[0] != '\0');
 
-    FILE* pFile = nullptr;
+    FILE* fp = nullptr;
     char buf[128];
     int count = 0;
     RenderStateReader rStateReader;
 
-    pFile = fopen(cfgFilepath, "r");
-    if (!pFile)
+    fp = fopen(cfgFilepath, "r");
+    if (!fp)
     {
-        LogErr(LOG, "can't open file: %s", cfgFilepath);
+        LogErr(LOG, ERR_OPEN_FILE, cfgFilepath);
         return;
     }
 
     // skip comments block
     do {
-        fgets(buf, sizeof(buf), pFile);
+        fgets(buf, sizeof(buf), fp);
     } while (buf[0] == ';');
 
 
     // read in rasterizer states declarations and create them
-    while (!feof(pFile))
+    while (fgets(buf, sizeof(buf), fp))
     {
-        fgets(buf, sizeof(buf), pFile);
-
         if (buf[0] == '\n')
             continue;
 
@@ -1379,18 +1407,18 @@ void RenderStates::LoadRs(const char* cfgFilepath, const bool msaaEnabled)
         {
             char rsName[MAX_LEN_RND_STATE_NAME];
             count = sscanf(buf, "rs %s {\n", rsName);
-            assert(count == 1);
+            assert(count == 1 && "err read raster state name");
 
             // load raster state description
             D3D11_RASTERIZER_DESC rsDesc;  
-            rStateReader.LoadRsDesc(pFile, rsDesc, msaaEnabled);
+            rStateReader.LoadRsDesc(fp, rsDesc, msaaEnabled);
 
             // create and register a new rasterizer state
             AddRs(rsName, rsDesc);
         }
     }
 
-    fclose(pFile);
+    fclose(fp);
 }
 
 //---------------------------------------------------------
@@ -1401,30 +1429,26 @@ void RenderStates::LoadBs(const char* cfgFilepath)
 {
     assert(cfgFilepath && cfgFilepath[0] != '\0');
 
-    FILE* pFile = nullptr;
     char buf[128];
     int count = 0;
     BsID bsId = 0;
     RenderStateReader rStateReader;
 
-
-    pFile = fopen(cfgFilepath, "r");
-    if (!pFile)
+    FILE* fp = fopen(cfgFilepath, "r");
+    if (!fp)
     {
-        LogErr(LOG, "can't open file: %s", cfgFilepath);
+        LogErr(LOG, ERR_OPEN_FILE, cfgFilepath);
         return;
     }
 
     // skip comments block
     do {
-        fgets(buf, sizeof(buf), pFile);
+        fgets(buf, sizeof(buf), fp);
     } while (buf[0] == ';');
 
     // read in blend states declarations and create them
-    while (!feof(pFile))
+    while (fgets(buf, sizeof(buf), fp))
     {
-        fgets(buf, sizeof(buf), pFile);
-
         if (buf[0] == '\n')
             continue;
 
@@ -1437,14 +1461,14 @@ void RenderStates::LoadBs(const char* cfgFilepath)
 
             // load blending state description
             D3D11_BLEND_DESC bsDesc;
-            rStateReader.LoadBsDesc(pFile, bsDesc);
+            rStateReader.LoadBsDesc(fp, bsDesc);
 
             // create and register a new blend state
             AddBs(bsName, bsDesc);
         }
     }
 
-    fclose(pFile);
+    fclose(fp);
 }
 
 //---------------------------------------------------------
@@ -1455,29 +1479,25 @@ void RenderStates::LoadDss(const char* cfgFilepath)
 {
     assert(cfgFilepath && cfgFilepath[0] != '\0');
 
-    FILE* pFile = nullptr;
     char buf[128];
     int count = 0;
     RenderStateReader rStateReader;
 
-
-    pFile = fopen(cfgFilepath, "r");
-    if (!pFile)
+    FILE* fp = fopen(cfgFilepath, "r");
+    if (!fp)
     {
-        LogErr(LOG, "can't open file: %s", cfgFilepath);
+        LogErr(LOG, ERR_OPEN_FILE, cfgFilepath);
         return;
     }
 
     // skip comments block
     do {
-        fgets(buf, sizeof(buf), pFile);
+        fgets(buf, sizeof(buf), fp);
     } while (buf[0] == ';');
 
     // read in depth-stencil states declarations and create them
-    while (!feof(pFile))
+    while (fgets(buf, sizeof(buf), fp))
     {
-        fgets(buf, sizeof(buf), pFile);
-
         if (buf[0] == '\n')
             continue;
 
@@ -1490,14 +1510,14 @@ void RenderStates::LoadDss(const char* cfgFilepath)
 
             // load depth-stencil state description
             D3D11_DEPTH_STENCIL_DESC dssDesc;
-            rStateReader.LoadDssDesc(pFile, dssDesc);
+            rStateReader.LoadDssDesc(fp, dssDesc);
 
             // create and register a new depth-stencil state
             AddDss(dssName, dssDesc);
         }
     }
 
-    fclose(pFile);
+    fclose(fp);
 }
 
 
@@ -1632,7 +1652,7 @@ void RenderStates::CacheRsDesc(const RsID id, const D3D11_RASTERIZER_DESC& desc)
 {
     if (!IsRsExist(id))
     {
-        LogErr(LOG, "invalid rasterizer state id: %d", (int)id);
+        LogErr(LOG, ERR_INVALID_ID, id);
         return;
     }
 
@@ -1660,7 +1680,7 @@ void RenderStates::CacheBsDesc(const BsID id, const D3D11_BLEND_DESC& desc)
 {
     if (!IsBsExist(id))
     {
-        LogErr(LOG, "invalid blend state id: %d", (int)id);
+        LogErr(LOG, ERR_INVALID_ID, id);
         return;
     }
 
@@ -1691,7 +1711,7 @@ void RenderStates::CacheDssDesc(const DssID id, const D3D11_DEPTH_STENCIL_DESC& 
 {
     if (!IsDssExist(id))
     {
-        LogErr(LOG, "invalid depth-stencil state id: %d", (int)id);
+        LogErr(LOG, ERR_INVALID_ID, id);
         return;
     }
 
@@ -1803,7 +1823,7 @@ void RenderStates::UpdateRs(const RsID id, const D3D11_RASTERIZER_DESC& desc)
 {
     if (!IsRsExist(id))
     {
-        LogErr(LOG, "invalid render state id: %d", (int)id);
+        LogErr(LOG, ERR_INVALID_ID, id);
         return;
     }
 
@@ -1832,7 +1852,7 @@ void RenderStates::UpdateBs(const BsID id, const D3D11_BLEND_DESC& desc)
 {
     if (!IsBsExist(id))
     {
-        LogErr(LOG, "invalid blend state id: %d", (int)id);
+        LogErr(LOG, ERR_INVALID_ID, id);
         return;
     }
 
@@ -1861,7 +1881,7 @@ void RenderStates::UpdateDss(const DssID id, const D3D11_DEPTH_STENCIL_DESC& des
 {
     if (!IsDssExist(id))
     {
-        LogErr(LOG, "no depth-stencil state by id: %d", (int)id);
+        LogErr(LOG, ERR_INVALID_ID, id);
         return;
     }
 

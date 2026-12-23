@@ -469,7 +469,14 @@ void LogFatal(
 
     // print a message into the console and log file
     SetConsoleColor(RED);
+
+    fprintf(s_pLogFile, "\n\n----------------------------------------\n");
+    printf("\n\n----------------------------------------\n");
+
     PrintHelper(finalStr, LOG_TYPE_FATAL);
+
+    fprintf(s_pLogFile, "----------------------------------------\n\n");
+    printf("----------------------------------------\n\n");
 
     va_end(args);
 

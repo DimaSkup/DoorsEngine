@@ -2,33 +2,39 @@
 // Filename:  wood_PS.hlsl
 // Desc:      pixel shader for rendering a wood material
 //==================================================================================
-#include "LightHelper.hlsli"
+#include "helpers/light.hlsli"
 #include "helpers/fog.hlsli"
-#include "const_buffers/cbps_per_frame.hlsli"
-#include "const_buffers/cbps_rare_changed.hlsli"
+#include "helpers/color.hlsli"
+
+#include "const_buffers/cb_per_frame.hlsli"
+#include "const_buffers/cb_rare_changed.hlsli"
 #include "const_buffers/cb_camera.hlsli"
 #include "const_buffers/cb_weather.hlsli"
+
 #include "types/ps_in_basic_inst.hlsli"
 
 
 //---------------------------
 // GLOBALS
 //---------------------------
-Texture2D    gTextures[22]  : register(t100);
-SamplerState gBasicSampler  : register(s0);
+Texture2D              gShadowMap    : register(t7);
+Texture2D              gTextures[22] : register(t100);
+
+SamplerState           gBasicSampler : register(s0);
+SamplerComparisonState gSamShadow    : register(s5);
 
 //---------------------------
 // PIXEL SHADER
 //---------------------------
 float4 PS(PS_IN pin) : SV_Target
 {
-	const float2 uv         = float2(pin.texU, pin.texV);
-	
-	const float3 fogColor   = GetFogColor();
-    const float4 diffTex    = gTextures[1].Sample(gBasicSampler, uv);
-    const float  specPower  = gTextures[2].Sample(gBasicSampler, uv).r;
-    const float3 normalMap  = gTextures[6].Sample(gBasicSampler, uv).rgb;
+    // only the first light (sun) casts a shadow
+    float shadow = CalcShadowFactor(gSamShadow, gShadowMap, pin.projTex);
 
+	const float3 fogColor   = GetFogColor();
+    const float4 diffTex    = gTextures[1].Sample(gBasicSampler, pin.tex);
+    const float3 normalMap  = gTextures[6].Sample(gBasicSampler, pin.tex).rgb;
+    const float  specPower  = RGBtoBW(diffTex.rgb);
 
     // --------------------  NORMAL MAP  --------------------
 
@@ -48,7 +54,7 @@ float4 PS(PS_IN pin) : SV_Target
     float distToEye = length(toEyeW);
 
     // normalize
-    toEyeW /= distToEye;
+    toEyeW *= rcp(distToEye);
 
 
     // start with a sum of zero
@@ -71,8 +77,8 @@ float4 PS(PS_IN pin) : SV_Target
             A, D, S);
 
         ambient += A;
-        diffuse += D;
-        spec += S;
+        diffuse += (D * shadow);
+        spec    += (S * shadow);
     }
 
     // sum the light contribution from each point light source
@@ -136,11 +142,11 @@ float4 PS(PS_IN pin) : SV_Target
 
     if (gFogEnabled)
     {
-        float fogLerp = saturate((distToEye - gFogStart) / gFogRange);
+        float fogLerp = saturate((distToEye - gFogStart) * rcp(gFogRange));
 
         // blend the fog color and the lit color
         litColor = lerp(litColor, float4(fogColor, 1.0), fogLerp);
     }
 
-    return litColor;
+    return saturate(litColor);
 }

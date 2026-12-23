@@ -1,13 +1,15 @@
 //==================================================================================
-// Desc:  a pixel shader which is used as default (texturing + lighting)
+// Desc:  pixel shader for skinned models (animated)
 //==================================================================================
-#include "LightHelper.hlsli"
-#include "helpers/fog.hlsli"                        // to get the fog color
-#include "const_buffers/cbps_per_frame.hlsli"
-#include "const_buffers/cbps_rare_changed.hlsli"
+#include "helpers/fog.hlsli"                      // to get the fog color
+#include "helpers/color.hlsli"
+#include "helpers/light.hlsli"
+
+#include "const_buffers/cb_per_frame.hlsli"
+#include "const_buffers/cb_rare_changed.hlsli"
 #include "const_buffers/cb_camera.hlsli"
 #include "const_buffers/cb_weather.hlsli"
-#include "const_buffers/cbps_material_colors.hlsli"
+#include "const_buffers/cb_material_colors.hlsli"
 
 
 //---------------------------
@@ -27,35 +29,31 @@ struct PS_IN
     float3   normalW    : NORMAL;       // normal in world
     float    texV       : TEXCOORD1;
     float4   tangentW   : TANGENT;      // tangent in world
-    float4   weights    : WEIGHTS;
-    uint4    boneIds    : BONEINDICES;
-    uint     currBoneId : TEXCOORD2;
+    //float4   weights    : WEIGHTS;
+    //uint4    boneIds    : BONEINDICES;
+    //uint     currBoneId : TEXCOORD2;
 };
-
 
 //---------------------------
 // PIXEL SHADER
 //---------------------------
 float4 PS(PS_IN pin) : SV_Target
 {
+    const float3 fogColor    = GetFogColor();
+    const float4 diffMap     = gTextures[1].Sample(gBasicSampler, float2(pin.texU, pin.texV));
+	const float specStrength = RGBtoBW(diffMap.rgb);
 
-    const float2 uv             = float2(pin.texU, pin.texV);
-
-    const float3 fogColor       = GetFogColor();
-    const float4 diffMap        = gTextures[1].Sample(gBasicSampler, uv);
-	const float specStrength    = 1.0f;
-
-
+    
     // --------------------  NORMAL  --------------------
 
     // a vector in the world space from vertex to eye pos
     float3 toEyeW = gCamPosW - pin.posW;
-
+    
     // compute the distance to the eye from this surface point
     float distToEye = length(toEyeW);
 
     // normalize
-    toEyeW /= distToEye;
+    toEyeW *= rcp(distToEye);
 
     // normalize the normal vector after interpolation
     const float3 normal = normalize(pin.normalW);
@@ -96,7 +94,7 @@ float4 PS(PS_IN pin) : SV_Target
     // sum the light contribution from each point light source
     for (i = 0; i < gCurrNumPointLights; ++i)
     {
-        ComputePointLight2(
+        ComputePointLight(
             material,
             gPointLights[i],
             pin.posW,
@@ -147,19 +145,19 @@ float4 PS(PS_IN pin) : SV_Target
     }
 
     // modulate with late add
-    float4 litColor = (diffMap * (ambient + diffuse) + spec);
+    float4 color = ((diffMap * (ambient + diffuse)) + spec);
 
     // ---------------------  FOG  ----------------------
 
     if (gFogEnabled)
     {
-        float fogLerp = saturate((distToEye - gFogStart) / gFogRange);
+        float fogLerp = saturate((distToEye - gFogStart) * rcp(gFogRange));
 
         // blend the fog color and the lit color
-        litColor = lerp(litColor, float4(fogColor, 1.0), fogLerp);
+        color = lerp(color, float4(fogColor, 1.0), fogLerp);
     }
 
-    return litColor;
+    return saturate(color);
 
 
 	/*

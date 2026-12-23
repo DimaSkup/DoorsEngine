@@ -1,5 +1,6 @@
 #include "../Common/pch.h"
-#include "Shader.h"
+#include "shader.h"
+#pragma warning (disable : 4996)
 
 namespace Render
 {
@@ -8,22 +9,22 @@ namespace Render
 // Decs:   Load CSO / compile HLSL shaders and init this shader class instance
 // Args:   - params:  a container with initialization params
 //---------------------------------------------------------
-Shader::Shader(ID3D11Device* pDevice, const ShaderInitParams& params)
+Shader::Shader(ID3D11Device* pDevice, const ShaderID id, const ShaderInitParams& params)
 {
     try
     {
-        CAssert::True(!StrHelper::IsEmpty(params.name),        "input name for shader is empty");
-        CAssert::True(!StrHelper::IsEmpty(params.vsPath),      "input path to vertex shader is empty");
-        CAssert::True(!StrHelper::IsEmpty(params.psPath),      "input path to pixel shader is empty");
-        CAssert::True(!StrHelper::IsEmpty(params.shaderModel), "input shader model value is empty");
-        CAssert::True(params.inputLayoutNumElems >= 0,         "input number of layout elements can't be == 0");
+        assert(pDevice);
+
+        CAssert::True(!IsStrEmpty(params.name),        "input name for shader is empty");
+        CAssert::True(!IsStrEmpty(params.vsPath),      "input path to vertex shader is empty");
+        CAssert::True(!IsStrEmpty(params.psPath),      "input path to pixel shader is empty");
+        CAssert::True(!IsStrEmpty(params.shaderModel), "input shader model value is empty");
+        CAssert::True(params.inputLayoutNumElems >= 0, "input number of layout elements can't be == 0");
 
         bool result = false;
 
         // store an id and name
-        id_ = (ShaderID)params.shaderId;
-        strncpy(name_, params.name, 32);
-
+        id_ = id;
 
         // allocate memory for shader classes
         pVS_ = NEW VertexShader;
@@ -77,7 +78,7 @@ bool Shader::HotReload(ID3D11Device* pDevice, const ShaderInitParams& params)
     {
         if (params.vsPath[0] == '\0')
         {
-            LogErr(LOG, "can't hot reload vertex shader (%s): input path to file is empty", name_);
+            LogErr(LOG, "can't hot reload a vertex shader (shader_id: %d): empty filepath", (int)id_);
             return false;
         }
 
@@ -89,7 +90,7 @@ bool Shader::HotReload(ID3D11Device* pDevice, const ShaderInitParams& params)
             params.inputLayoutDesc,
             params.inputLayoutNumElems))
         {
-            LogErr(LOG, "can't recompile vertex shader (%s) from file: %s", name_, params.vsPath);
+            LogErr(LOG, "can't recompile a vertex shader (shader_id: %d) from file: %s", (int)id_, params.vsPath);
             return false;
         }
     }
@@ -99,13 +100,13 @@ bool Shader::HotReload(ID3D11Device* pDevice, const ShaderInitParams& params)
     {
         if (params.gsPath[0] == '\0')
         {
-            LogErr(LOG, "can't hot reload geometry shader (%s): empty filepath", name_);
+            LogErr(LOG, "can't hot reload a geometry shader (shader_id: %d): empty filepath", (int)id_);
             return false;
         }
 
         if (!pGS_->CompileFromFile(pDevice, params.gsPath, "GS", params.shaderModel))
         {
-            LogErr(LOG, "can't recompile geometry shader (%s) from file: %s", name_, params.gsPath);
+            LogErr(LOG, "can't recompile a geometry shader (shader_id: %d) from file: %s", (int)id_, params.gsPath);
             return false;
         }
     }
@@ -115,20 +116,19 @@ bool Shader::HotReload(ID3D11Device* pDevice, const ShaderInitParams& params)
     {
         if (params.psPath[0] == '\0')
         {
-            LogErr(LOG, "can't hot reload pixel shader (%s): empty filepath", name_);
+            LogErr(LOG, "can't hot reload a pixel shader (shader_id: %d): empty filepath", (int)id_);
             return false;
         }
 
         if (!pPS_->CompileFromFile(pDevice, params.psPath, "PS", params.shaderModel))
         {
-            LogErr(LOG, "can't recompile pixel shader (%s) from file: %s", name_, params.psPath);
+            LogErr(LOG, "can't recompile a pixel shader (shader_id: %d) from file: %s", (int)id_, params.psPath);
             return false;
         }
     }
 
     return true;
 }
-
 
 //---------------------------------------------------------
 // Desc:  initialize shader loading precompiled shader object (.cso)
@@ -169,9 +169,12 @@ bool Shader::LoadPrecompiled(ID3D11Device* pDevice, const ShaderInitParams& para
 }
 
 //---------------------------------------------------------
+// runtime compilation of a shader by input params
 //---------------------------------------------------------
 bool Shader::CompileFromFile(ID3D11Device* pDevice, const ShaderInitParams& params)
 {
+    assert(pDevice);
+
     // init vertex shader
     bool result = pVS_->CompileFromFile(
         pDevice,

@@ -88,12 +88,12 @@ public:
 
     // ------------------------------------------
 
-    bool UpdateDynamic(T* vertices, const size count);
+    bool UpdateDynamic(const T* vertices, const size count);
     void CopyBuffer(const VertexBuffer& buffer);
 
     // ------------------------------------------
 
-    inline void Shutdown(void)
+    void Shutdown(void)
     {
         SafeRelease(&pBuffer_);
         stride_ = 0;
@@ -102,23 +102,23 @@ public:
 
     // ------------------------------------------
 
-    inline UINT        GetStride()          const { return stride_; }
-    inline const UINT* GetStrideAddr()      const { return &stride_; }
+    UINT        GetStride()          const { return stride_; }
+    const UINT* GetStrideAddr()      const { return &stride_; }
 
-    inline int         GetVertexCount()     const { return vertexCount_; }
-    inline D3D11_USAGE GetUsage()           const { return usageType_; }
+    int         GetVertexCount()     const { return vertexCount_; }
+    D3D11_USAGE GetUsage()           const { return usageType_; }
 
-    inline ID3D11Buffer* Get()              const { return pBuffer_; };     
-    inline ID3D11Buffer* const* GetAddrOf() const { return &(pBuffer_); }
+    ID3D11Buffer* Get()              const { return pBuffer_; };     
+    ID3D11Buffer* const* GetAddrOf() const { return &(pBuffer_); }
     
 private:
     HRESULT InitHelper(const D3D11_BUFFER_DESC& buffDesc, const T* pVertices);
 
 private:
     ID3D11Buffer* pBuffer_ = nullptr;          // a pointer to the vertex buffer
-    uint32_t vertexCount_  = 0;                // max num of vertices for this buffer
-    uint8_t stride_        = 0;                // size of a single vertex
-    uint8_t usageType_     = D3D11_USAGE::D3D11_USAGE_DEFAULT;
+    uint32 vertexCount_  = 0;                // max num of vertices for this buffer
+    uint8 stride_        = 0;                // size of a single vertex
+    uint8 usageType_     = D3D11_USAGE::D3D11_USAGE_DEFAULT;
 };
 
 
@@ -227,7 +227,7 @@ bool VertexBuffer<T>::InitEmpty(const int numVertices)
 // update this DYNAMIC vertex buffer with new vertices
 //---------------------------------------------------------
 template <typename T>
-bool VertexBuffer<T>::UpdateDynamic(T* vertices, const size count)
+bool VertexBuffer<T>::UpdateDynamic(const T* vertices, const size count)
 {
     if (!vertices || count <= 0)
     {

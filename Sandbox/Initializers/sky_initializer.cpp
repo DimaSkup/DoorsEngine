@@ -15,9 +15,11 @@
 \**********************************************************************************/
 #include "../Common/pch.h"
 #include "sky_initializer.h"
-#include <Model/model_mgr.h>
-#include <Texture/texture_mgr.h>
-#include <Mesh/material_mgr.h>
+#include <Core/Model/model_mgr.h>
+#include <Core/Model/model_creator.h>
+#include <Core/Texture/texture_mgr.h>
+#include <Core/Mesh/material_mgr.h>
+#include <Shared/parse_helpers.h>
 
 #pragma warning (disable : 4996)
 
@@ -47,57 +49,49 @@ struct SkyDomeParams
 //---------------------------------------------------------
 // internal helpers
 //---------------------------------------------------------
-void CreateSkyBox  (FILE* pFile, ECS::EntityMgr& enttMgr);
-void CreateSkyPlane(FILE* pFile);
-void CreateSkyDome (FILE* pFile);
+void CreateSkyBox  (FILE* fp, ECS::EntityMgr& enttMgr);
+void CreateSkyPlane(FILE* fp);
+void CreateSkyDome (FILE* fp);
 
-void ReadSkyBoxParams  (FILE* pFile, SkyBoxParams& params);
-void ReadSkyPlaneParams(FILE* pFile, SkyPlaneParams& params);
-void ReadSkyDomeParams (FILE* pFile, SkyDomeParams& params);
+void ReadSkyBoxParams  (FILE* fp, SkyBoxParams& params);
+void ReadSkyPlaneParams(FILE* fp, SkyPlaneParams& params);
+void ReadSkyDomeParams (FILE* fp, SkyDomeParams& params);
 
 
 //---------------------------------------------------------
 // Desc:  read in sky configs from a file by cfgFilepath
 //        and create/initialize all the sky stuff: skybox, skydome, skyplane, etc.
 //---------------------------------------------------------
-bool SkyInitializer::Init(const char* cfgFilepath, ECS::EntityMgr& enttMgr)
+bool SkyInitializer::Init(const char* filepath, ECS::EntityMgr& enttMgr)
 {
-    if (StrHelper::IsEmpty(cfgFilepath))
-    {
-        LogErr(LOG, "empty filepath");
-        return false;
-    }
+    assert(filepath && filepath[0] != '\0');
 
     char buf[128];
 
     // open file for reading
-    FILE* pFile = fopen(cfgFilepath, "r");
-    if (!pFile)
-    {
-        LogErr(LOG, "can't open file: %s", cfgFilepath);
-        return false;
-    }
+    FILE* fp = fopen(filepath, "r");
+    if (!fp)
+        LogFatal(LOG, ERR_OPEN_FILE, filepath);
 
     // skip comments section
     do {
-        fgets(buf, sizeof(buf), pFile);
+        fgets(buf, sizeof(buf), fp);
     } while (buf[0] == ';');
 
-
     // read in declarations of sky elements
-    while (fgets(buf, sizeof(buf), pFile))
+    while (fgets(buf, sizeof(buf), fp))
     {
         if (strncmp(buf, "skybox", 6) == 0)
-            CreateSkyBox(pFile, enttMgr);
+            CreateSkyBox(fp, enttMgr);
 
         else if (strncmp(buf, "skyplane", 8) == 0)
-            CreateSkyPlane(pFile);
+            CreateSkyPlane(fp);
 
         else if (strncmp(buf, "skydome", 7) == 0)
-            CreateSkyDome(pFile);
+            CreateSkyDome(fp);
     }
 
-    fclose(pFile);
+    fclose(fp);
     return true;
 }
 
@@ -105,10 +99,10 @@ bool SkyInitializer::Init(const char* cfgFilepath, ECS::EntityMgr& enttMgr)
 // Desc:    load a sky params from config file,
 //          create sky model, and create sky entity
 //---------------------------------------------------------
-void CreateSkyBox(FILE* pFile, ECS::EntityMgr& enttMgr)
+void CreateSkyBox(FILE* fp, ECS::EntityMgr& enttMgr)
 {
     using namespace Core;
-    assert(pFile);
+    assert(fp);
 
     LogDbg(LOG, "create a skybox");
 
@@ -120,7 +114,7 @@ void CreateSkyBox(FILE* pFile, ECS::EntityMgr& enttMgr)
     memset(&skyParams, 0, sizeof(skyParams));
 
     // read init params from file
-    ReadSkyBoxParams(pFile, skyParams);
+    ReadSkyBoxParams(fp, skyParams);
 
     // load a texture for the sky
     if (skyParams.bLoadCubeMap)
@@ -139,7 +133,7 @@ void CreateSkyBox(FILE* pFile, ECS::EntityMgr& enttMgr)
     g_ModelMgr.GetSky().SetMaterialId(pMat->id);
 
     // create and setup a sky entity
-    const EntityID             enttId = enttMgr.CreateEntity("sky");
+    const EntityID             enttId = enttMgr.AddEntt("sky");
     const DirectX::XMFLOAT3 skyBoxPos = { 0, skyParams.offsetY,0 };
 
     enttMgr.AddTransformComponent(enttId, skyBoxPos);
@@ -149,15 +143,15 @@ void CreateSkyBox(FILE* pFile, ECS::EntityMgr& enttMgr)
 //---------------------------------------------------------
 // Desc:  read in params from file for a sky plane and initialize it
 //---------------------------------------------------------
-void CreateSkyPlane(FILE* pFile)
+void CreateSkyPlane(FILE* fp)
 {
-    assert(pFile);
+    assert(fp);
     LogDbg(LOG, "create a skyplane");
 
     SkyPlaneParams params;
     memset(&params, 0, sizeof(params));
 
-    ReadSkyPlaneParams(pFile, params);
+    ReadSkyPlaneParams(fp, params);
 
     if (!g_ModelMgr.GetSkyPlane().Init(params))
     {
@@ -168,32 +162,32 @@ void CreateSkyPlane(FILE* pFile)
 //---------------------------------------------------------
 // Desc:  read in params from file for a sky dome and initialize it
 //---------------------------------------------------------
-void CreateSkyDome(FILE* pFile)
+void CreateSkyDome(FILE* fp)
 {
-    assert(pFile);
+    assert(fp);
 }
 
 //---------------------------------------------------------
 // Desc:  read in sky box params from the config file
 //---------------------------------------------------------
-void ReadSkyBoxParams(FILE* pFile, SkyBoxParams& params)
+void ReadSkyBoxParams(FILE* fp, SkyBoxParams& params)
 {
-    assert(pFile);
+    assert(fp);
 
-    ReadFileInt   (pFile, "load_cubemap_texture",  &params.bLoadCubeMap);
-    ReadFileStr   (pFile, "material",              params.materialName);
-    ReadFileStr   (pFile, "cubemap_texture",       params.texName);
-    ReadFileStr   (pFile, "cubemap_dir",           params.cubeMapParams.directory);
+    FileReadInt   (fp, "load_cubemap_texture",  &params.bLoadCubeMap);
+    FileReadStr   (fp, "material",              params.materialName);
+    FileReadStr   (fp, "cubemap_texture",       params.texName);
+    FileReadStr   (fp, "cubemap_dir",           params.cubeMapParams.directory);
 
-    ReadFileStr   (pFile, "sky_pos_x",             params.cubeMapParams.texNames[0]);
-    ReadFileStr   (pFile, "sky_neg_x",             params.cubeMapParams.texNames[1]);
-    ReadFileStr   (pFile, "sky_pos_y",             params.cubeMapParams.texNames[2]);
-    ReadFileStr   (pFile, "sky_neg_y",             params.cubeMapParams.texNames[3]);
-    ReadFileStr   (pFile, "sky_pos_z",             params.cubeMapParams.texNames[4]);
-    ReadFileStr   (pFile, "sky_neg_z",             params.cubeMapParams.texNames[5]);
+    FileReadStr   (fp, "sky_pos_x",             params.cubeMapParams.texNames[0]);
+    FileReadStr   (fp, "sky_neg_x",             params.cubeMapParams.texNames[1]);
+    FileReadStr   (fp, "sky_pos_y",             params.cubeMapParams.texNames[2]);
+    FileReadStr   (fp, "sky_neg_y",             params.cubeMapParams.texNames[3]);
+    FileReadStr   (fp, "sky_pos_z",             params.cubeMapParams.texNames[4]);
+    FileReadStr   (fp, "sky_neg_z",             params.cubeMapParams.texNames[5]);
 
-    ReadFileFloat (pFile, "sky_box_size",          &params.size);
-    ReadFileFloat (pFile, "sky_box_offset_y",      &params.offsetY);
+    FileReadFloat (fp, "sky_box_size",          &params.size);
+    FileReadFloat (fp, "sky_box_offset_y",      &params.offsetY);
 
     // check params
     assert(params.size > 0);
@@ -203,24 +197,24 @@ void ReadSkyBoxParams(FILE* pFile, SkyBoxParams& params)
 // Desc:  read in sky plane params from the config file
 // Args:
 //---------------------------------------------------------
-void ReadSkyPlaneParams(FILE* pFile, SkyPlaneParams& params)   
+void ReadSkyPlaneParams(FILE* fp, SkyPlaneParams& params)   
 {
-    assert(pFile);
+    assert(fp);
 
-    ReadFileInt     (pFile, "sky_pl_resolution", &params.skyPlaneResolution);
+    FileReadInt     (fp, "sky_pl_resolution", &params.skyPlaneResolution);
 
-    ReadFileFloat   (pFile, "sky_pl_length", &params.skyPlaneLength);
-    ReadFileFloat   (pFile, "sky_pl_top",    &params.skyPlaneTop);
-    ReadFileFloat   (pFile, "sky_pl_bottom", &params.skyPlaneBottom);
-    ReadFileInt     (pFile, "tex_repeat",    &params.texRepeat);
-    ReadFileFloat   (pFile, "brightness",    &params.brightness);
+    FileReadFloat   (fp, "sky_pl_length", &params.skyPlaneLength);
+    FileReadFloat   (fp, "sky_pl_top",    &params.skyPlaneTop);
+    FileReadFloat   (fp, "sky_pl_bottom", &params.skyPlaneBottom);
+    FileReadInt     (fp, "tex_repeat",    &params.texRepeat);
+    FileReadFloat   (fp, "brightness",    &params.brightness);
 
 
-    ReadFileFloat   (pFile, "tex0_speed_x",  &params.translationSpeed[0]);
-    ReadFileFloat   (pFile, "tex0_speed_z",  &params.translationSpeed[1]);
-    ReadFileFloat   (pFile, "tex1_speed_x",  &params.translationSpeed[2]);
-    ReadFileFloat   (pFile, "tex1_speed_z",  &params.translationSpeed[3]);
-    ReadFileStr     (pFile, "material",      params.materialName);
+    FileReadFloat   (fp, "tex0_speed_x",  &params.translationSpeed[0]);
+    FileReadFloat   (fp, "tex0_speed_z",  &params.translationSpeed[1]);
+    FileReadFloat   (fp, "tex1_speed_x",  &params.translationSpeed[2]);
+    FileReadFloat   (fp, "tex1_speed_z",  &params.translationSpeed[3]);
+    FileReadStr     (fp, "material",      params.materialName);
 
     // check params
     assert(params.skyPlaneResolution > 0);
@@ -232,5 +226,4 @@ void ReadSkyPlaneParams(FILE* pFile, SkyPlaneParams& params)
     assert(params.brightness >= 0 && params.brightness <= 1);
 }
 
-
-}
+} // namespace

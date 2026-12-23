@@ -53,35 +53,36 @@ public:
 
 
     // iterators
-    inline T*       begin()                       { return data_; }
-    inline const T* begin()                 const { return data_; }
-    inline T*       end()                         { return data_ + size_; }
-    inline const T* end()                   const { return data_ + size_; }
-    inline       T& back()                  const { return *(data_ + size_ - 1); }
+    T*       begin()                       { return data_; }
+    const T* begin()                 const { return data_; }
+    T*       end()                         { return data_ + size_; }
+    const T* end()                   const { return data_ + size_; }
+    T&       back()                  const { return *(data_ + size_ - 1); }
 
 
     // getters
-    inline T*       data()                  const { return data_; }
-    inline bool     empty()                 const { return size_ == 0; }
-    inline vsize    size()                  const { return size_; }
-    inline vsize    capacity()              const { return capacity_; }
-    inline bool     is_valid_index(index i) const { return (i >= 0) && (i < size_); };
+    T*       data()                  const { return data_; }
+    bool     empty()                 const { return size_ == 0; }
+    vsize    size()                  const { return size_; }
+    vsize    capacity()              const { return capacity_; }
+    bool     is_valid_index(index i) const { return (i >= 0) && (i < size_); };
 
-    void get_data_by_idxs(const cvector<index>& idxs, cvector<T>& outData) const;
-    void get_data_by_idxs(const cvector<index>& idxs, T* outData) const;
+    void     get_data_by_idxs(const cvector<index>& idxs, cvector<T>& outData) const;
+    void     get_data_by_idxs(const cvector<index>& idxs, T* outData) const;
 
     // setters
-    void         push_back(const T& value);
-    void         push_back(T&& rvalue);
-    inline void  pop_back()                { if (size_ > 0) size_--; }
-    inline void  clear()                   { size_ = 0; };
+    void     push_back(const T& value);
+    void     push_back(T&& rvalue);
+    void     pop_back()                { if (size_ > 0) size_--; }
+    void     clear()                   { size_ = 0; };
 
-    void         shrink_to_fit();
-    void         purge();
-    void         erase(const vsize index);
-    void         assign(std::initializer_list<T> il);
+    void     set(const T* values, const vsize count);
+    void     shrink_to_fit();
+    void     purge();
+    void     erase(const vsize index);
+    void     assign(std::initializer_list<T> il);
 
-    void         fill_zeros();
+    void     fill_zeros();
 
     // get index(or indices) for sorted insertion / insertion
     index get_insert_idx(const ptrdiff_t value) const;
@@ -124,9 +125,16 @@ private:
     void realloc_buffer_discard(const vsize newCapacity);
     void realloc_buffer(const vsize newCapacity);
 
-    inline void safe_delete() { if (data_) { delete[] data_; data_ = nullptr; } }
+    void safe_delete()
+    {
+        if (data_)
+        {
+            delete[] data_;
+            data_ = nullptr;
+        }
+    }
 
-    inline vsize GetGrownCapacity(const vsize capacity)
+    vsize GetGrownCapacity(const vsize capacity)
     {
         // compute grown capacity: newCapacity = growFactor * capacity;
         return (vsize)(ceil(VECTOR_GROW_FACTOR * (float)capacity));
@@ -384,6 +392,15 @@ inline void cvector<T>::push_back(T&& rvalue)
 
     data_[size_] = std::move(rvalue);
     size_++;
+}
+
+// ----------------------------------------------------
+
+template <typename T>
+inline void cvector<T>::set(const T* values, const vsize count)
+{
+    resize(count);
+    memcpy(data_, values, sizeof(T) * count);
 }
 
 // ----------------------------------------------------
@@ -721,7 +738,8 @@ void cvector<T>::binary_search(const T* values, vsize numElems, cvector<bool>& f
 template <typename T>
 inline void cvector<T>::reserve(const vsize newCapacity)
 {
-   // printf("reserve for :%s of size %d\n", typeid(T).name(), newCapacity);
+    assert(newCapacity >= 0);
+
     if (capacity_ < newCapacity)
         realloc_buffer(newCapacity);
 }
@@ -731,6 +749,8 @@ inline void cvector<T>::reserve(const vsize newCapacity)
 template <typename T>
 inline void cvector<T>::resize(const vsize newSize)
 {
+    assert(newSize >= 0);
+
     if (capacity_ < newSize)
         realloc_buffer(newSize);
 
@@ -742,6 +762,8 @@ inline void cvector<T>::resize(const vsize newSize)
 template <typename T>
 void cvector<T>::resize(const vsize newSize, const T& value)
 {
+    assert(newSize >= 0);
+
     if (capacity_ < newSize)
     {
         realloc_buffer(newSize);
@@ -816,7 +838,7 @@ inline void cvector<T>::realloc_buffer(const vsize newCapacity)
 
     try
     {
-        // if we had any data before...
+        // if we had no data before...
         if (!data_)
         {
             data_     = new T[newCapacity]{};

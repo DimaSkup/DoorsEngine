@@ -6,14 +6,42 @@
 // =================================================================================
 #include <CoreCommon/pch.h>
 #include "texture_mgr.h"
-
-#include <Timers/game_timer.h>
 #include <Render/d3dclass.h>    // for using global pointers to DX11 device and context
 #include "ImageReader.h"        // from Image module
 
 
 namespace Core
 {
+
+//---------------------------------------------------------
+// array of names for each texture type
+//---------------------------------------------------------
+static const char* s_TexTypesNames[] =
+{
+    "NONE",
+    "DIFFUSE",
+    "SPECULAR",
+    "AMBIENT",
+    "EMISSIVE",
+    "HEIGHT",
+    "NORMALS",
+    "SHININESS",
+    "OPACITY",
+    "DISPLACEMENT",
+    "LIGHTMAP",
+    "REFLECTION",
+    "BASE_COLOR",
+    "NORMAL_CAMERA",
+    "EMISSION_COLOR",
+    "METALNESS",
+    "DIFFUSE_ROUGHNESS",
+    "AMBIENT_OCCLUSION",
+    "UNKNOWN",
+    "SHEEN",
+    "CLEARCOAT",
+    "TRANSMISSION"
+};
+
 
 // init a global instance of the texture manager
 TextureMgr g_TextureMgr;
@@ -46,7 +74,7 @@ TextureMgr::~TextureMgr()
 }
 
 //---------------------------------------------------------
-// Desc:   print a dump of all the loaded textures
+// FOR DEBUG: print a dump of all the loaded textures
 //---------------------------------------------------------
 void TextureMgr::PrintDump() const
 {
@@ -55,26 +83,24 @@ void TextureMgr::PrintDump() const
     for (int i = 0; i < (int)ids_.size(); ++i)
     {
         const TexID id   = ids_[i];
-        const char* name = names_[i].c_str();
+        const char* name = names_[i].name;
         
-        // [idx]: (id: ID) Name: tex_name)
+        // [idx]: (id: ID) Name: tex_name
         printf("[%d]: (id: %6" PRIu32 ") Name:%-32s\n", i, id, name);
     }
 
     printf("\n");
 }
 
-
-// =================================================================================
-// Public API: initialization/adding/loading/creation
-// =================================================================================
-
-bool TextureMgr::Init(const char* texturesCfg)
+//---------------------------------------------------------
+// read textures' declarations from a file and load them
+//---------------------------------------------------------
+void TextureMgr::Init(const char* filepath)
 {
-    assert(texturesCfg && texturesCfg[0] != '\0');
+    assert(filepath && filepath[0] != '\0');
 
-    const TimePoint start = GetTimePoint();
-    FILE* pFile = nullptr;
+    const TimePoint start = g_Timer.GetTimePoint();
+    FILE* fp = nullptr;
     char buf[256]{ '\0' };
     char name[MAX_LEN_TEX_NAME];
     char path[128];
@@ -91,36 +117,33 @@ bool TextureMgr::Init(const char* texturesCfg)
     SetConsoleColor(RESET);
 
 
-    pFile = fopen(texturesCfg, "r");
-    if (!pFile)
-    {
-        LogErr(LOG, "can't open config for textures: %s", texturesCfg);
-        exit(0);
-    }
-    
+    fp = fopen(filepath, "r");
+    if (!fp)
+        LogFatal(LOG, ERR_OPEN_FILE, filepath);
 
     // skip comments block
-    do
-    {
-        fgets(buf, sizeof(buf), pFile);
+    do {
+        fgets(buf, sizeof(buf), fp);
     } while (buf[0] == ';');
 
 
     // check that we will read proper data block
     if (strncmp(buf, "textures", 8) != 0)
     {
-        LogErr(LOG, "read wrong data block: %s", buf);
-        exit(0);
+        LogFatal(LOG, "read wrong data block: %s", buf);
     }
 
-
     // load textures
-    while (!feof(pFile) && fgets(buf, sizeof(buf), pFile) && buf[0] != '}')
+    while (fgets(buf, sizeof(buf), fp))
     {
+        // we've read all the declarations
+        if (buf[0] == '}')
+            break;
+
         count = sscanf(buf, " %s %s", name, path);
         if (count != 2)
         {
-            LogErr(LOG, "can't read in a texture from: %s", texturesCfg);
+            LogErr(LOG, "can't read in a texture from: %s", filepath);
             PrintDump();
             exit(0);
         }
@@ -132,7 +155,7 @@ bool TextureMgr::Init(const char* texturesCfg)
             exit(0);
         }
 
-        printf("\tname: %-32s  path: %s\n", name, path);
+        //printf("\tname: %-32s  path: %s\n", name, path);
 
 
         // create a full path to the texture (relatively to the project working directory)
@@ -146,17 +169,15 @@ bool TextureMgr::Init(const char* texturesCfg)
         texCountAll++;
     }
 
-    const TimeDurationMs dur = GetTimePoint() - start;
 
     SetConsoleColor(MAGENTA);
     LogMsg("--------------------------------------");
     LogMsg("Init: %d / %d textures", texCountInit, texCountAll);
-    LogMsg("Init of textures took: %.3f ms", dur.count());
+    LogMsg("Init of textures took: %.3f ms", g_Timer.GetMillisecondsSince(start));
     LogMsg("--------------------------------------\n");
     SetConsoleColor(RESET);
 
-    fclose(pFile);
-    return true;
+    fclose(fp);
 }
 
 //-----------------------------------------------------
@@ -167,16 +188,16 @@ bool TextureMgr::IsTexNameUnique(const char* texName) const
 {
     if (!texName || texName[0] == '\0')
     {
-        LogErr(LOG, "empty name");
+        LogErr(LOG, ERR_EMPTY_NAME);
         return false;
     }
 
     bool bUnique = true;
 
     // check all the names
-    for (const std::string& name : names_)
+    for (const TexName& data : names_)
     {
-        bUnique &= (strcmp(name.c_str(), texName) != 0);
+        bUnique &= (strcmp(data.name, texName) != 0);
     }
 
     return bUnique;
@@ -262,7 +283,7 @@ TexID TextureMgr::CreateTextureFromRawData(
     try
     {
         // check input params
-        CAssert::True(!StrHelper::IsEmpty(name),          "input name is empty");
+        CAssert::True(!IsStrEmpty(name),                  ERR_EMPTY_NAME);
         CAssert::True(data,                               "input ptr to image data array == nullptr");
         CAssert::True(bpp == 8 || bpp == 24 || bpp == 32, "input number of bits per pixel must be equal to 24 or 32");
 
@@ -301,7 +322,7 @@ TexID TextureMgr::CreateTextureFromRawData(
     catch (std::bad_alloc& e)
     {
         LogErr(LOG, e.what());
-        LogErr(LOG, "can't alloc mem for the texture: %s", name);
+        LogErr(LOG, ERR_ALLOC_MEM);
         return INVALID_TEX_ID;
     }
     catch (EngineException& e)
@@ -337,7 +358,7 @@ void TextureMgr::RecreateTextureFromRawData(
     try
     {
         // check input params
-        CAssert::True(!StrHelper::IsEmpty(name),          "input name is empty");
+        CAssert::True(!IsStrEmpty(name),                  ERR_EMPTY_NAME);
         CAssert::True(data,                               "input ptr to image data array == nullptr");
         CAssert::True(IS_POW2(width),                     "input width must be a power of 2");
         CAssert::True(IS_POW2(height),                    "input height must be a power of 2");
@@ -356,21 +377,18 @@ void TextureMgr::RecreateTextureFromRawData(
             initData = convertedData.data();
         }
 
-        // get idx of this texture in the texture manager
         const char* texName = inOutTex.GetName().c_str();
         const TexID id      = GetTexIdByName(texName);
-        const index idx     = ids_.get_idx(id);
 
-        if (!ids_.is_valid_index(idx) || idx == 0)
-        {
-            LogErr(LOG, "no texture by name '%s' in the texture manager", texName);
+        // do we have such a texture?
+        const index idx = GetIdx(id);
+        if (idx == 0)
             return;
-        }
 
         // init texture with raw data
         if (!inOutTex.Init(name, initData, width, height, mipMapped))
         {
-            LogErr(LOG, "can't init texture: %s", name);
+            LogErr(LOG, "can't init a texture: %s", name);
             return;
         }
 
@@ -380,7 +398,7 @@ void TextureMgr::RecreateTextureFromRawData(
     catch (std::bad_alloc& e)
     {
         LogErr(LOG, e.what());
-        LogErr(LOG, "can't alloc mem for the terrain texture: %s", name);
+        LogErr(LOG, ERR_ALLOC_MEM);
     }
     catch (EngineException& e)
     {
@@ -391,30 +409,17 @@ void TextureMgr::RecreateTextureFromRawData(
 //---------------------------------------------------------
 // Desc:  set a name of the texture by id
 // Args:  - id:      texture identifier
-//        - inName:  new name for the texture
+//        - inName:  new name (alias) for the texture
 //---------------------------------------------------------
 void TextureMgr::SetTexName(const TexID id, const char* inName)
 {
-    if (StrHelper::IsEmpty(inName))
-    {
-        LogErr(LOG, "empty name");
+    const index idx = GetIdx(id);
+
+    if (idx == 0)
         return;
-    }
 
-    const index idx = ids_.get_idx(id);
-
-    if (!ids_.is_valid_index(id))
-    {
-        LogErr(LOG, "no texture by ID: %" PRIu32, id);
-        return;
-    }
-
-    // clamp length of texture name
-    size_t sz = strlen(inName);
-    sz = (sz > MAX_LEN_TEX_NAME) ? MAX_LEN_TEX_NAME : sz;  
-
-    // update name
-    names_[idx] = inName;
+    // update a name
+    snprintf(names_[idx].name, MAX_LEN_ENTT_NAME, inName);
     textures_[idx].SetName(inName);
 }
 
@@ -426,66 +431,87 @@ void TextureMgr::SetTexName(const TexID id, const char* inName)
 //---------------------------------------------------------
 TexID TextureMgr::Add(const char* name, Texture&& tex)
 {
-    if (StrHelper::IsEmpty(name))
+    if (IsStrEmpty(name))
     {
-        LogErr(LOG, "empty name");
+        LogErr(LOG, ERR_EMPTY_NAME);
         return INVALID_TEX_ID;
     }
 
 
-    // if there is already a texture with such a name
+    // if there is already a texture with such a name...
     TexID id = GetTexIdByName(name);
     if (id != 0)
         return id;
 
-
-    // else we add a new texture
+    // ... we add a new texture
     id = GenId();
 
     // store texture into the manager
     ids_.push_back(id);
-    names_.push_back(name);
     textures_.push_back(std::move(tex));
     shaderResourceViews_.push_back(textures_.back().GetResourceView());
+
+    // setup an alias
+    names_.push_back(TexName());
+    char* alias = names_.back().name;
+    snprintf(alias, MAX_LEN_TEX_NAME, name);
 
     return id;
 }
 
 //---------------------------------------------------------
 // Desc:  load a texture from file and create a texture resource with it
-// Args:  - name:  assing a name for this texture
+// Args:  - name:  alias for the texture
 //        - path:  full path to the texture file
 // Ret:   an ID to the loaded texture
 //---------------------------------------------------------
 TexID TextureMgr::LoadFromFile(const char* name, const char* path)
 {
-    if (StrHelper::IsEmpty(name))
+    if (IsStrEmpty(name))
     {
-        LogErr(LOG, "empty name");
+        LogErr(LOG, ERR_EMPTY_NAME);
         return INVALID_TEX_ID;
     }
-    if (StrHelper::IsEmpty(path))
+    if (IsStrEmpty(path))
     {
-        LogErr(LOG, "empty path");
+        LogErr(LOG, ERR_EMPTY_PATH);
         return INVALID_TEX_ID;
     }
 
+    //
+    // if there is already a texture by such a name...
+    //
+    index idx = 0;
+    for (index i = 0; i < names_.size(); ++i)
+    {
+        if (strcmp(names_[i].name, name) == 0)
+        {
+            idx = i;
+            break;      // interrupt the for-loop
+        }
+    }
 
-    // if there is already a texture by such name...
-    TexID id = GetTexIdByName(name);
-    if (id != 0)
-        return id;
+    // we have a texture by input name
+    if (idx != 0)
+    {
+        return ids_[idx];
+    }
 
+    //
     // ... or create a new one
+    //
     Texture tex(path, name);
-
-    id = GenId();
+    const TexID id = GenId();
     
     // store texture into the manager
     ids_.push_back(id);
-    names_.push_back(name);
     textures_.push_back(std::move(tex));
     shaderResourceViews_.push_back(textures_.back().GetResourceView());
+
+    // setup an alias
+    names_.push_back(TexName());
+    char* alias = names_.back().name;
+    snprintf(alias, MAX_LEN_TEX_NAME, name);
         
     return id;	
 }
@@ -498,18 +524,14 @@ TexID TextureMgr::LoadFromFile(const char* name, const char* path)
 //---------------------------------------------------------
 bool TextureMgr::ReloadFromFile(const TexID id, const char* path)
 {
-    if (StrHelper::IsEmpty(path))
-    {
-        LogErr(LOG, "empty path");
+    // do we have such a texture?
+    const index idx = GetIdx(id);
+    if (idx == 0)
         return false;
-    }
 
-    // find an index to texture data and check if it is valid
-    const index idx = ids_.get_idx(id);
-        
-    if (!ids_.is_valid_index(idx))
+    if (IsStrEmpty(path))
     {
-        LogErr(LOG, "no texture by id: %" PRIu32, id);
+        LogErr(LOG, ERR_EMPTY_PATH);
         return false;
     }
 
@@ -527,7 +549,7 @@ bool TextureMgr::ReloadFromFile(const TexID id, const char* path)
     tex.SetName(name);
 
     // update data
-    names_[idx] = name;
+    snprintf(names_[idx].name, MAX_LEN_TEX_NAME, name);
     shaderResourceViews_[idx] = tex.GetResourceView();
 
     return true;
@@ -560,44 +582,47 @@ TexID TextureMgr::CreateCubeMap(const char* name, const CubeMapInitParams& param
 
     // store cubemap into the manager
     ids_.push_back(id);
-    names_.push_back(name);
     textures_.push_back(std::move(cubeMap));
     shaderResourceViews_.push_back(textures_.back().GetResourceView());
+
+    // setup an alias
+    names_.push_back(TexName());
+    char* alias = names_.back().name;
+    snprintf(alias, MAX_LEN_TEX_NAME, name);
 
     return id;
 }
 
 //---------------------------------------------------------
-
+// create a texture array loading each separate texture by
+// a path in the texPaths array
+//---------------------------------------------------------
 TexID TextureMgr::LoadTextureArray(
     const char* name,
-    const std::string* texturePaths,
+    const std::string* texPaths,
     const size numTextures,
     const DXGI_FORMAT format)
 {
     try
     {
-        CAssert::True(!StrHelper::IsEmpty(name), "input name for the texture object is empty");
-        CAssert::True(texturePaths,              "input ptr to arr of filenames == nullptr");
-        CAssert::True(numTextures > 0,           "input number of texture must be > 0");
-
-        // check if files exist
-        for (index i = 0; i < numTextures; ++i)
-        {
-            if (!FileSys::Exists(texturePaths[0].c_str()))
-                return INVALID_TEX_ID;
-        }
+        CAssert::True(!IsStrEmpty(name), ERR_EMPTY_NAME);
+        CAssert::True(texPaths,          "input arr of filenames == NULL");
+        CAssert::True(numTextures > 0,   "input number of texture must be > 0");
 
         // create a texture array object
-        Texture texArr(name, texturePaths, (int)numTextures, format);
+        Texture texArr(name, texPaths, (int)numTextures, format);
 
         const TexID id = GenId();
 
         // store texture into the manager
         ids_.push_back(id);
-        names_.push_back(texArr.GetName());
         shaderResourceViews_.push_back(texArr.GetResourceView());
         textures_.push_back(std::move(texArr));
+
+        // setup an alias
+        names_.push_back(TexName());
+        char* alias = names_.back().name;
+        snprintf(alias, MAX_LEN_TEX_NAME, texArr.GetName().c_str());
 
         return id;
     }
@@ -613,10 +638,10 @@ TexID TextureMgr::LoadTextureArray(
 // Desc:   create a texture filled with input color
 // Args:   - color:  a color which will be used to fill in the whole texture
 //---------------------------------------------------------
-TexID TextureMgr::CreateWithColor(const Color& color)
+TexID TextureMgr::CreateWithColor(const Color& c)
 {
     // generate a name
-    sprintf(g_String, "color_texture_%d_%d_%d", color.GetR(), color.GetG(), color.GetB());
+    sprintf(g_String, "color_tex_%d_%d_%d", c.r, c.g, c.b);
     TexID id = GetTexIdByName(g_String);
 
     // if we already have a texture by such name...
@@ -624,7 +649,7 @@ TexID TextureMgr::CreateWithColor(const Color& color)
         return id;
 
     // ... or create a new one and ret its ID
-    return Add(g_String, Texture(color));
+    return Add(g_String, Texture(c));
 }
 
 //---------------------------------------------------------
@@ -633,18 +658,7 @@ TexID TextureMgr::CreateWithColor(const Color& color)
 //---------------------------------------------------------
 Texture* TextureMgr::GetTexPtrByName(const char* name)
 {
-    if (StrHelper::IsEmpty(name))
-    {
-        LogErr(LOG, "empty name");
-        return &textures_[INVALID_TEX_ID];
-    }
-
-    const index idx = names_.find(name);
-
-    if (textures_.is_valid_index(idx))
-        return &textures_[idx];
-
-    return &textures_[INVALID_TEX_ID];
+    return &textures_[GetIdx(name)];
 }
 
 //---------------------------------------------------------
@@ -653,19 +667,7 @@ Texture* TextureMgr::GetTexPtrByName(const char* name)
 //---------------------------------------------------------
 TexID TextureMgr::GetTexIdByName(const char* name)
 {
-    if (StrHelper::IsEmpty(name))
-    {
-        LogErr(LOG, "empty name");
-        return INVALID_TEX_ID;
-    }
-
-    for (index i = 0; i < names_.size(); ++i)
-    {
-        if (strcmp(names_[i].c_str(), name) == 0)
-            return ids_[i];
-    }
-
-    return INVALID_TEX_ID;
+    return ids_[GetIdx(name)];
 }
 
 //---------------------------------------------------------
@@ -676,23 +678,13 @@ TexID TextureMgr::GetTexIdByName(const char* name)
 //
 // NOTE:    size of outSRVs arr MUST be equal to numTex
 //---------------------------------------------------------
-void TextureMgr::GetTexViewsByIds(
+void TextureMgr::GetTexSRVs(
     const TexID* texIds,
     const size numTex,
     ID3D11ShaderResourceView** outSRVs)
 {
-    if (texIds == nullptr)
-    {
-        LogErr(LOG, "input tex IDs arr == nullptr");
-        return;
-    }
-    if (numTex <= 0)
-    {
-        LogErr(LOG, "input number of textures must be > 0");
-        return;
-    }
-
-    // ---------------------------------------------
+    assert(texIds != nullptr);
+    assert(numTex > 0);
 
     ids_.get_idxs(texIds, numTex, tempIdxs_);
 
@@ -707,35 +699,6 @@ void TextureMgr::GetTexViewsByIds(
 }
 
 //---------------------------------------------------------
-// array of names for each texture type
-//---------------------------------------------------------
-static const char* s_TexTypesNames[] =
-{
-    "NONE",
-    "DIFFUSE",
-    "SPECULAR",
-    "AMBIENT",
-    "EMISSIVE",
-    "HEIGHT",
-    "NORMALS",
-    "SHININESS",
-    "OPACITY",
-    "DISPLACEMENT",
-    "LIGHTMAP",
-    "REFLECTION",
-    "BASE_COLOR",
-    "NORMAL_CAMERA",
-    "EMISSION_COLOR",
-    "METALNESS",
-    "DIFFUSE_ROUGHNESS",
-    "AMBIENT_OCCLUSION",
-    "UNKNOWN",
-    "SHEEN",
-    "CLEARCOAT",
-    "TRANSMISSION"
-};
-
-//---------------------------------------------------------
 
 const char** TextureMgr::GetTexTypesNames() const
 {
@@ -744,7 +707,7 @@ const char** TextureMgr::GetTexTypesNames() const
 
 const uint TextureMgr::GetNumTexTypesNames() const
 {
-    return NUM_TEXTURE_TYPES + 1;
+    return NUM_TEX_TYPES + 1;
 }
 
 const char* TextureMgr::GetTexTypeName(const uint texType) const
@@ -752,11 +715,44 @@ const char* TextureMgr::GetTexTypeName(const uint texType) const
     eTexType type = eTexType(texType);
 
     if (type >= NUM_TYPES)
-        type = TEX_TYPE_NONE;
+        s_TexTypesNames[TEX_TYPE_NONE];
 
-    const char* name = s_TexTypesNames[type];
+    return s_TexTypesNames[type];
+}
 
-    return name;
+//---------------------------------------------------------
+// get an index to texture data by input ID
+//---------------------------------------------------------
+index TextureMgr::GetIdx(const TexID id) const
+{
+    const index idx = ids_.get_idx(id);
+
+    if (idx > 0 && idx < ids_.size())
+        return idx;
+
+    LogErr(LOG, ERR_NO_RESOURCE_BY_ID, id);
+    return 0;
+}
+
+//---------------------------------------------------------
+// get an index to texture data by input name
+//---------------------------------------------------------
+index TextureMgr::GetIdx(const char* name) const
+{
+    if (IsStrEmpty(name))
+    {
+        LogErr(LOG, ERR_EMPTY_NAME);
+        return 0;
+    }
+
+    for (index i = 0; i < names_.size(); ++i)
+    {
+        if (strcmp(names_[i].name, name) == 0)
+            return i;
+    }
+
+    LogErr(LOG, ERR_NO_RESOURCE_BY_NAME, name);
+    return 0;
 }
 
 } // namespace Core

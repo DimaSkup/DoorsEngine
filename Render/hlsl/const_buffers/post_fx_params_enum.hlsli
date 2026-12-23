@@ -94,6 +94,23 @@
 // vignette effect
 #define POST_FX_PARAM_VIGNETTE_STRENGTH 50  // e.g. 0.75
 
+// grayscale pfx
+#define POST_FX_PARAMS_GRAYSCALE_INTENSITY 51     // [0, 1]
+
+// radiation
+#define PFX_RADIATION_STRENGTH 52             // 0-1 overall effect blend
+#define PFX_RADIATION_EXPOSURE 53             // scene brightness control
+#define PFX_RADIATION_CONTRAST 54             // 0.8 - 1.3
+#define PFX_RADIATION_SATURATION 55           // usually 0.0 - 0.6 (very desaturated)
+#define PFX_RADIATION_FOG_AMOUNT 56           // 0-1
+#define PFX_RADIATION_GRAIN_STRENGTH 57
+
+#define PFX_RADIATION_COLOR_TINT_R 58
+#define PFX_RADIATION_COLOR_TINT_G 59
+#define PFX_RADIATION_COLOR_TINT_B 60
+
+#define PFX_RADIATION_GRAIN_SCALE 61
+
 #endif // !defined(__cplusplus)
 
 #ifdef __cplusplus
@@ -189,6 +206,9 @@ enum ePostFxParam
 
     // vignette effect
     POST_FX_PARAM_VIGNETTE_STRENGTH,        // e.g. 0.75
+
+    // grayscale pfx
+    POST_FX_PARAMS_GRAYSCALE_INTENSITY,     // [0, 1]
 
     NUM_POST_FX_PARAMS
 };

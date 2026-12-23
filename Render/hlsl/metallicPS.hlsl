@@ -1,36 +1,33 @@
 //==================================================================================
 // Desc:  a pixel shader for rendering of metallic surfaces
 //==================================================================================
-#include "LightHelper.hlsli"
-#include "const_buffers/cbps_per_frame.hlsli"
-#include "const_buffers/cbps_rare_changed.hlsli"
+#include "const_buffers/cb_per_frame.hlsli"
+#include "const_buffers/cb_rare_changed.hlsli"
 #include "const_buffers/cb_camera.hlsli"
 #include "const_buffers/cb_weather.hlsli"
+
 #include "types/ps_in_basic_inst.hlsli"
+#include "helpers/fog.hlsli"
+#include "helpers/light.hlsli"
 
 
 //---------------------------
 // GLOBALS
 //---------------------------
-TextureCube  gCubeMap       : register(t0);
 Texture2D    gTextures[22]  : register(t100);
-
 SamplerState gBasicSampler  : register(s0);
-SamplerState gSkySampler    : register(s1);
 
 //---------------------------
 // PIXEL SHADER
 //---------------------------
 float4 PS(PS_IN pin) : SV_Target
 {
-    const float2 uv = float2(pin.texU, pin.texV);
+    float3 fogColor  = GetFogColor();
+    float4 diffTex   = gTextures[1].Sample(gBasicSampler, pin.tex);
+    float  specPower = gTextures[2].Sample(gBasicSampler, pin.tex).r;
+    float3 normalMap = gTextures[6].Sample(gBasicSampler, pin.tex).rgb;
 
-    float4 skyBottomColor = gCubeMap.Sample(gSkySampler, float3(0, -490, 0));
-    float4 diffTex        = gTextures[1].Sample(gBasicSampler, uv);
-    float  specPower      = gTextures[2].Sample(gBasicSampler, uv).r;
-    float3 normalMap      = gTextures[6].Sample(gBasicSampler, uv).rgb;
-
-	
+    
     // a vector in the world space from vertex to eye pos
     float3 toEyeW = gCamPosW - pin.posW;
 
@@ -46,7 +43,6 @@ float4 PS(PS_IN pin) : SV_Target
     // reflection
     float3 incident = -toEyeW;
     float3 reflectionVec = reflect(incident, normalW);
-
     float4 reflectionColor = gCubeMap.Sample(gSkySampler, reflectionVec);
    
  
@@ -138,20 +134,18 @@ float4 PS(PS_IN pin) : SV_Target
 
     // modulate with late add (reflection + light)
     float4 litColor = (material.reflect * reflectionColor) +   
-	                  (diffTex * (ambient + diffuse) + spec);
+                      (diffTex * (ambient + diffuse) + spec);
 
-	
+    
     // ---------------------  FOG  ----------------------
 
     if (gFogEnabled)
     {
         // blend sky pixel color with fixed fog color
-        float4 fogColor = skyBottomColor * float4(gFixedFogColor, 1.0f) + 0.1f;
-
-        float fogLerp = saturate((distToEye - gFogStart) / gFogRange);
+        float fogLerp = saturate((distToEye - gFogStart) * rcp(gFogRange));
 
         // blend the fog color and the lit color
-        litColor = lerp(litColor, fogColor, fogLerp);
+        litColor = lerp(litColor, float4(fogColor, 1.0), fogLerp);
     }
 
     return litColor;

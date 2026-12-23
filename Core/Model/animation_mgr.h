@@ -25,10 +25,10 @@ class AnimationMgr
 public:
     AnimationMgr();
 
-    bool Init();
+    void Init(const char* animationsAssetsFilepath);
 
     SkeletonID      AddSkeleton         (const char* name);
-    SkeletonID      GetSkeletonId       (const char* name);
+    SkeletonID      GetSkeletonId       (const char* name) const;
 
     AnimSkeleton&   GetSkeleton         (const SkeletonID id);
     AnimSkeleton&   GetSkeleton         (const char* name);
@@ -39,10 +39,11 @@ public:
     uint            GetNumSkeletons     (void) const;
 
     // for debug
-    void            DumpSkeletons();
+    void            DumpSkeletons() const;
 
 private:
     index           GetIdx(const SkeletonID id) const;
+    index           GetIdx(const char* skeletonName) const;
 
 public:
     cvector<SkeletonID>    ids_;

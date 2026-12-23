@@ -1,17 +1,31 @@
-// =================================================================================
-// Filename:  Engine.cpp
-// Created:   05.10.22
-// =================================================================================
+/**********************************************************************************\
+
+    ******     ******    ******   ******    ********
+    **    **  **    **  **    **  **    **  **    **
+    **    **  **    **  **    **  **    **  **
+    **    **  **    **  **    **  **    **  ********
+    **    **  **    **  **    **  ******          **
+    **    **  **    **  **    **  **  ***   **    **
+    ******     ******    ******   **    **  ********
+
+    Filename: engine.cpp
+    Created:  05.10.2022 by DimaSkup
+\**********************************************************************************/
 #include <CoreCommon/pch.h>
 #include "engine.h"
 
 #include "gpu_profiler.h"
 #include "dump_generator.h"
 #include "ImGuizmo.h"
+#include "ecs_facade.h"
 
 #include "../Texture/texture_mgr.h"
 #include "../Model/model_mgr.h"
 #include "../Sound/sound_mgr.h"
+#include "../UI/Editor/UICommon/FacadeEngineToUI.h"
+#include "../UI/Text/text_mgr.h"
+
+#include "../Render/debug_draw_mgr.h"
 
 #include <psapi.h>
 
@@ -27,8 +41,10 @@ namespace Core
 Engine::Engine()
 {
     LogDbg(LOG, "init");
-    timer_.Reset();       // reset the engine/game timer
+    g_Timer.Reset();       // reset the engine/game timer
 }
+
+//---------------------------------------------------------
 
 Engine::~Engine()
 {
@@ -75,25 +91,14 @@ void Engine::BindECS(ECS::EntityMgr* pEnttMgr)
     pEnttMgr_ = pEnttMgr;
 }
 
-void Engine::BindUI(UI::UserInterface* pUI)
-{
-    assert(pUI);
-    pUserInterface_ = pUI;
-}
-
 //---------------------------------------------------------
 // Desc:  initialize all the main parts of the engine's Core
 //---------------------------------------------------------
-void Engine::Init(
-    HINSTANCE hInstance,
-    HWND mainWnd,
-    const EngineConfigs& settings,
-    const std::string& windowTitle)
+void Engine::Init(HINSTANCE hInstance, HWND mainWnd)
 {
-    // assert that all the necessary modules are already binded
-    assert(pRender_        && "did you forget to bind the render?");
-    assert(pEnttMgr_       && "did you forget to bind the ECS?");
-    assert(pUserInterface_ && "did you forget to bind the UI?");
+    // assert that all the necessary modules are already bounded
+    assert(pRender_  && "did you forget to bind the render?");
+    assert(pEnttMgr_ && "did you forget to bind the ECS?");
 
     // check support for SSE2 (Pentium4, AMD K8, and above)
     assert(DirectX::XMVerifyCPUSupport() && "XNA math not supported");
@@ -103,27 +108,55 @@ void Engine::Init(
         SetUnhandledExceptionFilter(UnhandleExceptionFilter);
 
     // WINDOW: store a handle to the application instance
-    hInstance_      = hInstance;  
-    hwnd_           = mainWnd;
-    windowTitle_    = windowTitle;
+    hInstance_   = hInstance;  
+    hwnd_        = mainWnd;
+    windowTitle_ = engineCfg_.GetStr("WINDOW_TITLE");
 
     graphics_.BindRender(pRender_);
     graphics_.BindECS(pEnttMgr_);
 
-    // GRAPHICS SYSTEM: initialize the core's graphics system
-    graphics_.Init(hwnd_, systemState_);
+    // setup a facade for ECS (ECS uses it to get different data from other parts of the engine)
+    pIECSFacade_ = new ECSFacade();
+    pEnttMgr_->SetFacade(pIECSFacade_);
 
-    systemState_.wndWidth_  = GetD3D().GetWindowWidth();
-    systemState_.wndHeight_ = GetD3D().GetWindowHeight();
+    // GRAPHICS SYSTEM: initialize the core's graphics system
+    graphics_.Init(hwnd_);
+
+    // initialize the 
+
+    // push default render targets, depth-stencil view and vieport onto stack
+    Render::D3DClass& d3d = pRender_->GetD3D();
+    pRender_->PushRenderTargets(1, &d3d.pSwapChainRTV_, d3d.pDepthStencilView_);
+    pRender_->PushViewport(&d3d.viewport_);
+
+    g_SysState.wndSize = GetWndSize();
+    g_SysState.renderStageToObserve = R_FullFrame;
 
     // TIMERS: (game timer, CPU)
-    timer_.Tick();                 
+    g_Timer.Tick();
     //cpu_.Init();
 
     // init ImGui stuff
     imGuiLayer_.Init(hwnd_, Render::GetD3dDevice(), Render::GetD3dContext());
 
-    LogMsg(LOG, "is initialized!");
+    //
+    // initialize the editor
+    //
+
+    // create a facade btw the UI and the engine parts
+    pFacadeEngineToEditor_ = new Editor::FacadeEngineToUI(
+        this,
+        pRender_,
+        pEnttMgr_,
+        &graphics_,
+        &Core::g_ModelMgr.GetTerrain());
+
+    pEditor_ = new Editor::UI_Editor(pFacadeEngineToEditor_);
+
+    EnableRenderingDebugStuff(true);
+
+
+    LogMsg(LOG, "ENGINE is initialized!");
 }
 
 //---------------------------------------------------------
@@ -165,6 +198,9 @@ bool Engine::BindBindlessTextures(const char* cfgPath)
         //
         if (strcmp(texName, "depth_tex") == 0)
         {
+            // check if we bind to the proper texture slot
+            assert(Render::TEX_SLOT_DEPTH == texSlot);
+
             // bind a depth tex (shader resource view)
             ID3D11ShaderResourceView* pDepthSRV = nullptr;
 
@@ -178,6 +214,9 @@ bool Engine::BindBindlessTextures(const char* cfgPath)
 
         else if (strcmp(texName, "depth_tex_4x_msaa") == 0)
         {
+            // check if we bind to the proper texture slot
+            assert(Render::TEX_SLOT_DEPTH_MSAA == texSlot);
+
             // bind a depth tex (shader resource view) in case when we use 4xMSAA
             ID3D11ShaderResourceView* pDepthSrv4xMSAA = GetD3D().GetDepthSRV();
             pRender_->SetTexturesPS((UINT)texSlot, 1U, &pDepthSrv4xMSAA);
@@ -207,115 +246,113 @@ bool Engine::BindBindlessTextures(const char* cfgPath)
 }
 
 //---------------------------------------------------------
+// process input from the mouse and keyboard
+//---------------------------------------------------------
+void Engine::ProcessInput()
+{
+    if (g_SysState.isEditorMode && keyboard_.HasEvents())
+        HandleEditorEventKeyboard();
+
+    keyboard_.Update();
+}
+
+//---------------------------------------------------------
 // Desc:   update the engine state
 //---------------------------------------------------------
 void Engine::Update(const float dt, const float gameTime)
 {
-    
-#if 0
-    // to update the system stats each of timers classes we needs to call its 
-    // own Update function for each frame of execution the application goes through
-    cpu_.Update();
-
-    // update the percentage of total cpu use that is occuring each second
-    systemState_.cpu = cpu_->GetCpuPercentage();
-#endif
-
     // get the time which passed since the previous frame
     deltaTime_ = dt;
 
-    systemState_.deltaTime = dt;
-    systemState_.frameTime = dt * 1000.0f;
+    g_SysState.deltaTime = dt;
+    g_SysState.gameTime = gameTime;
 
     // compute fps and frame time (ms)
     CalculateFrameStats();
 
-    // handle keyboard imput
-    if (systemState_.isEditorMode && (keyboard_.IsAnyPressed() || keyboard_.HasReleasedEvents()))
-    {
-        HandleEditorEventKeyboard();
-    }
-
-    // update the entities and related data
-    pEnttMgr_->Update(timer_.GetGameTime(), dt);
-
-    pUserInterface_->Update(systemState_);
-    keyboard_.Update();
+    pEnttMgr_->Update(g_Timer.GetGameTime(), dt);
+    pEditor_->Update();
     graphics_.Update(dt, gameTime);
-
     g_ModelMgr.Update(dt);
-
-    // if we want to switch btw game/editor mode
-    if (switchEngineMode_)
-    {
-        switchEngineMode_ = false;
-
-        if (IsGameMode())
-            TurnOnEditorMode();
-        else
-            TurnOnGameMode();
-    }
+    g_Text.Update(deltaTime_);
 }
 
 //---------------------------------------------------------
 // Desc:  update rendering timings info
 //---------------------------------------------------------
-void Engine::UpdateRenderTimingStat(SystemState& sysState)
+void Engine::UpdateRenderTimingStat(SysState& sysState)
 {
     // Draw performance readout - at end of CPU frame, so hopefully the previous frame
     // (whose data we're getting) will have finished on the GPU by now.
-    g_GpuProfiler.WaitForDataAndUpdate(timer_.GetGameTime());
+    g_GpuProfiler.WaitForDataAndUpdate(g_Timer.GetGameTime());
 
-    // calc render timings for the last frame
-    sysState.msRenderTimings[RND_TIME_RESET]          = g_GpuProfiler.GetDeltaTime(GTS_RenderScene_Reset);
-    sysState.msRenderTimings[RND_TIME_DEPTH_PREPASS]  = g_GpuProfiler.GetDeltaTime(GTS_RenderScene_DepthPrepass);
-    sysState.msRenderTimings[RND_TIME_WEAPON]         = g_GpuProfiler.GetDeltaTime(GTS_RenderScene_Weapon);
-    sysState.msRenderTimings[RND_TIME_GRASS]          = g_GpuProfiler.GetDeltaTime(GTS_RenderScene_Grass);
-    sysState.msRenderTimings[RND_TIME_MASKED]         = g_GpuProfiler.GetDeltaTime(GTS_RenderScene_Masked);
-    sysState.msRenderTimings[RND_TIME_OPAQUE]         = g_GpuProfiler.GetDeltaTime(GTS_RenderScene_Opaque);
-    sysState.msRenderTimings[RND_TIME_SKINNED_MODELS] = g_GpuProfiler.GetDeltaTime(GTS_RenderScene_SkinnedModels);
-    sysState.msRenderTimings[RND_TIME_TERRAIN]        = g_GpuProfiler.GetDeltaTime(GTS_RenderScene_Terrain);
-    sysState.msRenderTimings[RND_TIME_SKY]            = g_GpuProfiler.GetDeltaTime(GTS_RenderScene_Sky);
-    sysState.msRenderTimings[RND_TIME_SKY_PLANE]      = g_GpuProfiler.GetDeltaTime(GTS_RenderScene_SkyPlane);
-    sysState.msRenderTimings[RND_TIME_BLENDED]        = g_GpuProfiler.GetDeltaTime(GTS_RenderScene_Blended);
-    sysState.msRenderTimings[RND_TIME_TRANSPARENT]    = g_GpuProfiler.GetDeltaTime(GTS_RenderScene_Transparent);
-    sysState.msRenderTimings[RND_TIME_PARTICLE]       = g_GpuProfiler.GetDeltaTime(GTS_RenderScene_Particles);
-    sysState.msRenderTimings[RND_TIME_DBG_SHAPES]     = g_GpuProfiler.GetDeltaTime(GTS_RenderScene_DbgShapes);
-    sysState.msRenderTimings[RND_TIME_POST_FX]        = g_GpuProfiler.GetDeltaTime(GTS_RenderScene_PostFX);
+    //
+    // store pipeline statistics of the chosen rendering stage
+    //
+    const D3D11_QUERY_DATA_PIPELINE_STATISTICS& stat = g_GpuProfiler.GetRenderStats();
+    g_SysState.renderStageStats.IAVertices    = stat.IAVertices;
+    g_SysState.renderStageStats.IAPrimitives  = stat.IAPrimitives;
+    g_SysState.renderStageStats.VSInvocations = stat.VSInvocations;
+    g_SysState.renderStageStats.GSInvocations = stat.GSInvocations;
+    g_SysState.renderStageStats.GSPrimitives  = stat.GSPrimitives;
+    g_SysState.renderStageStats.CInvocations  = stat.CInvocations;
+    g_SysState.renderStageStats.CPrimitives   = stat.CPrimitives;
+    g_SysState.renderStageStats.PSInvocations = stat.PSInvocations;
+    g_SysState.renderStageStats.HSInvocations = stat.HSInvocations;
+    g_SysState.renderStageStats.DSInvocations = stat.DSInvocations;
+    g_SysState.renderStageStats.CSInvocations = stat.CSInvocations;
 
-    sysState.msRenderTimings[RND_TIME_3D_SCENE]       = g_GpuProfiler.GetSceneDeltaTime();
-    sysState.msRenderTimings[RND_TIME_UI]             = g_GpuProfiler.GetDeltaTime(GTS_RenderUI);
+    const Terrain& trn = g_ModelMgr.GetTerrain();
+    g_SysState.numDrawnTrnCell = (uint32)trn.GetNumDrawnPatches();
+    g_SysState.numCullTrnCell = (uint32)trn.GetNumCulledPatches();
 
+    //
+    // calculate timings (durations) of active rendering stages
+    //
+    memset(sysState.msRenderTimings,    0, sizeof(sysState.msRenderTimings));
+    memset(sysState.msRenderTimingsAvg, 0, sizeof(sysState.msRenderTimingsAvg));
 
-    // calc render timing for the whole frame
-    float drawTotalMs = 0.0f;
-    for (eGTS gts = GTS_BeginFrame; gts < GTS_EndFrame; gts = eGTS(gts + 1))
-        drawTotalMs += g_GpuProfiler.GetDeltaTime(gts);
+    const eRenderStage* stages = g_GpuProfiler.GetUsedTimestamps();
+    const int numExecRenderStages = g_GpuProfiler.GetNumRenderTimings();
+    sysState.numExecRenderStagesColorPass = 0;
 
-    sysState.msRenderTimings[RND_TIME_FULL_FRAME] = drawTotalMs;
-
-
-    // compute averaged rendering timings (for last 0.5 seconds)
-    if (g_GpuProfiler.AvgTimingsWasUpdated())
+    // ...for a single frame
+    for (int i = 1; i < numExecRenderStages; ++i)
     {
-        sysState.msRenderTimingsAvg[RND_TIME_RESET]          = g_GpuProfiler.GetDeltaTimeAvg(GTS_RenderScene_Reset);
-        sysState.msRenderTimingsAvg[RND_TIME_DEPTH_PREPASS]  = g_GpuProfiler.GetDeltaTimeAvg(GTS_RenderScene_DepthPrepass);
-        sysState.msRenderTimingsAvg[RND_TIME_WEAPON]         = g_GpuProfiler.GetDeltaTimeAvg(GTS_RenderScene_Weapon);
-        sysState.msRenderTimingsAvg[RND_TIME_GRASS]          = g_GpuProfiler.GetDeltaTimeAvg(GTS_RenderScene_Grass);
-        sysState.msRenderTimingsAvg[RND_TIME_MASKED]         = g_GpuProfiler.GetDeltaTimeAvg(GTS_RenderScene_Masked);
-        sysState.msRenderTimingsAvg[RND_TIME_OPAQUE]         = g_GpuProfiler.GetDeltaTimeAvg(GTS_RenderScene_Opaque);
-        sysState.msRenderTimingsAvg[RND_TIME_SKINNED_MODELS] = g_GpuProfiler.GetDeltaTimeAvg(GTS_RenderScene_SkinnedModels);
-        sysState.msRenderTimingsAvg[RND_TIME_TERRAIN]        = g_GpuProfiler.GetDeltaTimeAvg(GTS_RenderScene_Terrain);
-        sysState.msRenderTimingsAvg[RND_TIME_SKY]            = g_GpuProfiler.GetDeltaTimeAvg(GTS_RenderScene_Sky);
-        sysState.msRenderTimingsAvg[RND_TIME_SKY_PLANE]      = g_GpuProfiler.GetDeltaTimeAvg(GTS_RenderScene_SkyPlane);
-        sysState.msRenderTimingsAvg[RND_TIME_BLENDED]        = g_GpuProfiler.GetDeltaTimeAvg(GTS_RenderScene_Blended);
-        sysState.msRenderTimingsAvg[RND_TIME_TRANSPARENT]    = g_GpuProfiler.GetDeltaTimeAvg(GTS_RenderScene_Transparent);
-        sysState.msRenderTimingsAvg[RND_TIME_PARTICLE]       = g_GpuProfiler.GetDeltaTimeAvg(GTS_RenderScene_Particles);
-        sysState.msRenderTimingsAvg[RND_TIME_DBG_SHAPES]     = g_GpuProfiler.GetDeltaTimeAvg(GTS_RenderScene_DbgShapes);
-        sysState.msRenderTimingsAvg[RND_TIME_POST_FX]        = g_GpuProfiler.GetDeltaTimeAvg(GTS_RenderScene_PostFX);
+        const eRenderStage stage = stages[i];
+        sysState.msRenderTimings[stage] = g_GpuProfiler.GetDeltaTime(stage);
+    }
 
-        sysState.msRenderTimingsAvg[RND_TIME_3D_SCENE]       = g_GpuProfiler.GetSceneDeltaTimeAvg();
-        sysState.msRenderTimingsAvg[RND_TIME_UI]             = g_GpuProfiler.GetDeltaTimeAvg(GTS_RenderUI);
+    // ...averaged rendering timings (for last 0.5 seconds)
+    if (g_GpuProfiler.IsAvgTimingsWasUpdated())
+    {
+        for (int i = 0; i < numExecRenderStages; ++i)
+            sysState.msRenderTimingsAvg[i] = g_GpuProfiler.GetDeltaTimeAvg(stages[i]);
+    }
+
+    // gather render stages related to color pass or UI pass
+    for (int i = 0; i < numExecRenderStages; ++i)
+    {
+        switch (stages[i])
+        {
+            case R_Weapon:
+            case R_Grass:
+            case R_Masked:
+            case R_Opaque:
+            case R_SkinnedModels:
+            case R_Terrain:
+            case R_Decals:
+            case R_Sky:
+            case R_SkyPlane:
+            case R_Blended:
+            case R_Translucent:
+            case R_Particles:
+            case R_RenderUI:
+            {
+                const int idx = sysState.numExecRenderStagesColorPass++;
+                sysState.executedRenderStages[idx] = stages[i];
+            }
+        }
     }
 }
 
@@ -334,10 +371,10 @@ void Engine::CalculateFrameStats()
     frameCount++;
 
     // compute averages over one second period
-    if ((timer_.GetGameTime() - timeElapsed) >= 1.0f)
+    if ((g_Timer.GetGameTime() - timeElapsed) >= 1.0f)
     {
         // store the fps value for later using (for example: render this value as text onto the screen)
-        systemState_.fps = frameCount;
+        g_SysState.fps = frameCount;
    
         // reset for next average
         frameCount = 0;
@@ -363,8 +400,8 @@ void Engine::CalculateFrameStats()
         char buf[256]; 
         sprintf(buf, "%s  FPS: %d  Frame time: %f (ms)   RAM Usage:  %zu (mb)",
             windowTitle_.c_str(),
-            systemState_.fps,
-            systemState_.frameTime,
+            Sys_GetFps(),
+            Sys_GetFrameTimeMs(),
             usageRAM);
 
         SetWindowTextA(hwnd_, buf);		
@@ -379,27 +416,37 @@ void Engine::RenderFrame()
     try
     {
         // begin disjoint query, and timestamp the beginning of the frame
-        if (systemState_.collectGpuMetrics)
+        if (g_SysState.collectGpuMetrics)
+        {
+            g_GpuProfiler.SetRenderStageForStatsCollection(g_SysState.renderStageToObserve);
             g_GpuProfiler.BeginFrame();
-       
-        if (systemState_.isEditorMode)
+            g_GpuProfiler.RenderStatBegin(R_FullFrame);
+        }
+
+        assert(pRender_->GetNumRenderTargetsOnStack() == 1);
+        pRender_->AssertIsValidRTV();
+
+        // Clear all the buffers before rendering
+        pRender_->ClearRenderTargets();
+        pRender_->ClearDepthStencilView(D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
+
+        if (!Sys_IsGameMode())
             RenderInEditorMode();
         else  
             RenderInGameMode();
-
-        if (systemState_.collectGpuMetrics)
-            UpdateRenderTimingStat(systemState_);
 
         pRender_->Update();
 
         // display frame on-screen and finish up queries
         GetD3D().EndScene();
 
-        if (systemState_.collectGpuMetrics)
+        if (g_SysState.collectGpuMetrics)
+        {
+            g_GpuProfiler.Timestamp(R_FullFrame);
+            g_GpuProfiler.RenderStatEnd(R_FullFrame);
+            UpdateRenderTimingStat(g_SysState);
             g_GpuProfiler.EndFrame();
-
-        // before next frame
-        graphics_.ClearRenderingDataBeforeFrame();
+        }
     }
     catch (EngineException& e)
     {
@@ -414,19 +461,15 @@ void Engine::RenderFrame()
 //---------------------------------------------------------
 void Engine::RenderInEditorMode()
 {
-    // Clear all the buffers before frame rendering and render our 3D scene
-    GetD3D().ResetBackBufferRenderTarget();
-    GetD3D().ResetViewport();
-    GetD3D().BeginScene();
-    g_GpuProfiler.Timestamp(GTS_ClearFrame);
+    g_GpuProfiler.Timestamp(R_ClearFrame);
 
     graphics_.Render3D();
-    g_GpuProfiler.Timestamp(GTS_RenderFullScene);
+    g_GpuProfiler.Timestamp(R_FullScene);
 
     // begin rendering of the editor elements
     imGuiLayer_.Begin();
     RenderUI();
-    g_GpuProfiler.Timestamp(GTS_RenderUI);
+    g_GpuProfiler.Timestamp(R_RenderUI);
 
     ImGui::End();
     imGuiLayer_.End();
@@ -437,18 +480,14 @@ void Engine::RenderInEditorMode()
 //---------------------------------------------------------
 void Engine::RenderInGameMode()
 {
-    // Clear all the buffers before frame rendering and render our 3D scene
-    GetD3D().ResetBackBufferRenderTarget();
-    GetD3D().ResetViewport();
-    GetD3D().BeginScene();
-    g_GpuProfiler.Timestamp(GTS_ClearFrame);
+    g_GpuProfiler.Timestamp(R_ClearFrame);
 
     graphics_.Render3D();
-    g_GpuProfiler.Timestamp(GTS_RenderFullScene);
+    g_GpuProfiler.Timestamp(R_FullScene);
 
     // render game UI
     RenderUI();
-    g_GpuProfiler.Timestamp(GTS_RenderUI);
+    g_GpuProfiler.Timestamp(R_RenderUI);
 }
 
 //---------------------------------------------------------
@@ -457,22 +496,20 @@ void Engine::RenderInGameMode()
 void Engine::RenderUI()
 {
     // preparation before 2D rendering
-    Render::RenderStates& rndStates = GetD3D().GetRenderStates();
-    static BsID bsFor2d = rndStates.GetBsId("enabled");
+    Render::D3DClass&         d3d = GetD3D();
+    Render::RenderStates& rStates = d3d.GetRenderStates();
+    rStates.ResetDss();
+    d3d.TurnZBufferOff();
+    d3d.TurnOnRSfor2Drendering();
 
-    rndStates.SetBs(bsFor2d);
-    rndStates.ResetDss();
-
-    GetD3D().TurnZBufferOff();
-    GetD3D().TurnOnRSfor2Drendering();
-
-
-    if (systemState_.isEditorMode)
+    if (!Sys_IsGameMode())
     {
+        rStates.SetBs("enabled");
+
         pRender_->SetPrimTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 
         // all render the scene view space and gizmos (if any entt is selected)
-        pUserInterface_->RenderSceneWnd(systemState_);
+        pEditor_->RenderSceneViewport();
 
         // HACK: we set background color for ImGui elements (except of scene windows)
         //       each fucking time because if we don't do it we will have 
@@ -481,26 +518,26 @@ void Engine::RenderUI()
         ImVec4* colors = ImGui::GetStyle().Colors;
         colors[ImGuiCol_WindowBg] = imGuiLayer_.GetBgColor();
 
-        pUserInterface_->RenderEditor(systemState_);
+        pEditor_->Render();
 
         // reset: ImGui window bg color to fully invisible since we
         //        want to see the scene through the window
         colors[ImGuiCol_WindowBg] = { 0,0,0,0 };
     }
-
-    // we're in the game mode
     else
     {
+        rStates.SetBs("sprites");
         pRender_->SetPrimTopology(D3D11_PRIMITIVE_TOPOLOGY_POINTLIST);
         pRender_->Render2dSprites();
 
+        rStates.SetBs("text");
         pRender_->SetPrimTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-        pUserInterface_->RenderGameUI(*pRender_, systemState_);
+        g_Text.Render();
     }
 
     // reset after 2D rendering
     GetD3D().TurnZBufferOn();
-    rndStates.ResetBs();
+    rStates.ResetBs();
 }
 
 //---------------------------------------------------------
@@ -510,7 +547,6 @@ void Engine::SwitchGpuMetricsCollection(const bool state)
 {
     g_GpuProfiler.SwitchMetricsCollection(state);
 }
-
 
 // =================================================================================
 // Window events handlers 
@@ -524,12 +560,12 @@ void Engine::EventActivate(const APP_STATE state)
     if (state == APP_STATE::ACTIVATED)
     {
         isPaused_ = false;
-        timer_.Start();
+        g_Timer.Start();
     }
     else if (state == APP_STATE::DEACTIVATED)
     {
         isPaused_ = true;
-        timer_.Stop();
+        g_Timer.Stop();
     }
 }
 
@@ -551,25 +587,18 @@ void Engine::EventWindowResize(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 
     assert(pRender_ != nullptr);
 
-    //printf("RESIZE WINDOW: %u %u\n", width, height);
-
-    if (!pRender_->GetD3D().ResizeSwapChain(hwnd, width, height))
+    if (!pRender_->ResizeSwapChain(hwnd, width, height))
         PostQuitMessage(0);
 
-    systemState_.wndWidth_  = width;
-    systemState_.wndHeight_ = height;
+    g_SysState.wndSize = Vec2i(width, height);
 
     // update all the cameras according to new dimensions
     if (pEnttMgr_)
     {
-        const float aspectRatio = (float)width / (float)height;
-        cvector<EntityID> ids;
-        pEnttMgr_->cameraSys_.GetAllCamerasIds(ids);
-
-        // update each camera
-        for (const EntityID id : ids)
-            pEnttMgr_->cameraSys_.SetAspectRatio(id, aspectRatio);
+        pEnttMgr_->cameraSys_.SetAspectRatioForEachCamera(ToVec2(g_SysState.wndSize));
     }
+
+    pRender_->UpdateCbWindowSize((float)width, (float)height);
 }
 
 //---------------------------------------------------------
@@ -580,6 +609,11 @@ void Engine::EventWindowSizing(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPara
     RECT wndRect;
     GetWindowRect(hwnd, &wndRect);   // get the window dimensions
 
+    const int posX   = wndRect.left;
+    const int posY   = wndRect.top;
+    const int width  = wndRect.right - posX;
+    const int height = wndRect.bottom - posY;
+
     switch (wParam)
     {
         case WMSZ_LEFT:
@@ -587,21 +621,15 @@ void Engine::EventWindowSizing(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPara
         case WMSZ_TOP:
         case WMSZ_BOTTOM:
         {
-            // resize by X or by Y
-            const int posX   = wndRect.left;
-            const int posY   = wndRect.top;
-            const int width  = wndRect.right - posX;
-            const int height = wndRect.bottom - posY;
-
             // Set new dimensions
             SetWindowPos(hwnd, NULL, posX, posY, width, height, SWP_NOMOVE | SWP_NOZORDER);
 
-            systemState_.wndWidth_  = width;
-            systemState_.wndHeight_ = height;
-
+            g_SysState.wndSize = { width, height };
             break;
         }
     }
+
+    pRender_->UpdateCbWindowSize((float)width, (float)height);
 }
 
 //---------------------------------------------------------
@@ -610,81 +638,25 @@ void Engine::EventWindowSizing(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 void HandleEditorCameraMovement(
     const eKeyCodes code,
     const float deltaTime,
-    ECS::EntityMgr* pEnttMgr,
-    const Keyboard& keyboard)
+    const Keyboard& keyboard,
+    ECS::EntityMgr* pEnttMgr)
 {
-    ECS::CameraSystem& camSys = pEnttMgr->cameraSys_;
-    const EntityID     camID = pEnttMgr->nameSys_.GetIdByName("editor_camera");
-    constexpr int      editorCameraSpeed = 3;
-    
-    // if camera look isn't fixed at some particular point
-    if (!camSys.IsFixedLook(camID))
-    {
-        // double the speed if we press shift
-        const bool  isRunning = keyboard.IsPressed(KEY_SHIFT);
-        const int   speedMul  = 1 + 10 * (isRunning);
-        const float currSpeed = deltaTime * (speedMul * editorCameraSpeed);
+    assert(pEnttMgr);
 
-        switch (code)
-        {
-            case KEY_SPACE:
-            {
-                camSys.MoveUp(camID, currSpeed);
-                break;
-            }
-            case KEY_A:
-            {
-                camSys.Strafe(camID, -currSpeed);
-                break;
-            }
-            case KEY_D:
-            {
-                camSys.Strafe(camID, +currSpeed);
-                break;
-            }
-            case KEY_S:
-            {
-                camSys.Walk(camID, -currSpeed);
-                break;
-            }
-            case KEY_W:
-            {
-                camSys.Walk(camID, +currSpeed);
-                break;
-            }
-            case KEY_Z:
-            {
-                camSys.MoveUp(camID, -currSpeed);
-                break;
-            }
-        } // switch
-    }
-    // handle moving around some fixed look_at point (if we set any fixed one)
-    else
+    ECS::CameraSystem& camSys = pEnttMgr->cameraSys_;
+    const EntityID      camID = pEnttMgr->nameSys_.GetIdByName("editor_camera");
+    const float   cameraSpeed = 3;
+    const float      speedMul = keyboard.IsPressed(KEY_SHIFT) ? 10.0f : 1.0f;
+    const float         speed = cameraSpeed * speedMul * deltaTime;
+
+    switch (code)
     {
-        switch (code)
-        {
-            case KEY_A:
-            {
-                camSys.RotateYAroundFixedLook(camID, deltaTime);
-                break;
-            }
-            case KEY_D:
-            {
-                camSys.RotateYAroundFixedLook(camID, -deltaTime);
-                break;
-            }
-            case KEY_S:
-            {
-                camSys.Walk(camID, -deltaTime);
-                break;
-            }
-            case KEY_W:
-            {
-                camSys.Walk(camID, deltaTime);
-                break;
-            }
-        } // switch
+        case KEY_SPACE:   camSys.MoveUp(camID, +speed);     break;
+        case KEY_A:       camSys.Strafe(camID, -speed);     break;
+        case KEY_D:       camSys.Strafe(camID, +speed);     break;
+        case KEY_S:       camSys.Walk  (camID, -speed);     break;
+        case KEY_W:       camSys.Walk  (camID, +speed);     break;
+        case KEY_X:       camSys.MoveUp(camID, -speed);     break;
     }
 }
 
@@ -693,28 +665,17 @@ void HandleEditorCameraMovement(
 //---------------------------------------------------------
 void Engine::HandleEditorEventKeyboard(void)
 {
-    // go through each currently pressed key and handle related events
-    for (const eKeyCodes code : keyboard_.GetPressedKeysList())
+    for (const eKeyCodes keyCode : keyboard_.GetPressedKeysList())
     {
-        switch (code)
+        switch (keyCode)
         {
-            case KEY_B:
-            {
-                break;
-            }
-            case KEY_SHIFT:
-            {
-                //player.SetIsRunning(true);
-                pUserInterface_->UseSnapping(true);
-                break;
-            }
             // case (keys 0-3): switch the number of directional lights
             case KEY_0:
             case KEY_1:
             case KEY_2:
             case KEY_3:
             {
-                int numDirLights = code - (int)(KEY_0);
+                int numDirLights = keyCode - (int)(KEY_0);
                 pRender_->UpdateCbDirLightsCount((uint)numDirLights);
 
                 break;
@@ -722,21 +683,7 @@ void Engine::HandleEditorEventKeyboard(void)
             case KEY_RETURN:   // ENTER
             {
                 if (!keyboard_.WasPressedBefore(KEY_RETURN))
-                    UI::g_EventsHistory.FlushTempHistory();
-                break;
-            }
-            case KEY_S:
-            {
-                if (keyboard_.IsPressed(KEY_CONTROL) && pUserInterface_->GetSelectedEntt())
-                {
-                    // handle Ctrl+S: turn on scaling with gizmo if any entt is selected
-                    pUserInterface_->SetGizmoOperation(ImGuizmo::OPERATION::SCALE);
-                }
-                else
-                {
-                    // move backward
-                    HandleEditorCameraMovement(code, deltaTime_, pEnttMgr_, keyboard_);
-                }
+                    pEditor_->CreateHistoryItem();
                 break;
             }
             case KEY_A:
@@ -744,20 +691,183 @@ void Engine::HandleEditorEventKeyboard(void)
             case KEY_W:
             case KEY_SPACE:
             {
-                HandleEditorCameraMovement(code, deltaTime_, pEnttMgr_, keyboard_);
+                if (pEditor_->IsCameraNoClip())
+                    HandleEditorCameraMovement(keyCode, deltaTime_, keyboard_, pEnttMgr_);
+                break;
             }
+
+            case KEY_S:
+            {
+                if (pEditor_->IsCameraNoClip())
+                {
+                    HandleEditorCameraMovement(keyCode, deltaTime_, keyboard_, pEnttMgr_);
+                    continue;
+                }
+
+                if (keyboard_.WasPressedBefore(KEY_S))
+                    break;
+
+                if (!pEditor_->IsAnyEnttSelected())
+                    continue;
+
+                // shift + S: enable gizmo for scaling
+                if (keyboard_.IsPressed(KEY_SHIFT))
+                {
+                    pEditor_->SetGizmoOperation(ImGuizmo::OPERATION::SCALE);
+                    break;
+                }
+
+                // or use default functional for scaling of the selected entt
+                pEditor_->SetGizmoOperation(ImGuizmo::OPERATION(-1));
+
+                if (pEditor_->GetSelectedEnttTransformMode() != ENTT_TRANSFORM_SCALE)
+                    pEditor_->SetSelectedEnttTransformMode(ENTT_TRANSFORM_SCALE);
+
+                break;
+            }
+
+            // grab/move a selected entity
+            case KEY_G:
+            {
+                if (keyboard_.WasPressedBefore(KEY_G))
+                    continue;
+
+                if (!pEditor_->IsAnyEnttSelected())
+                    continue;
+
+                // shift + G: enable gizmo for translation
+                if (keyboard_.IsPressed(KEY_SHIFT))
+                {
+                    pEditor_->SetGizmoOperation(ImGuizmo::OPERATION::TRANSLATE);
+                    break;
+                }
+
+                // or switch to default functional for grabbing/moving of the selected entt
+                pEditor_->SetGizmoOperation(ImGuizmo::OPERATION(-1));
+
+                if (pEditor_->GetSelectedEnttTransformMode() != ENTT_TRANSFORM_MOVE)
+                    pEditor_->SetSelectedEnttTransformMode(ENTT_TRANSFORM_MOVE);
+
+                break;
+            }
+
+            case KEY_X:
+            {
+                if (pEditor_->IsCameraNoClip())
+                {
+                    HandleEditorCameraMovement(keyCode, deltaTime_, keyboard_, pEnttMgr_);
+                    continue;
+                }
+
+                if (keyboard_.WasPressedBefore(KEY_X))
+                    continue;
+
+                // if we're currently transforming the selected entity
+                if (pEditor_->GetSelectedEnttTransformMode() != ENTT_TRANSFORM_NONE)
+                {
+                    const eEnttTransformMode mode = pEditor_->GetSelectedEnttTransformMode();
+
+                    // switch from common translation to some its specific sub-type
+                    if (mode & ENTT_TRANSFORM_TRANSLATION)
+                    {
+                        if (keyboard_.IsPressed(KEY_SHIFT))
+                            pEditor_->SetSelectedEnttTransformMode(ENTT_TRANSFORM_MOVE_ZY);
+                        else
+                            pEditor_->SetSelectedEnttTransformMode(ENTT_TRANSFORM_MOVE_X);
+                    }
+
+                    // switch from common rotation to some its specific sub-type
+                    else if (mode & ENTT_TRANSFORM_ROTATION)
+                    {
+                        pEditor_->SetSelectedEnttTransformMode(ENTT_TRANSFORM_ROTATE_X);
+                    }
+                }
+                break;
+            }
+
+            case KEY_Y:
+            {
+                if (keyboard_.WasPressedBefore(KEY_Y))
+                    continue;
+
+                // if we're currently transforming the selected entt
+                if (pEditor_->GetSelectedEnttTransformMode() != ENTT_TRANSFORM_NONE)
+                {
+                    const eEnttTransformMode mode = pEditor_->GetSelectedEnttTransformMode();
+
+                    // switch from common translation to some its specific sub-type
+                    if (mode & ENTT_TRANSFORM_TRANSLATION)
+                    {
+                        if (keyboard_.IsPressed(KEY_SHIFT))
+                            pEditor_->SetSelectedEnttTransformMode(ENTT_TRANSFORM_MOVE_XZ);
+                        else
+                            pEditor_->SetSelectedEnttTransformMode(ENTT_TRANSFORM_MOVE_Y);
+                    }
+
+                    // switch from common rotation to some its specific sub-type
+                    else if (mode & ENTT_TRANSFORM_ROTATION)
+                    {
+                        pEditor_->SetSelectedEnttTransformMode(ENTT_TRANSFORM_ROTATE_Y);
+                    }
+                }
+                break;
+            }
+
             case KEY_Z:
             {
-                // if we want to undo the last operation
-                if (keyboard_.IsPressed(KEY_CONTROL))
+                if (keyboard_.WasPressedBefore(KEY_Z))
+                    continue;
+
+                // switch to some mode for transformation of selected entt
+                if (pEditor_->GetSelectedEnttTransformMode() != ENTT_TRANSFORM_NONE)
                 {
-                    if (!keyboard_.WasPressedBefore(KEY_Z))
-                        pUserInterface_->UndoEditorLastEvent();
+                    const eEnttTransformMode mode = pEditor_->GetSelectedEnttTransformMode();
+
+                    // switch from common translation to some its specific sub-type
+                    if (mode & ENTT_TRANSFORM_TRANSLATION)
+                    {
+                        if (keyboard_.IsPressed(KEY_SHIFT))
+                            pEditor_->SetSelectedEnttTransformMode(ENTT_TRANSFORM_MOVE_XY);
+                        else
+                            pEditor_->SetSelectedEnttTransformMode(ENTT_TRANSFORM_MOVE_Z);
+                    }
+
+                    // switch from common rotation to some its specific sub-type
+                    else if (mode & ENTT_TRANSFORM_ROTATION)
+                    {
+                        pEditor_->SetSelectedEnttTransformMode(ENTT_TRANSFORM_ROTATE_Z);
+                    }
                 }
+
+                // undo the last operation in editor
+                else if (keyboard_.IsPressed(KEY_CONTROL))
+                    pEditor_->UndoLastEvent();
+
+                // toggle "no_clip" mode but in the edit
                 else
                 {
-                    // move down
-                    HandleEditorCameraMovement(code, deltaTime_, pEnttMgr_, keyboard_);
+                    pEditor_->ToggleCameraNoClip();
+
+                    if (pEditor_->IsCameraNoClip())
+                    {
+                        TurnOnClipCursorMode(hwnd_);
+                        ShowSysCursor(false);
+                    }
+                    else
+                    {
+                        ClipCursor(nullptr);
+                        ShowSysCursor(true);
+
+                        ECS::CameraSystem& camSys = pEnttMgr_->cameraSys_;
+                        const EntityID camId = camSys.GetActiveCamera();
+
+                        // set a look_at point at some distance before the camera
+                        const Vec3 camPos = camSys.GetPos(camId);
+                        const Vec3 dir = Vec3Normalize(camSys.GetLookDir(camId));
+                        const float dist = 20.0f;
+
+                        camSys.SetLookAtPoint(camId, camPos + dir * dist);
+                    }
                 }
                 break;
             }
@@ -765,26 +875,37 @@ void Engine::HandleEditorEventKeyboard(void)
             {
                 // guizmo: turn OFF any operation
                 if (keyboard_.IsPressed(KEY_CONTROL))
-                    pUserInterface_->SetGizmoOperation(ImGuizmo::OPERATION(-1));
-                break;
-            }
-            case KEY_T:
-            {
-                if (keyboard_.IsPressed(KEY_CONTROL))
-                    pUserInterface_->SetGizmoOperation(ImGuizmo::OPERATION::TRANSLATE);
+                    pEditor_->SetGizmoOperation(ImGuizmo::OPERATION(-1));
                 break;
             }
             case KEY_R:
             {
-                if (keyboard_.IsPressed(KEY_CONTROL))
-                    pUserInterface_->SetGizmoOperation(ImGuizmo::OPERATION::ROTATE);
+                if (keyboard_.WasPressedBefore(KEY_R))
+                    break;
+
+                if (!pEditor_->IsAnyEnttSelected())
+                    break;
+
+                // shift + R: enable gizmo for rotation
+                if (keyboard_.IsPressed(KEY_SHIFT))
+                {
+                    pEditor_->SetGizmoOperation(ImGuizmo::OPERATION::ROTATE);
+                    break;
+                }
+
+                // or switch to default function for rotation of the selected ett
+                pEditor_->SetGizmoOperation(ImGuizmo::OPERATION(-1));
+
+                if (pEditor_->GetSelectedEnttTransformMode() != ENTT_TRANSFORM_ROTATE)
+                    pEditor_->SetSelectedEnttTransformMode(ENTT_TRANSFORM_ROTATE);
+
                 break;
             }
             case KEY_F1:
             {
                 // switch to the game mode
                 if (!keyboard_.WasPressedBefore(KEY_F1))
-                    SwitchEngineMode();
+                    SwitchToGameMode();
                 break;
             }
             case KEY_F2:
@@ -850,16 +971,43 @@ void Engine::HandleEditorEventKeyboard(void)
 
                 break;
             }
-            case KEY_F5:
-            {
-                break;
-            }
+
             case VK_ESCAPE:
             {
+                if (keyboard_.WasPressedBefore(KEY_ESCAPE))
+                    break;
+
+                // 1. turn off any transformation of selected entity
+                // 2. reject temporal transformation of selected entity 
+                if (pEditor_->GetSelectedEnttTransformMode() != ENTT_TRANSFORM_NONE)
+                {
+                    pEditor_->FlushTempHistory();
+                    pEditor_->RestoreSelectedEnttOrigTransform();
+                    pEditor_->SetSelectedEnttTransformMode(ENTT_TRANSFORM_NONE);
+                    break;
+                }
+
+                // deselect entity
+                if (pEditor_->GetSelectedEnttId() != INVALID_ENTT_ID)
+                {
+                    pEditor_->SetSelectedEntt(0);
+                    break;
+                }
+
                 // if we pressed the ESC button we exit from the application
                 LogDbg(LOG, "Esc is pressed");
                 isExit_ = true;
                 break;
+            }
+
+            // numpad's decimal (dot): fix the view at selected entity
+            case KEY_DECIMAL:
+            {
+                if (keyboard_.WasPressedBefore(KEY_DECIMAL))
+                    continue;
+
+                const EntityID camId = pEnttMgr_->cameraSys_.GetActiveCamera();
+                pEnttMgr_->cameraSys_.FocusOnEntity(camId, pEditor_->GetSelectedEnttId());
             }
         }
     }
@@ -871,8 +1019,7 @@ void Engine::HandleEditorEventKeyboard(void)
         {
             case KEY_SHIFT:
             {
-                //player.SetIsRunning(false);
-                pUserInterface_->UseSnapping(false);
+                pEditor_->UseSnapping(false);
                 break;
             }
         }
@@ -898,93 +1045,114 @@ void Engine::HandleEditorEventMouse(void)
     while (!mouse_.EventBufferIsEmpty())
     {
         mouseEvent_ = mouse_.ReadEvent();
-        MouseEvent::EventType eventType = mouseEvent_.GetEventType();
 
-        switch (eventType)
+        switch (mouseEvent_.GetEventType())
         {
             case Move:
             {
-                // update mouse position data because we need to print mouse position on the screen
-                systemState_.mouseX = mouseEvent_.GetPosX();
-                systemState_.mouseY = mouseEvent_.GetPosY();
+                const MousePoint m = mouseEvent_.GetPos();
+                g_SysState.mousePos = { m.x, m.y };
+
+                if (GetEditor()->IsCameraNoClip())
+                {
+                    // prevent the cursor to get out of the window
+                    const Vec2i wndSz = GetWndSize();
+                    SetCursorPos(wndSz.w / 2, wndSz.h / 2);
+                }
+
                 break;
             }
             case RAW_MOVE:
             {
-                // handle moving of the camera around fixed look_at point (if we set any fixed one)
-           
-                // if we want to rotate a camera
-                if (isMouseMiddlePressed)
-                {
-                    const EntityID camId      = pEnttMgr_->nameSys_.GetIdByName("editor_camera");
-                    ECS::CameraSystem& camSys = pEnttMgr_->cameraSys_;
+                const int deltaX = mouseEvent_.GetPosX();
+                const int deltaY = mouseEvent_.GetPosY();
 
-                    // rotate around some particular point
-                    if (camSys.IsFixedLook(camId))
-                    {
-                        assert(0 && "FIXME");
-                        //cam.RotateYAroundFixedLook(mouseEvent_.GetPosX() * 0.01f);
-                        //cam.PitchAroundFixedLook  (mouseEvent_.GetPosY() * 0.01f);
-                    }
-                    // rotate around itself
+                if (deltaX == 0 && deltaY == 0)
+                    continue;
+
+                if (pEditor_->IsCameraNoClip())
+                {
+                    const EntityID camId = pEnttMgr_->cameraSys_.GetActiveCamera();
+                    pEnttMgr_->cameraSys_.RotateY(camId, (float)deltaX * deltaTime_);
+                    pEnttMgr_->cameraSys_.Pitch  (camId, (float)deltaY * deltaTime_);
+                }
+
+                // are we currently transforming the selected entity
+                else if (pEditor_->GetSelectedEnttTransformMode() != ENTT_TRANSFORM_NONE)
+                {
+                    pEditor_->HandleSelectedEnttTransform(deltaX, deltaY);
+                }
+
+                // rotate/move the editor's camera
+                else if (isMouseMiddlePressed)
+                {
+                    if (keyboard_.IsPressed(KEY_SHIFT))
+                        pEditor_->MoveEditorCamera(deltaX, deltaY);
+                    
                     else
-                    {
-                        camSys.Pitch  (camId, mouseEvent_.GetPosY() * deltaTime_);
-                        camSys.RotateY(camId, mouseEvent_.GetPosX() * deltaTime_);
-                    }
+                        pEditor_->RotateEditorCamera(deltaX, deltaY);
                 }
                 break;
             }
             case LPress:
             {
-                UI::UserInterface* pUI = pUserInterface_;
-
                 // if we currenly hovering the scene window with our mouse
-                // and we don't hover any gizmo we execute entity picking (selection) test
-                if (pUI->IsSceneWndHovered() && !pUI->IsGizmoHovered())
+                if (!pEditor_->IsSceneWndHovered())
+                    continue;
+
+                // apply the current transformation of selected entity
+                if (pEditor_->GetSelectedEnttTransformMode() != ENTT_TRANSFORM_NONE)
                 {
-                    EntityID selectedEnttID = graphics_.TestEnttSelection(
+                    const EntityID id = pEditor_->GetSelectedEnttId();
+                    assert(id != INVALID_ENTT_ID);
+
+                    pEditor_->SetSelectedEnttTransformMode(ENTT_TRANSFORM_NONE);
+                    pEditor_->SetGizmoOperation(ImGuizmo::OPERATION(-1));  // turn off the gizmo
+
+                    pEditor_->CreateHistoryItem();
+                }
+              
+                // we don't hover any gizmo we execute entity picking (selection) test
+                else if (!pEditor_->IsGizmoHovered())
+                {
+                    const EntityID selectedEnttId = GetCollision()->TestEnttSelection(
+                        pEnttMgr_,
                         mouseEvent_.GetPosX(),
                         mouseEvent_.GetPosY());
 
                     // update the UI about selection of the entity
-                    if (selectedEnttID)
+                    if (selectedEnttId)
                     {
-                        pUI->SetSelectedEntt(selectedEnttID);
-                        pUI->SetGizmoOperation(ImGuizmo::OPERATION(-1));  // turn off the gizmo
+                        pEditor_->SetSelectedEntt(selectedEnttId);
+                        pEditor_->SetGizmoOperation(ImGuizmo::OPERATION(-1));  // turn off the gizmo
                     }
                     else
                     {
-                        pUI->SetSelectedEntt(0);
-                        pUI->SetGizmoOperation(ImGuizmo::OPERATION(-1));  // turn off the gizmo
+                        pEditor_->SetSelectedEntt(0);
+                        pEditor_->SetGizmoOperation(ImGuizmo::OPERATION(-1));  // turn off the gizmo
                     }
-
-                    // detach camera from any fixed look_at point
-                    //graphics_.SetFixedLookState(false);
                 }
                 break;
             }
             case LRelease:
             {
-                if (UI::g_EventsHistory.HasTempHistory())
-                    UI::g_EventsHistory.FlushTempHistory();
+                pEditor_->CreateHistoryItem();
                 break;
             }
             case WheelUp:
+            {
+                // move forward
+                if (pEditor_->IsSceneWndHovered() && !keyboard_.IsPressed(KEY_SHIFT))
+                    pEditor_->MoveEditorCameraForward(true);
+
+                break;
+            }
             case WheelDown:
             {
-                if (pUserInterface_->IsSceneWndHovered())
-                {
-                    // using mouse wheel we move forward or backward along 
-                    // the camera direction vector (when hold shift - we move faster)
-                    const int camSpeed = 10;
-                    const int sign     = (eventType == WheelUp) ? 1 : -1;
-                    const int speedMul = (keyboard_.IsPressed(KEY_SHIFT)) ? 5 : 1;
-                    const float step   = deltaTime_ * (camSpeed * speedMul * sign);
+                // move backward
+                if (pEditor_->IsSceneWndHovered() && !keyboard_.IsPressed(KEY_SHIFT))
+                    pEditor_->MoveEditorCameraForward(false);
 
-                    const EntityID camID = pEnttMgr_->nameSys_.GetIdByName("editor_camera");
-                    pEnttMgr_->cameraSys_.Walk(camID, step);
-                }
                 break;
             }
             case MPress:
@@ -1010,40 +1178,69 @@ void Engine::EventMouse(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
     inputMgr_.HandleMouseMessage(mouse_, uMsg, wParam, lParam);
 
-    if (systemState_.isEditorMode)
+    if (!Sys_IsGameMode())
         HandleEditorEventMouse();
 }
 
 //---------------------------------------------------------
 // Desc:   switch from the game to the editor mode
 //---------------------------------------------------------
-void Engine::TurnOnEditorMode()
+void Engine::SwitchToEditorMode()
 {
-    const EntityID editorCamId = pEnttMgr_->nameSys_.GetIdByName("editor_camera");
-
-    GetD3D().ToggleFullscreen(hwnd_, false);
-    graphics_.SetActiveCamera(editorCamId);
-
-    systemState_.isGameMode   = false;
-    systemState_.isEditorMode = true;
+    Render::D3DClass& d3d = pRender_->GetD3D();
+    d3d.ToggleFullscreen(hwnd_, false);
 
     // escape from the "clip cursor" mode so that users can choose to interact
     // with other windows if desired; Note: During the game we may also use such call
     // when go to a 'pause' to get out of 'mouse-look' behavior like this.
     ClipCursor(nullptr);
-    ShowCursor(TRUE);
+    ShowSysCursor(true);
 
-    const DirectX::XMMATRIX& baseView = pEnttMgr_->cameraSys_.GetBaseView(editorCamId);
-    const DirectX::XMMATRIX& ortho    = pEnttMgr_->cameraSys_.GetOrtho(editorCamId);
+    // switch to editor's camera
+    const EntityID           camId = pEnttMgr_->nameSys_.GetIdByName("editor_camera");
+    const ECS::CameraData& camData = pEnttMgr_->cameraSys_.GetData(camId);
 
-    pRender_->UpdateCbWorldViewOrtho(baseView * ortho);
+    pEnttMgr_->cameraSys_.SetActiveCamera(camId);
+    pRender_->UpdateCbWorldViewOrtho(camData.baseView * camData.ortho);
+
+    const Vec2 wndSz = { (float)d3d.GetWndWidth(), (float)d3d.GetWndHeight() };
+    pRender_->UpdateCbWindowSize(wndSz.w, wndSz.h);
+
+    g_SysState.isEditorMode = true;
+
+    keyboard_.Update();
+}
+
+//---------------------------------------------------------
+// Desc:   switch from the editor to the game mode
+//---------------------------------------------------------
+void Engine::SwitchToGameMode()
+{
+    Render::D3DClass& d3d = pRender_->GetD3D();
+
+    d3d.ToggleFullscreen(hwnd_, isFullscreenInGameMode_);
+    ShowSysCursor(false);
+    TurnOnClipCursorMode(hwnd_);
+
+    // switch to game's camera
+    const EntityID           camId = pEnttMgr_->nameSys_.GetIdByName("game_camera");
+    const ECS::CameraData& camData = pEnttMgr_->cameraSys_.GetData(camId);
+
+    pEnttMgr_->cameraSys_.SetActiveCamera(camId);
+    pRender_->UpdateCbWorldViewOrtho(camData.baseView * camData.ortho);
+
+    const Vec2 wndSz = ToVec2(d3d.GetWndSize());
+    pRender_->UpdateCbWindowSize(wndSz.w, wndSz.h);
+
+    g_SysState.isEditorMode = false;
+    keyboard_.Update();
 }
 
 //---------------------------------------------------------
 // Desc:   limit the cursor to the be always in the window rectangle
 //         (when we're in the game mode)
 //---------------------------------------------------------
-void TurnOnClipCursorMode(HWND hwnd)
+void Engine::TurnOnClipCursorMode(HWND hwnd)
 {
     RECT rect;
     GetClientRect(hwnd, &rect);
@@ -1061,25 +1258,52 @@ void TurnOnClipCursorMode(HWND hwnd)
 }
 
 //---------------------------------------------------------
-// Desc:   switch from the editor to the game mode
+// show/hide the system/OS mouse cursor (use only this function, not ShowCursor directly)
 //---------------------------------------------------------
-void Engine::TurnOnGameMode()
+void Engine::ShowSysCursor(const bool bShow)
 {
-    const EntityID gameCamId = pEnttMgr_->nameSys_.GetIdByName("game_camera");
+    const bool bVisible = GetEditor()->IsCursorVisible();
 
-    GetD3D().ToggleFullscreen(hwnd_, isFullscreenInGameMode_);
-    graphics_.SetActiveCamera(gameCamId);
+    // not_visible => visible
+    if (!bVisible && bShow)
+    {
+        GetEditor()->ShowCursor(true);
+        ShowCursor(TRUE);
+    }
 
-    ShowCursor(FALSE);
-    TurnOnClipCursorMode(hwnd_);
+    // visible => not_visible
+    else if (bVisible && !bShow)
+    {
+        GetEditor()->ShowCursor(false);
+        ShowCursor(FALSE);
+    }
+}
 
-    const DirectX::XMMATRIX& baseView = pEnttMgr_->cameraSys_.GetBaseView(gameCamId);
-    const DirectX::XMMATRIX& ortho    = pEnttMgr_->cameraSys_.GetOrtho(gameCamId);
+//---------------------------------------------------------
+// turn on/off rendering of debug shapes (AABBs, spheres, frustum, text, etc.)
+//---------------------------------------------------------
+void Engine::EnableRenderingDebugStuff(const bool onOff)
+{
+    assert(pRender_);
+    pRender_->DoRenderPass(Render::PASS_DEBUG, onOff);
 
-    pRender_->UpdateCbWorldViewOrtho(baseView * ortho);
+    // we want to turn off rendering...
+    if (onOff == false)
+    {
+        g_ModelMgr.ShutdownDebugLinesBuffers();
+        pRender_->DoRenderPass(Render::PASS_DEBUG, false);
+        return;
+    }
 
-    systemState_.isGameMode = true;
-    systemState_.isEditorMode = false;
+    // we want to turn on rendering...
+    if (!g_ModelMgr.InitDebugLinesBuffers())
+    {
+        LogErr(LOG, "can't init buffers for debug lines");
+        return;
+    }
+
+    g_DbgDrawMgr.Init();
+    pRender_->DoRenderPass(Render::PASS_DEBUG, true);
 }
 
 } // namespace Core

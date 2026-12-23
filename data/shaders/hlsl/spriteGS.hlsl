@@ -1,23 +1,25 @@
-
-#include "const_buffers/cb_view_proj.hlsli"
+//=============================================================================
+// Filename:  spriteGS.hlsl
+// Desc:      geometry shader for generation of a sprite quad from a single point
+//=============================================================================
+#include "const_buffers/cb_rare_changed.hlsli"
 
 //---------------------------
 // TYPEDEFS
 //---------------------------
 struct GS_IN
 {
-    float2 pos  : POSITION;
-    float2 size : SIZE;
-    matrix WVO  : WORLD_VIEW_ORTHO;
+    float2 pos          : POSITION;               // sprite's top left pos
+    float2 size         : SIZE;                   // sprite's width and height
+    float  translucency : TRANSLUCENCY;           // sprite's translucency
 };
 
 struct GS_OUT
 {
-    float4 posH   : SV_POSITION;
-    float2 tex    : TEXCOORD;
-    uint   primID : SV_PrimitiveID;
+    float4 posH         : SV_POSITION;
+    float2 tex          : TEXCOORD;
+    float  translucency : TRANSLUCENCY;
 };
-
 
 //---------------------------
 // GEOMETRY SHADER
@@ -39,20 +41,15 @@ void GS(
         float2(0,1)
     };
 
-    const float width = gin[0].size.x;
-    const float height = gin[0].size.y;
-
-
-
     float2 pos;
-    pos.x = (float)(-(1600 >> 1) + gin[0].pos.x);   // posX
-    pos.y = (float)(+(900 >> 1) - gin[0].pos.y);   // posY
+    pos.x = -(gWindowWidth  * 0.5f) + gin[0].pos.x;   // sprite's left edge pos
+    pos.y = +(gWindowHeight * 0.5f) - gin[0].pos.y;   // sprite's top edge pos
 
     // left, right, top, bottom
-    float l = pos.x;
-    float r = l + gin[0].size.x;
-    float t = pos.y;
-    float b = t - gin[0].size.y;
+    const float l = pos.x;
+    const float r = l + gin[0].size.x;
+    const float t = pos.y;
+    const float b = t - gin[0].size.y;
 
 
     /*
@@ -71,27 +68,13 @@ void GS(
     v[2] = float4(l, t, 0, 1);
     v[3] = float4(l, b, 0, 1);
 
-    /*
-    v[0] = float4(200, 100, 0, 1);
-    v[1] = float4(200, -100, 0, 1);
-    v[2] = float4(-200, 100, 0, 1);
-    v[3] = float4(-200, -100, 0, 1);
-    */
-
-    /*
-    v[0] = float4(pos.x + width, pos.y - height, 0.0, 1.0);  // BR
-    v[1] = float4(pos.x + width, pos.y,          0.0, 1.0);  // UR
-    v[2] = float4(pos.x,         pos.y,          0.0, 1.0);  // UL
-    v[3] = float4(pos.x,         pos.y + height, 0.0, 1.0);  // BL
-*/
-
     GS_OUT gout;
     [unroll]
     for (int i = 0; i < 4; ++i)
     {
-        gout.posH = mul(v[i], gin[0].WVO);
-        gout.tex = texC[i];
-        gout.primID = primID;
+        gout.posH         = mul(v[i], gWorldViewOrtho);
+        gout.tex          = texC[i];
+        gout.translucency = gin[0].translucency;
 
         triStream.Append(gout);
     }

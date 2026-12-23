@@ -13,8 +13,6 @@
 #include "../Mesh/material_mgr.h"
 #include "../Texture/texture_mgr.h"
 
-#include <Timers/game_timer.h>
-
 #include "model.h"
 #include "model_math.h"
 #include "vertices_splitter.h"
@@ -107,9 +105,9 @@ bool ModelImporter::LoadFromFile(Model* pModel, const char* filePath)
         LogErr(LOG, "ptr to model == NULL");
         return false;
     }
-    if (StrHelper::IsEmpty(filePath))
+    if (IsStrEmpty(filePath))
     {
-        LogErr(LOG, "empty path");
+        LogErr(LOG, ERR_EMPTY_PATH);
         return false;
     }
 
@@ -157,7 +155,7 @@ bool ModelImporter::LoadFromFile(Model* pModel, const char* filePath)
 bool InitFromScene(const aiScene* pScene, const char* filePath, Model& model)
 {
     assert(pScene);
-    assert(!StrHelper::IsEmpty(filePath));
+    assert(!IsStrEmpty(filePath));
 
     if (pScene->HasAnimations())
     {
@@ -192,7 +190,7 @@ bool InitFromScene(const aiScene* pScene, const char* filePath, Model& model)
     //
     if (!model.AllocMem(numVertices, numIndices, numMeshes))
     {
-        LogErr(LOG, "can't alloc memory for model");
+        LogErr(LOG, ERR_ALLOC_MEM_FOR, "model");
         return false;
     }
 
@@ -211,7 +209,7 @@ bool InitFromScene(const aiScene* pScene, const char* filePath, Model& model)
 
         if (numVerts0 != numVerts1)
         {
-            LogErr(LOG, "the counter of vertices in subset_%d != the number of vertices in the mesh (%u != %u)", i, numVerts0, numVerts1);
+            LogErr(LOG, "count of vertices in subset_%d != the number of vertices in the mesh (%u != %u)", i, numVerts0, numVerts1);
             return false;
         }
 
@@ -236,7 +234,7 @@ bool InitFromScene(const aiScene* pScene, const char* filePath, Model& model)
 
         if (numIdxs0 != numIdxs1)
         {
-            LogErr(LOG, "counter of indices in the subset_%u != the number of indices in responsible mesh (%u != %u)", i, numIdxs0, numIdxs1);
+            LogErr(LOG, "count of indices in the subset_%u != the number of indices in responsible mesh (%u != %u)", i, numIdxs0, numIdxs1);
             return false;
         }
 
@@ -354,7 +352,7 @@ void HandleMaterialName(aiMaterial* pMat, const char* filePath, const int meshId
     strncpy(name, pMat->GetName().C_Str(), MAX_LEN_MAT_NAME - 1);
 
     // if for some reason our name is empty we generate it
-    if (StrHelper::IsEmpty(name))
+    if (IsStrEmpty(name))
     {
         char filename[MAX_LEN_MAT_NAME]{ '\0' };
         FileSys::GetFileName(filePath, filename);
@@ -451,12 +449,12 @@ void LoadMaterialTextures(
     char modelExt[16]{ '\0' };
     FileSys::GetFileExt(filePath, modelExt);
 
-    aiTextureType texTypesToLoad  [NUM_TEXTURE_TYPES] { aiTextureType_NONE };
-    uint          texCountsPerType[NUM_TEXTURE_TYPES]{ 0 };
+    aiTextureType texTypesToLoad  [NUM_TEX_TYPES] { aiTextureType_NONE };
+    uint          texCountsPerType[NUM_TEX_TYPES]{ 0 };
     uint          numTexTypesToLoad = 0;
 
     // define what texture types to load
-    for (index i = 1; i < NUM_TEXTURE_TYPES; ++i)
+    for (index i = 1; i < NUM_TEX_TYPES; ++i)
     {
         const aiTextureType type = (aiTextureType)i;
 
@@ -518,12 +516,10 @@ void LoadMaterialTextures(
                     }
 
                     // load texture and check it
-                    const TexID texId = g_TextureMgr.LoadFromFile(texName, texPath);
+                    texIDs[type] = g_TextureMgr.LoadFromFile(texName, texPath);
 
-                    if (texId == INVALID_TEX_ID)
+                    if (texIDs[type] == INVALID_TEX_ID)
                         LogErr(LOG, "can't load a texture from file: %s", texPath);
-
-                    texIDs[type] = texId;
 
                     break;
                 }
@@ -533,21 +529,20 @@ void LoadMaterialTextures(
                 {
                     const aiTexture* pAiTexture = pScene->GetEmbeddedTexture(path.C_Str());
                     constexpr bool   mipMapped = true;
-                    char             textureName[128]{ '\0' };
+                    char             texName[128]{ '\0' };
 
-                    FileSys::GetFileName(path.C_Str(), textureName);
+                    FileSys::GetFileName(path.C_Str(), texName);
 
                     Texture texture(
-                        textureName,
+                        texName,
                         (uint8_t*)(pAiTexture->pcData),         // data of texture
                         pAiTexture->mWidth,                     
                         pAiTexture->mHeight,
                         mipMapped);
 
                     // add a new texture into the texture manager
-                    const TexID id = g_TextureMgr.Add(textureName, std::move(texture));
+                    texIDs[type] = g_TextureMgr.Add(texName, std::move(texture));
 
-                    texIDs[type] = id;
                     break;
                 }
 
@@ -569,9 +564,8 @@ void LoadMaterialTextures(
                         mipMapped);
 
                     // add a new texture into the texture manager
-                    const TexID id = g_TextureMgr.Add(textureName, std::move(texture));            
+                    texIDs[type] = g_TextureMgr.Add(textureName, std::move(texture));
 
-                    texIDs[type] = id;
                     break;
 
                 }

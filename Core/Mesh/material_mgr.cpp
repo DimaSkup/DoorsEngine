@@ -5,7 +5,7 @@
 // =================================================================================
 #include <CoreCommon/pch.h>
 #include "material_mgr.h"
-
+#include <Mesh/material_reader.h>
 
 namespace Core
 {
@@ -14,34 +14,31 @@ namespace Core
 MaterialMgr g_MaterialMgr;
 
 // setup some static fields
-MaterialMgr* MaterialMgr::pInstance_      = nullptr;
+MaterialMgr* MaterialMgr::pInstance_ = nullptr;
 
 // since we already have an "invalid" material by ID == 0 we start from 1
 MaterialID   MaterialMgr::lastMaterialID_ = 1;
 
+// static array of indices for internal purposes
+static cvector<index> s_Idxs;
+
 #define DEFAULT_SHADER_ID 3
+#define INITIAL_NUM_MATERIALS 128
 
 
-
-///////////////////////////////////////////////////////////
-
+//---------------------------------------------------------
+// default constructor
+//---------------------------------------------------------
 MaterialMgr::MaterialMgr()
 {
-    LogDbg(LOG, "creation of the material manager");
+    LogDbg(LOG, "creation of the MaterialMgr");
 
-    if (pInstance_ == nullptr)
-    {
-        pInstance_ = this;
+    if (pInstance_ != nullptr)
+        LogFatal(LOG, "you can create only one instance of the MaterialMgr");
 
-        constexpr size newCapacity = 128;
-        ids_.reserve(newCapacity);
-        materials_.reserve(newCapacity);
-    }
-    else
-    {
-        LogErr(LOG, "can't create new instance: there is already an instance of the MaterialMgr");
-        return;
-    }
+    pInstance_ = this;
+    ids_.reserve(INITIAL_NUM_MATERIALS);
+    materials_.reserve(INITIAL_NUM_MATERIALS);
 }
 
 //---------------------------------------------------------
@@ -53,22 +50,20 @@ MaterialMgr::~MaterialMgr()
 }
 
 //---------------------------------------------------------
-// Desc:  add and setup a material which serve us as default/invalid
+// Desc:  1. add and setup a material which serve us as default/invalid
 //
 //        for instance: we try to get a material by wrong ID/name
 //                      so in this case we return the default/invalid material
+//
+//        2. load materials from a file by filepath
 //---------------------------------------------------------
-bool MaterialMgr::Init()
+void MaterialMgr::Init(const char* filepath)
 {
+    assert(filepath && filepath[0] != '\0');
+    assert((ids_.size() == 0) && (materials_.size() == 0) && "wtf? manager is expected to be empty!");
+
     ids_.push_back(INVALID_MAT_ID);
     materials_.push_back(Material("invalid"));
-
-    // currently there must be only one material
-    if ((ids_.size() != 1) || (materials_.size() != 1))
-    {
-        LogErr(LOG, "something went wrong: there is more than one material");
-        return false;
-    }
 
     Material& invalidMat = materials_.back();
     invalidMat.shaderId = INVALID_SHADER_ID;
@@ -78,19 +73,27 @@ bool MaterialMgr::Init()
     invalidMat.alphaClip = false;
     invalidMat.SetTexture(TEX_TYPE_DIFFUSE, INVALID_TEX_ID);
 
-    return true;
+
+    const TimePoint start = g_Timer.GetTimePoint();
+    MaterialReader matReader;
+    matReader.Read(filepath);
+
+    // calc the duration of the whole process of materials loading
+    SetConsoleColor(MAGENTA);
+    LogMsg("Materials loading took: %.3f ms", g_Timer.GetMillisecondsSince(start));
+    SetConsoleColor(RESET);
 }
 
 //---------------------------------------------------------
 // Desc:   add a new EMPTY material
-// Args:   - matName:  each material must have its unique name
+// Args:   - matName:      each material must have its unique name
 // Ret:    a ref to the added material
 //---------------------------------------------------------
 Material& MaterialMgr::AddMaterial(const char* matName)
 {
     if (!matName || matName[0] == '\0')
     {
-        LogErr(LOG, "can't add a new empty material: input name is empty");
+        LogErr(LOG, ERR_EMPTY_NAME);
         return materials_[INVALID_MAT_ID];
     }
 
@@ -109,58 +112,6 @@ Material& MaterialMgr::AddMaterial(const char* matName)
 }
 
 //---------------------------------------------------------
-// Desc:   add a new material into the manager
-// Args:   - material:   material identifier
-// Ret:    id of added material
-//---------------------------------------------------------
-MaterialID MaterialMgr::AddMaterial(const Material& material)
-{
-    // check if input material has unique name
-    if (GetMatIdByName(material.name) != INVALID_MAT_ID)
-    {
-        LogErr(LOG, "can't add a new empty material: input name must be unique: %s", material.name);
-        return INVALID_MAT_ID;
-    }
-
-    // generate id
-    const MaterialID id = lastMaterialID_;
-    ++lastMaterialID_;
-
-    ids_.push_back(id);
-    materials_.push_back(material);
-
-    Material& mat = materials_.back();
-    mat.id = id;
-
-    if (mat.shaderId == INVALID_SHADER_ID)
-        mat.shaderId = DEFAULT_SHADER_ID;
-
-    return id;
-}
-
-//---------------------------------------------------------
-// Desc:   add a new material into the manager, generate an ID
-// Args:   - material:   setup material
-// Ret:    id of added material
-//---------------------------------------------------------
-MaterialID MaterialMgr::AddMaterial(Material&& material)
-{
-    const MaterialID id = lastMaterialID_;
-    ++lastMaterialID_;
-
-    ids_.push_back(id);
-    materials_.push_back(std::move(material));
-
-    Material& mat = materials_.back();
-    mat.id = id;
-
-    if (mat.shaderId == INVALID_SHADER_ID)
-        mat.shaderId = DEFAULT_SHADER_ID;
-
-    return id;
-}
-
-//---------------------------------------------------------
 // Desc:  bind a texture to material at a particular texture slot by texType
 //---------------------------------------------------------
 bool MaterialMgr::SetMatTexture(
@@ -170,13 +121,7 @@ bool MaterialMgr::SetMatTexture(
 {
     Material& mat = GetMatById(matId);
 
-    if (mat.id == INVALID_MAT_ID)
-        return false;
-
-    //if (texId == INVALID_TEX_ID)
-    //    return false;
-
-    if (texType >= NUM_TEXTURE_TYPES)
+    if (mat.id == INVALID_MAT_ID || texType >= NUM_TEX_TYPES)
         return false;
 
     mat.SetTexture((eTexType)texType, texId);
@@ -186,7 +131,7 @@ bool MaterialMgr::SetMatTexture(
 //---------------------------------------------------------
 // Desc:   setup color properties for material by ID
 //---------------------------------------------------------
-bool MaterialMgr::SetMatColorData(
+bool MaterialMgr::SetMatColors(
     const MaterialID id,
     const Vec4& ambient,
     const Vec4& diffuse,
@@ -208,14 +153,12 @@ bool MaterialMgr::SetMatColorData(
 
 //---------------------------------------------------------
 // Desc:   get a material by input id
-// Ret:    a ref to material
 //---------------------------------------------------------
 Material& MaterialMgr::GetMatById(const MaterialID id)
 {
     const index idx = ids_.get_idx(id);
 
-    // check that idx is valid
-    if (idx < 0 && idx >= ids_.size())
+    if (!ids_.is_valid_index(idx))
         return materials_[0];
 
     return materials_[idx];
@@ -223,13 +166,12 @@ Material& MaterialMgr::GetMatById(const MaterialID id)
 
 //---------------------------------------------------------
 // Desc:   find a material by input name
-// Ret:    a ref to material
 //---------------------------------------------------------
 Material& MaterialMgr::GetMatByName(const char* name)
 {
-    if (StrHelper::IsEmpty(name))
+    if (IsStrEmpty(name))
     {
-        LogErr(LOG, "input name is empty");
+        LogErr(LOG, ERR_EMPTY_NAME);
         return materials_[INVALID_MAT_ID];
     }
 
@@ -240,7 +182,19 @@ Material& MaterialMgr::GetMatByName(const char* name)
             return mat;
     }
 
-    LogErr(LOG, "there is no material by name: %s", name);
+    LogErr(LOG, "no material by name: %s", name);
+    return materials_[INVALID_MAT_ID];
+}
+
+//---------------------------------------------------------
+// Desc:  return a material by exact index
+//---------------------------------------------------------
+Material& MaterialMgr::GetMatByIdx(const index idx)
+{
+    if (idx >= 0 && idx < materials_.size())
+        return materials_[idx];
+
+    LogErr(LOG, "no material by idx: %d", idx);
     return materials_[INVALID_MAT_ID];
 }
 
@@ -257,26 +211,26 @@ void MaterialMgr::GetMaterialsByIds(
 {
     if (numMats <= 0)
     {
-        LogErr(LOG, "input number of materials must be > 0");
+        LogErr(LOG, "number of materials must be > 0");
         return;
     }
     if (!ids)
     {
         // out: arr of empty materials
         outMats.resize(numMats, Material());
-        LogErr(LOG, "input ptr to materials IDs arr == nullptr");
+        LogErr(LOG, "a ptr to materials IDs arr == nullptr");
         return;
     }
 
 
     // get idxs to materials data by its ids
-    ids_.get_idxs(ids, numMats, idxs_);
+    ids_.get_idxs(ids, numMats, s_Idxs);
 
     // get materials by idxs
     outMats.resize(numMats);
 
     for (index i = 0; i < numMats; ++i)
-        outMats[i] = materials_[idxs_[i]];
+        outMats[i] = materials_[s_Idxs[i]];
 }
 
 //---------------------------------------------------------
@@ -285,9 +239,9 @@ void MaterialMgr::GetMaterialsByIds(
 //---------------------------------------------------------
 MaterialID MaterialMgr::GetMatIdByName(const char* name) const
 {
-    if (StrHelper::IsEmpty(name))
+    if (IsStrEmpty(name))
     {
-        LogErr(LOG, "input name is empty");
+        LogErr(LOG, ERR_EMPTY_NAME);
         return INVALID_MAT_ID;
     }
 
@@ -309,6 +263,5 @@ MaterialID MaterialMgr::GetMatIdByIdx(const index idx) const
     const bool isValid = ((idx > 0) && (idx < ids_.size()));
     return ids_[idx * isValid];
 }
-
 
 } // namespace Core

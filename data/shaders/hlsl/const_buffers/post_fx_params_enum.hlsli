@@ -94,6 +94,9 @@
 // vignette effect
 #define POST_FX_PARAM_VIGNETTE_STRENGTH 50  // e.g. 0.75
 
+// grayscale pfx
+#define POST_FX_PARAMS_GRAYSCALE_INTENSITY 51     // [0, 1]
+
 #endif // !defined(__cplusplus)
 
 #ifdef __cplusplus
@@ -189,6 +192,9 @@ enum ePostFxParam
 
     // vignette effect
     POST_FX_PARAM_VIGNETTE_STRENGTH,        // e.g. 0.75
+
+    // grayscale pfx
+    POST_FX_PARAMS_GRAYSCALE_INTENSITY,     // [0, 1]
 
     NUM_POST_FX_PARAMS
 };

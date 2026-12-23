@@ -3,12 +3,15 @@
 //==================================================================================
 #include "helpers/fog.hlsli"
 #include "helpers/noise_rand.hlsli"
+#include "helpers/light.hlsli"
 
-#include "const_buffers/cb_view_proj.hlsli"
+#include "const_buffers/cb_grass.hlsli"
+#include "const_buffers/cb_material_colors.hlsli"
+
+#include "const_buffers/cb_per_frame.hlsli"
+#include "const_buffers/cb_rare_changed.hlsli"
 #include "const_buffers/cb_camera.hlsli"
 #include "const_buffers/cb_weather.hlsli"
-#include "const_buffers/cb_time.hlsli"
-#include "const_buffers/cb_grass.hlsli"
 
 
 //--------------------------------
@@ -28,16 +31,161 @@ struct VS_IN
     float2 tex        : TEXCOORD;
 };
 
-
 struct VS_OUT
 {
-    float4 posH       : SV_POSITION;
-    float3 posW       : POSITION;
-    float2 tex        : TEXCOORD;
-    float3 normal     : NORMAL;
-    float3 fogColor   : COLOR;
-	float lightFactor : LIGHT;
+	float4 posH    : SV_POSITION;
+	float2 tex     : TEXCOORD;
+	float4 light   : COLOR0;          // light color on this fragment
+	float4 fog     : COLOR1;          // rgb = fog_color, a = fog_lerp_factor
+	float4 normal : NORMAL;
 };
+
+//---------------------------------------------------------
+// for grass we have to compute directed light contibution
+// in a specific way
+//---------------------------------------------------------
+void ComputeDirL(
+	float4 matAmbient,   // material properties
+	float4 matDiffuse,
+    float4 lightAmbient,      
+	float4 lightDiffuse,
+	float3 lightDir,
+    float3 N,                 // unit normal vector
+    out float4 ambient,
+    out float4 diffuse)
+{
+	diffuse = 0;
+	
+    // Ambient
+    ambient = matAmbient * lightAmbient;
+
+    // Diffuse
+	const float diff = dot(-lightDir, N);
+	
+	// if diff > 0, then multiply by diffuse factor, 
+	// or multiply by minDiff in another case to light up the backface of the grass plane
+	static const float minDiff = 0.3;
+	diffuse = (matDiffuse * lightDiffuse);
+	diffuse *= lerp(minDiff, diff, step(minDiff, diff));
+}
+
+//---------------------------------------------------------
+// for grass we have to compute point light contibution in a specific way
+//---------------------------------------------------------
+void ComputePointL(
+	float4 matAmbient,   // material properties
+	float4 matDiffuse,
+    PointLight light,
+    float3 pos,          // position of the fragment
+    float3 N,            // normal vector
+    out float4 ambient,
+    out float4 diffuse)
+{
+    // initialize output
+    ambient = 0;
+    diffuse = 0;
+
+    float3 L = light.position - pos;
+
+	float d = length(L);
+	
+	// range test
+	if (d > light.range)
+		return;
+	
+    L = normalize(L);
+
+	// Ambient
+    ambient = matAmbient * light.ambient;
+	
+	// Diffuse
+	static const float minDiff = 0.3;
+	const float diff = dot(L, N);
+
+	// if diff > 0, then multiply by diffuse factor, 
+	// or multiply by minDiff in another case to light up the backface of the grass plane
+	diffuse = (matDiffuse * light.diffuse);
+	diffuse *= lerp(minDiff, diff, step(minDiff, diff));
+	
+	// attenuation = 1.0 / dot()
+    float att = rcp(dot(light.att, float3(1.0, d, d*d)));
+
+    diffuse *= att;
+    ambient *= att;
+}
+
+//---------------------------------------------------------
+// calculate fog color and fog factor
+//---------------------------------------------------------
+float4 CalcFog(float distToEye)
+{
+	const float3 fogColor = GetFogColor();
+	const float fogLerp = saturate((distToEye - gFogStart) * rcp(gFogRange));
+	
+	return float4(fogColor, fogLerp);
+}
+
+//---------------------------------------------------------
+// calculate light contribution from light sources
+//---------------------------------------------------------
+float4 CalcLight(float3 posL, float3 posW, float3 normal)
+{
+	//-----------------------------------------------------
+	// calc "light factor": make grass darker when closer to the ground
+	//-----------------------------------------------------
+    static const float topColor    = 1.0;
+    static const float bottomColor = 0.3;
+    const float lightFactor = bottomColor + step(0.01, posL.y) * (1.0 - bottomColor);
+	
+	// start with a sum of zero
+    float4 ambient = 0;
+    float4 diffuse = 0;
+
+    // sum the light contribution from each light source (ambient, diffuse, specular)
+    float4 A, D, S;
+	
+	float4 matAmbient = gAmbient;
+	float4 matDiffuse = gDiffuse;
+	
+	//-----------------------------------------------------
+	// calc light contribution from the sun
+	//-----------------------------------------------------
+#if 1
+    ComputeDirL(
+		matAmbient,
+		matDiffuse,
+		gDirLights[0].ambient, 
+		gDirLights[0].diffuse,
+		gDirLights[0].direction,
+		normal, 
+		A, D);
+		
+		ambient += A;
+		diffuse += D;
+#endif
+    
+#if 1
+	//-----------------------------------------------------
+    // calc light contribution from point light sources
+	//-----------------------------------------------------
+    for (int i = 0; i < gCurrNumPointLights; ++i)
+    {	
+        ComputePointL(
+			matAmbient,
+			matDiffuse,
+			gPointLights[0], 
+			posW, 
+			normal, 
+			A, D);
+
+        ambient += A;
+        diffuse += D;
+    }
+#endif
+	
+	return diffuse;
+	return (diffuse + ambient) * lightFactor;
+}
 
 //---------------------------------------------------------
 // compute a per-vertex "blade height" factor in [0,1]
@@ -50,7 +198,7 @@ float HeightFactor(float3 localPos)
     float h = saturate(localPos.y);   // if your mesh uses 0..1 height
 
     // exaggerate with power of smoother root stiffness
-    const float heightFalloff = 2.0f;
+    const float heightFalloff = 2.0;
 
     return pow(h, heightFalloff);
 }
@@ -120,6 +268,7 @@ void CalcWind(const float3 posW, const float sizeFactor, out float3 disp)
     }	
 }
 
+
 //--------------------------------
 // VERTEX SHADER
 //--------------------------------
@@ -133,21 +282,19 @@ VS_OUT VS(VS_IN vin)
 	
     const float sqrDistMaxVisible = gDistGrassVisible * gDistGrassVisible;
     
-	// if grass is out of visibility...
+	// if grass is out of visibility we "discard" it
 	if (distSqr > sqrDistMaxVisible)
 	{
 		// ... set all the output values to zero
-		// and skip all the calculations
-		vout.posH = 0;
-		vout.posW = 0;
-		vout.tex = 0;
+		// and skip all the rest calculations
+		vout.posH  = 0;
+		vout.tex   = 0;
+		vout.light = 0;
+		vout.fog   = 0;
 		vout.normal = 0;
-		vout.fogColor = 0;
-		vout.lightFactor = 0;
 		
 		return vout;
 	}
-	
 	
 	float sizeFactor = 1.0;
 	const float sqrDistFullSize = gDistGrassFullSize * gDistGrassFullSize;
@@ -155,64 +302,109 @@ VS_OUT VS(VS_IN vin)
 	// farther grass becomes smaller...
 	if (distSqr > sqrDistFullSize)
 	{
-		sizeFactor -= (distSqr-sqrDistFullSize) / (sqrDistMaxVisible-sqrDistFullSize);
+		sizeFactor -= (distSqr-sqrDistFullSize) * rcp(sqrDistMaxVisible-sqrDistFullSize);
 	}
 	
-	vout.fogColor = GetFogColor();
+	// "discard" grass instance if it is too small...
+	if (sizeFactor <= 0)
+	{
+		// ... set all the output values to zero
+		// and skip all the rest calculations
+		vout.posH  = 0;
+		vout.tex   = 0;
+		vout.light = 0;
+		vout.fog   = 0;
+		vout.normal = 0;
+		
+		return vout;
+	}
+	
 	
 	// scale grass instance
-	const float3 posL = vin.posL * (sizeFactor * vin.scale);
+	float3 posL = vin.posL * (sizeFactor * vin.scale);
 	
 	// transform to world space
-	vout.posW = posL + vin.worldPos;
+	float3 posW = posL + vin.worldPos;
 	
 	// wind displacement
-	float3 displacement = float3(0,0,0);
+	float3 displacement = 0;
+		
 	
 	// if this vertex isn't part of grass root then it is affected by wind
 	if (posL.y > 0 && (sizeFactor > 0))
-		CalcWind(vout.posW, sizeFactor, displacement);
+	{
 	
-	// displace vertex by wind
-	vout.posW += displacement;
+#if 0
+		// sway around itself
+		const float dispX = cos(gGameTime * 0.1) * 0.1;
+		const float dispZ = sin(gGameTime * 0.1) * 0.1;
+		displacement = float3(dispX, 0, dispZ);	
+#else		
+		// fancy winding
+		CalcWind(posW, sizeFactor, displacement);
+#endif
+		
+		// displace vertex by wind
+		posW += displacement;
+	}
   
     // transform to homogeneous clip space
-    vout.posH = mul(float4(vout.posW, 1.0), gViewProj);
-	
-	// use local position as a normal vector so all the normals looks "outside" of the instance
-    vout.normal = posL;
+    vout.posH = mul(float4(posW, 1.0), gViewProj);
 
-	//
+	
+	//-----------------------------------------------------
+	// get a fog color + fog lerp factor for this vertex
+	//-----------------------------------------------------
+	const float distToEye = length(gCamPosW - posW);
+	vout.fog = CalcFog(distToEye);
+	
+	
+	//-----------------------------------------------------
+	// use local position as a NORMAL vector so all the normals
+	// looks "outside" of the instance
+	//-----------------------------------------------------
+    //const float3 normal = normalize(posL + displacement);
+    const float3 normal = normalize(posL);
+    //const float3 normal = vin.posL;
+	
+
+	//-----------------------------------------------------
 	// setup texture coords
-	//
-	const float tu = 1.0 / gNumTexColumns;
-    const float tv = 1.0 / gNumTexRows;
+	//-----------------------------------------------------
+	const float tu = rcp(gNumTexColumns);
+    const float tv = rcp(gNumTexRows);
+	
+	float tx = 0;
+	float ty = 0;
 	
 	// if left edge of tex image...
 	[flatten]
 	if (vin.tex.x == 0)
-		vout.tex.x = tu * vin.texColumn;
+		tx = tu * vin.texColumn;
 	
 	// right edge...
 	else 
-		vout.tex.x = tu * vin.texColumn + tu;
+		tx = tu * vin.texColumn + tu;
 	
 	// if top edge of tex image...
 	[flatten]
 	if (vin.tex.y == 0)
-		vout.tex.y = tv * vin.texRow;
+		ty = tv * vin.texRow;
 	
 	// bottom edge...
 	else
-		vout.tex.y = tv * vin.texRow + tv;
+		ty = tv * vin.texRow + tv;
 	
-	//
-	// make grass darker when closer to the ground
-	//
-    float topColor    = 1.0;
-    float bottomColor = 0.3;
-    vout.lightFactor = lerp(bottomColor, topColor, vin.posL.y);
+	vout.tex = float2(tx, ty);
 	
+
+
+	//-----------------------------------------------------
+	// light on vertex
+	//-----------------------------------------------------
+	vout.light = CalcLight(posL, posW, normal);
 	
+	vout.normal = float4(normal, 1);
+
     return vout;
 }

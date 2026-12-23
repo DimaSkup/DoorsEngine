@@ -3,13 +3,14 @@
 // Description:  here we initialize all the stuff which is reponsible
 //               for work with DirectX; enumerate adapters, execute all
 //               the primary initialization of devices, etc.
-// Revising:     21.03.22
+// Created:      21.03.22
 // ================================================================================
 #pragma once
 
-#include "AdapterReader.h"
+#include "adapter_reader.h"
 #include "r_states.h"
 #include <d3dcommon.h>
+#include <math/vec2.h>
 
 
 namespace Render
@@ -29,6 +30,9 @@ enum AntiAliasingType : uint8
 class D3DClass
 {
 public:
+    friend class CRender;
+
+public:
     D3DClass();
     ~D3DClass();
 
@@ -38,12 +42,10 @@ public:
         
 
     bool Init(
-        HWND hwnd, 
-        const bool vsync, 
-        const bool fullScreen, 
-        const bool enable4xMSAA,
-        const float screenNear, 
-        const float screenDepth);
+        HWND hwnd,
+        const bool vsync,
+        const bool fullScreen,
+        const bool enable4xMSAA);
 
     void SetupViewportParams(
         const float width,
@@ -56,71 +58,57 @@ public:
     void Shutdown();
 
     // execute some operations before each frame and after each frame
-    void BeginScene();
+    //void BeginScene();
     void EndScene();
     
-
-    void GetDeviceAndContext(ID3D11Device*& pDevice, ID3D11DeviceContext*& pContext);
-    void GetVideoCardInfo(char* outCardName, const int maxCardNameSize, int& outMemorySize);
+    void GetVideoCardInfo(
+        char* outCardName,
+        const int maxCardNameSize,
+        int& outMemorySize);
 
     //
     // inline getters
     //
-    inline static D3DClass*          Get()                       { return pInstance_; }
-    inline ID3D11Device*             GetDevice()           const { return pDevice_; }
-    inline ID3D11DeviceContext*      GetDeviceContext()    const { return pContext_; }
-    inline ID3D11DepthStencilView*   GetDepthStencilView() const { return pDepthStencilView_;}
-    inline ID3D11RenderTargetView*   GetRenderTargetView() const { return pSwapChainRTV_; }
-    inline ID3D11ShaderResourceView* GetDepthSRV()         const { return pDepthSRV_; }
-    inline ID3D11ShaderResourceView* GetResolvedDepthSRV() const { return pResolvedDepthSRV_; }
-    inline DXGI_FORMAT               GetBackBufferFormat() const { return backBufFormat_; }
+    ID3D11Device*             GetDevice()               const; 
+    ID3D11DeviceContext*      GetDeviceContext()        const;
+    ID3D11DepthStencilView*   GetDepthStencilView()     const;
+    ID3D11RenderTargetView*   GetRenderTargetView()     const;
+    ID3D11ShaderResourceView* GetDepthSRV()             const;
+    ID3D11ShaderResourceView* GetResolvedDepthSRV()     const;
+    DXGI_FORMAT               GetBackBufferFormat()     const;
 
-    inline int                       GetWindowWidth()      const { return wndWidth_; }
-    inline int                       GetWindowHeight()     const { return wndHeight_; }
-    inline float                     GetAspectRatio()      const { return (float)wndWidth_ / (float)wndHeight_; }
-    inline float                     GetNearZ()            const { return nearZ_; }
-    inline float                     GetFarZ()             const { return farZ_; }
+    Vec2i                     GetWndSize()              const;
+    int                       GetWndWidth()             const;
+    int                       GetWndHeight()            const;
+    float                     GetAspectRatio()          const;
+    float                     GetNearZ()                const;
+    float                     GetFarZ()                 const;
+    Vec2i                     GetWndSizeWindowed()      const;
+    Vec2i                     GetWndSizeFullscreen()    const;
 
-    inline bool                      IsEnabledFXAA()       const { return currAntiAliasing_ == AA_TYPE_FXAA; }
-    inline bool                      IsEnabled4xMSAA()     const { return enable4xMsaa_; }
-
-    void SetAntiAliasingType(const uint8 aaType);
-    inline AntiAliasingType GetAntiAliasingType()          const { return currAntiAliasing_; }
- 
-
-    inline RenderStates& GetRenderStates()                       { return renderStates_; }
-
-    // bind/unbind depth buffer is used for depth fullscreen visualization
-    inline void BindDepthBuffer()                                { pContext_->OMSetRenderTargets(1, &pSwapChainRTV_, pDepthStencilView_); }
-    inline void UnbindDepthBuffer()                              { pContext_->OMSetRenderTargets(1, &pSwapChainRTV_, nullptr); }
-
-
-    // set default render target/viewport
-    inline void ResetBackBufferRenderTarget()                    { pContext_->OMSetRenderTargets(1, &pSwapChainRTV_, pDepthStencilView_); }
-    inline void ResetViewport()                                  { pContext_->RSSetViewports(1, &viewport_); }
+    bool                      IsEnabledFXAA()           const;
+    bool                      IsEnabled4xMSAA()         const;
+    RenderStates&             GetRenderStates();
+  
 
     // turning the Z buffer on and off when rendering 2D images
     void TurnOnRSfor2Drendering(void);
     void TurnZBufferOn(void);
     void TurnZBufferOff(void);
 
-
-    // fullscreen/windowed stuff
+    // switch between fullscreen/windowed modes
     bool ToggleFullscreen(HWND hwnd, bool isFullscreen);
-    inline SIZE GetWindowedWndSize()                       const { return { windowedModeWidth_, windowedModeHeight_ }; }
-    inline SIZE GetFullscreenWndSize()                     const { return { fullScreenWndWidth_, fullScreenWndHeight_ }; }
-
+   
+protected:
     // handler for the window resizing
     bool ResizeSwapChain(HWND hwnd, const UINT width, const UINT height);
 
+    AntiAliasingType GetAntiAliasingType() const;
+    void SetAntiAliasingType(const AntiAliasingType aaType);
+
 private:
 
-    void InitDirectX(
-        HWND hwnd, 
-        const UINT windowWidth,
-        const UINT windowHeight, 
-        const float nearZ, 
-        const float farZ);
+    void InitDirectX(HWND hwnd, const UINT windowWidth, const UINT windowHeight);
 
     void InitDevice();
     void InitSwapChain(HWND hwnd, const int width, const int height);
@@ -144,8 +132,6 @@ private:
     void ReleaseDepthPrepassTargets();
     
 public:
-    static D3DClass* pInstance_;
-
     IDXGISwapChain*			  pSwapChain_          = nullptr;    
     ID3D11Device*			  pDevice_             = nullptr;    
     ID3D11DeviceContext*	  pContext_            = nullptr;    
@@ -191,8 +177,6 @@ public:
     int   windowedModeHeight_   = 600;       // current wnd height for the windowed mode
     int   fullScreenWndWidth_   = 800;       // current wnd width for the full screen mode
     int   fullScreenWndHeight_  = 600;       // current wnd height for the full screen mode
-    float nearZ_                = 0.0f;
-    float farZ_                 = 100.0f;
     
     bool enableAltEnter_        = true;
     bool vsyncEnabled_          = false;
@@ -200,7 +184,6 @@ public:
     bool enable4xMsaa_          = false;   // use 4X MSAA?
     UINT m4xMsaaQuality_        = 0;       // 4X MSAA quality level
     UINT displayAdapterIndex_   = 0;       // set adapter idx (if there is any discrete graphics adapter we use this discrete adapter as primary)
-
     
     DXGI_ADAPTER_DESC adapterDesc_;       // description of the chosen video adapter
 };
@@ -224,6 +207,94 @@ inline ID3D11Device* GetD3dDevice()
 inline ID3D11DeviceContext* GetD3dContext()
 {
     return Render::g_pContext;
+}
+
+//---------------------------------------------------------
+// INLINE FUNCTIONS
+//---------------------------------------------------------
+inline ID3D11Device* D3DClass::GetDevice() const
+{
+    return pDevice_;
+}
+
+inline ID3D11DeviceContext* D3DClass::GetDeviceContext() const
+{
+    return pContext_;
+}
+
+inline ID3D11DepthStencilView* D3DClass::GetDepthStencilView() const
+{
+    return pDepthStencilView_;
+}
+
+inline ID3D11RenderTargetView* D3DClass::GetRenderTargetView() const
+{
+    return pSwapChainRTV_;
+}
+
+inline ID3D11ShaderResourceView* D3DClass::GetDepthSRV() const
+{
+    return pDepthSRV_;
+}
+
+inline ID3D11ShaderResourceView* D3DClass::GetResolvedDepthSRV() const
+{
+    return pResolvedDepthSRV_;
+}
+
+inline DXGI_FORMAT D3DClass::GetBackBufferFormat() const
+{
+    return backBufFormat_;
+}
+
+inline Vec2i D3DClass::GetWndSize() const
+{
+    return { wndWidth_, wndHeight_ };
+}
+
+inline int D3DClass::GetWndWidth() const
+{
+    return wndWidth_;
+}
+
+inline int D3DClass::GetWndHeight() const
+{
+    return wndHeight_;
+}
+
+inline float D3DClass::GetAspectRatio() const
+{
+    return (float)wndWidth_ / (float)wndHeight_;
+}
+
+inline Vec2i D3DClass::GetWndSizeWindowed() const
+{
+    return { windowedModeWidth_, windowedModeHeight_ };
+}
+
+inline Vec2i D3DClass::GetWndSizeFullscreen() const
+{
+    return { fullScreenWndWidth_, fullScreenWndHeight_ };
+}
+
+inline bool D3DClass::IsEnabledFXAA() const
+{
+    return currAntiAliasing_ == AA_TYPE_FXAA;
+}
+
+inline bool D3DClass::IsEnabled4xMSAA() const
+{
+    return enable4xMsaa_;
+}
+
+inline RenderStates& D3DClass::GetRenderStates()
+{
+    return renderStates_;
+}
+
+inline AntiAliasingType D3DClass::GetAntiAliasingType() const
+{
+    return currAntiAliasing_;
 }
 
 } // namespace Core

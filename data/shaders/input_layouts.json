@@ -220,6 +220,18 @@
 				[ "WEIGHTS",             "f4" ],
 				[ "BONEINDICES",         "rgba32u" ]
 			]
+		},
+		
+		{
+			"name": "SkinnedMeshDepthPrepass",
+			"num_input_slots": 2,
+			"per_vertex_slot_0": [
+				[ "POSITION",            "f3" ]
+			],
+			"per_vertex_slot_1": [
+				[ "WEIGHTS",             "f4" ],
+				[ "BONEINDICES",         "rgba32u" ]
+			]
 		}
 	]
 }

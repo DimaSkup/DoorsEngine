@@ -9,7 +9,7 @@
 #pragma once
 #include "enum_texture_types.h"
 #include <types.h>
-#include "../Render/Color.h"
+#include <color.h>
 #include <d3d11.h>
 
 
@@ -54,14 +54,14 @@ public:
 
     // make width_x_height texture with color data
     Texture(
-        const Color* pColorData,
+        const Color* pRawPixelsArr,
         const UINT width,
         const UINT height);
 
     // a constructor for loading embedded compressed textures 
     Texture(
         const char* name,
-        const uint8_t* pData,
+        const uint8* pData,
         const UINT width,
         const UINT height,
         const bool mipmapped);
@@ -99,7 +99,7 @@ public:
 
 private:
     void Init1x1ColorTexture(const Color& data);
-    void InitColorTexture   (const Color* pData, const UINT width, const UINT height);
+    void InitColorTexture   (const Color* pRawPixelsArr, const UINT width, const UINT height);
 
 private:
     std::string               name_ {"no_tex_name"};

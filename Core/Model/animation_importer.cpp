@@ -121,21 +121,20 @@ void AnimationImporter::LoadSkeletonAnimations(
     const aiScene* pScene,
     const char* skeletonName)
 {
-    if (StrHelper::IsEmpty(skeletonName))
+    if (IsStrEmpty(skeletonName))
     {
-        LogErr(LOG, "input name for a skeleton is empty");
+        LogErr(LOG, ERR_EMPTY_NAME);
         return;
     }
     if (!pScene)
     {
-        LogErr(LOG, "scene ptr == nullptr (for skeleton: %s)", skeletonName);
+        LogErr(LOG, "scene ptr == NULL (for skeleton: %s)", skeletonName);
         return;
     }
 
 
     printf("\n\n*****************************************************\n");
     LogMsg("import skeleton: %s", skeletonName);
-
 
     int totalVertices = 0;
     int totalIndices = 0;
@@ -387,7 +386,7 @@ void HandleAnimationName(
     const char* aiAnimName = pAiAnim->mName.C_Str();
 
     // if for some reason original name of animation is empty...
-    if (StrHelper::IsEmpty(aiAnimName))
+    if (IsStrEmpty(aiAnimName))
     {
         snprintf(animName, MAX_LEN_ANIMATION_NAME, "%s_%u", skeleton.GetName(), animIdx);
     }
@@ -508,9 +507,6 @@ void ReadNodeHierarchyAndAnimation(
             ticksPerSecond,
             pNodeAnim,
             animation);
-
-        //if (strcmp(skeleton.name_, "ak_74_hud") == 0 && (animIdx == 2))
-        //ô    skeleton.DumpKeyframes(skeleton.animNames_[animIdx].name, boneId);
     }
 
     // recursively go down to the node's children

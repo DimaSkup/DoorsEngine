@@ -28,5 +28,5 @@ float4 PS(PS_IN pin) : SV_Target
     float3 heatmap = lerp(float3(0,0,1), float3(1,0,0), lum);
     heatmap        = lerp(heatmap, float3(1, 1, 0), lum * lum);
 
-    return float4(heatmap, 1);
+    return saturate(float4(heatmap, 1));
 }

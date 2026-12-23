@@ -37,8 +37,7 @@ public:
 
     void PrintDump() const;
 
-    // public creation API
-    bool Init(const char* texturesCfg);
+    void Init(const char* filepath);
 
     TexID CreateTextureFromRawData(
         const char* name,
@@ -63,29 +62,31 @@ public:
         const size numTextures,
         const DXGI_FORMAT format);
 
-    bool        ReloadFromFile (const TexID id, const char* path);
-    TexID       Add            (const char* name, Texture&& tex);
-    TexID       LoadFromFile   (const char* name, const char* path);
-    TexID       CreateCubeMap  (const char* name, const CubeMapInitParams& params);
-    TexID       CreateWithColor(const Color& textureColor);
+    bool         ReloadFromFile (const TexID id, const char* path);
+    TexID        Add            (const char* name, Texture&& tex);
+    TexID        LoadFromFile   (const char* name, const char* path);
+    TexID        CreateCubeMap  (const char* name, const CubeMapInitParams& params);
+    TexID        CreateWithColor(const Color& textureColor);
     
 	// getters...
-    Texture&    GetTexById     (const TexID id);
-    Texture*    GetTexPtrById  (const TexID id);
-    Texture&    GetTexByName   (const char* name);
-    Texture*    GetTexPtrByName(const char* name);
-    void        SetTexName     (const TexID id, const char* inName);
+    Texture&     GetTexById     (const TexID id);
+    Texture*     GetTexPtrById  (const TexID id);
+    Texture&     GetTexByName   (const char* name);
+    Texture*     GetTexPtrByName(const char* name);
+    void         SetTexName     (const TexID id, const char* inName);
 
-    const char* GetTexTypeName     (const uint texType) const;
-    const char**GetTexTypesNames   (void)               const;
-    const uint  GetNumTexTypesNames(void)               const;
+    const char*  GetTexTypeName     (const uint texType) const;
+    const char** GetTexTypesNames   (void)               const;
+    const uint   GetNumTexTypesNames(void)               const;
 
-    TexID       GetTexIdByName     (const char* name);
-    TexID       GetTexIdByIdx      (const index idx)    const;
+    TexID        GetTexIdByName     (const char* name);
+    TexID        GetTexIdByIdx      (const index idx)    const;
 
-    SRV*        GetTexViewsById    (const TexID texID);
 
-    void GetTexViewsByIds(
+    SRV* GetTexSRV(const TexID texId);
+    SRV* GetTexSRV(const char* texName);
+
+    void GetTexSRVs(
         const TexID* texIds,
         const size numTex,
         ID3D11ShaderResourceView** outSRVs);
@@ -95,6 +96,9 @@ public:
 
 	
 private:
+    index GetIdx(const TexID id) const;
+    index GetIdx(const char* name) const;
+
     int  GenId          (void);
     bool IsTexNameUnique(const char* texName) const;
 
@@ -103,15 +107,18 @@ private:
 
     cvector<TexID>       ids_;                 // SORTED array of unique IDs
     cvector<SRV*>        shaderResourceViews_;
-    cvector<std::string> names_;               // name which is used for searching of texture
+    cvector<TexName>     names_;               // aliases for textures
     cvector<Texture>     textures_;
 
-
     // transient arrays are used in GetSRVsByTexIDs()
-    cvector<index> idxsToNotZero_;
+    //cvector<index> idxsToNotZero_;
     cvector<TexID> texIds_;
     cvector<index> tempIdxs_;
     cvector<SRV*>  preparedSRVs_;
+
+    // for the editor
+    SRV* pMaterialBigIcon_ = nullptr;      // big material icon for browsing/editing particular chosen material
+    cvector<SRV*> materialIcons_;          // list of icons in the editor material browser
 };
 
 
@@ -119,7 +126,6 @@ private:
 // Declare a global instance of the texture manager
 // =================================================================================
 extern TextureMgr g_TextureMgr;
-
 
 
 //---------------------------------------------------------
@@ -194,9 +200,9 @@ inline TexID TextureMgr::GetTexIdByIdx(const index idx) const
 }
 
 //---------------------------------------------------------
-// Desc:   get shader resource view of texture by input ID
+// Desc:   get a shader resource view of texture by input ID
 //---------------------------------------------------------
-inline ID3D11ShaderResourceView* TextureMgr::GetTexViewsById(const TexID texId)
+inline ID3D11ShaderResourceView* TextureMgr::GetTexSRV(const TexID texId)
 {
     const index idx = ids_.get_idx(texId);
 
@@ -204,6 +210,14 @@ inline ID3D11ShaderResourceView* TextureMgr::GetTexViewsById(const TexID texId)
         return shaderResourceViews_[idx];
 
     return shaderResourceViews_[INVALID_TEX_ID];
+}
+
+//---------------------------------------------------------
+// Desc:  get a shader resource view of a texture by input name
+//---------------------------------------------------------
+inline ID3D11ShaderResourceView* TextureMgr::GetTexSRV(const char* texName)
+{
+    return GetTexPtrByName(texName)->GetResourceView();
 }
 
 } // namespace

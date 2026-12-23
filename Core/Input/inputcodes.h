@@ -26,6 +26,7 @@
 		KEY_RETURN = 0x0D, // ENTER key
 		KEY_SHIFT = 0x10, // SHIFT key
 		KEY_CONTROL = 0x11, // CTRL key
+        KEY_CTRL = KEY_CONTROL,
 		KEY_ALT = 0x12, // ALT key
 		KEY_PAUSE = 0x13, // PAUSE key
 		KEY_CAPITAL = 0x14, // CAPS LOCK key

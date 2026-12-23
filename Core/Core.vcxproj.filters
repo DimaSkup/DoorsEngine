@@ -126,7 +126,7 @@
     <ClCompile Include="Timers\cpuclass.cpp">
       <Filter>Source Files\Timers</Filter>
     </ClCompile>
-    <ClCompile Include="UI\Text\fontclass.cpp">
+    <ClCompile Include="UI\Text\font.cpp">
       <Filter>Source Files\Text</Filter>
     </ClCompile>
     <ClCompile Include="Render\CGraphics.cpp">
@@ -138,7 +138,7 @@
     <ClCompile Include="Engine\engine_configs.cpp">
       <Filter>Source Files\Engine</Filter>
     </ClCompile>
-    <ClCompile Include="UI\user_interface.cpp">
+    <ClCompile Include="UI\Editor\ui_editor.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Render\frame_buffer.cpp">
@@ -156,14 +156,11 @@
     <ClCompile Include="Model\model_math.cpp">
       <Filter>Source Files\Model</Filter>
     </ClCompile>
-    <ClCompile Include="UI\Text\TextStore.cpp">
+    <ClCompile Include="UI\Text\text_mgr.cpp">
       <Filter>Source Files\Text</Filter>
     </ClCompile>
     <ClCompile Include="Model\model_creator.cpp">
       <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="Timers\game_timer.cpp">
-      <Filter>Source Files\Timers</Filter>
     </ClCompile>
     <ClCompile Include="Model\geometry_generator.cpp">
       <Filter>Source Files</Filter>
@@ -172,9 +169,6 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Engine\event_handler.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="Render\r_data_preparator.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Mesh\mesh_geometry.cpp">
@@ -192,19 +186,16 @@
     <ClCompile Include="Model\sky_model.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="UI\Editor\Fog\FogEditorController.cpp">
+    <ClCompile Include="UI\Editor\Entity\ui_ed_entt_controller.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="UI\Editor\Entity\EnttEditorController.cpp">
+    <ClCompile Include="UI\Editor\Entity\View\ui_ed_entt_transform_view.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="UI\Editor\Entity\View\ui_entt_transform_view.cpp">
+    <ClCompile Include="UI\Editor\Panels\ui_ed_panels.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="UI\Editor\Panels\EditorPanels.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="UI\Editor\MainMenuBar\MainMenuBar.cpp">
+    <ClCompile Include="UI\Editor\MainMenuBar\ui_ed_main_menu_bar.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="ImGuizmo\ImGuizmo.cpp">
@@ -213,37 +204,25 @@
     <ClCompile Include="ImGui\imgui_layer.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="UI\Editor\Entity\View\ui_entt_light_view.cpp">
+    <ClCompile Include="UI\Editor\Entity\View\ui_ed_entt_light_view.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="UI\UICommon\events_history.cpp">
+    <ClCompile Include="UI\Editor\UICommon\ui_ed_events_history.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="UI\Editor\Entity\Controller\ui_entt_transform_controller.cpp">
+    <ClCompile Include="UI\Editor\Entity\Controller\ui_ed_entt_transform_controller.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="UI\Editor\Entity\Controller\ui_entt_spotlight_controller.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="UI\Editor\Entity\Controller\ui_entt_point_light_controller.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="UI\Editor\Terrain\Sky\SkyController.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="UI\Editor\Entity\Controller\ui_entt_dir_light_controller.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="UI\Editor\EditorPanelElement\ui_models_browser.cpp">
+    <ClCompile Include="UI\Editor\Browser\ui_ed_model_browser.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Mesh\material_mgr.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="UI\Editor\EditorPanelElement\ui_textures_browser.cpp">
+    <ClCompile Include="UI\Editor\Browser\ui_ed_texture_browser.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="UI\Editor\EditorPanelElement\ui_materials_browser.cpp">
+    <ClCompile Include="UI\Editor\Browser\ui_ed_material_browser.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Mesh\vertex3d_terrain.cpp">
@@ -261,13 +240,10 @@
     <ClCompile Include="Terrain\TerrainLodMgr.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="UI\Editor\Entity\Controller\EnttParticlesController.cpp">
+    <ClCompile Include="UI\Editor\Entity\Controller\ui_ed_entt_particles_controller.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="UI\UICommon\gui_states.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="Render\debug_draw_manager.cpp">
+    <ClCompile Include="Render\debug_draw_mgr.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Engine\gpu_profiler.cpp">
@@ -288,7 +264,7 @@
     <ClCompile Include="Terrain\terrain_initializer.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="UI\UICommon\FacadeEngineToUI.cpp">
+    <ClCompile Include="UI\Editor\UICommon\FacadeEngineToUI.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Model\sky_plane.cpp">
@@ -300,7 +276,7 @@
     <ClCompile Include="UI\Editor\Panels\ui_post_fx_control.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="UI\Editor\Debug\ui_debug_control.cpp">
+    <ClCompile Include="UI\Editor\Debug\ui_ed_debug_control.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Sound\direct_sound.cpp">
@@ -315,19 +291,13 @@
     <ClCompile Include="Model\animation_mgr.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="UI\Editor\Entity\View\EnttParticlesView.cpp">
+    <ClCompile Include="UI\Editor\Entity\View\ui_ed_entt_particles_view.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="UI\Editor\Fog\FogEditorView.cpp">
+    <ClCompile Include="UI\Editor\Entity\Controller\ui_ed_entt_animation_controller.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="UI\Editor\Terrain\Sky\SkyEditorView.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="UI\Editor\Entity\Controller\ui_entt_animation_controller.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="UI\Editor\Entity\View\ui_entt_animation_view.cpp">
+    <ClCompile Include="UI\Editor\Entity\View\ui_ed_entt_animation_view.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Model\animation_importer.cpp">
@@ -342,13 +312,58 @@
     <ClCompile Include="Sound\sound_mgr.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="UI\Editor\EditorPanelElement\ui_r_states_controller.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="Render\r_debug_draw.cpp">
+    <ClCompile Include="UI\Editor\Browser\ui_ed_r_states_controller.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Model\ufbx.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Render\shadow_pass.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Render\color_pass.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Render\depth_pass.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Render\debug_pass.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Render\post_fx_pass.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Render\editor_pass.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Collision\collision.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="UI\Editor\Entity\Controller\ui_ed_entt_collider_controller.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="UI\Editor\Entity\View\ui_ed_entt_collider_view.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="UI\Editor\Entity\Controller\ui_ed_entt_light_controller.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="UI\Editor\Fog\ui_ed_fog.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="UI\Editor\Sky\ui_ed_sky.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="CoreCommon\sys_state.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="CoreCommon\sys.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Engine\ecs_facade.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="UI\Editor\Panels\ui_model_importer.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
@@ -380,7 +395,7 @@
     <ClInclude Include="Timers\cpuclass.h">
       <Filter>Header Files\Timers</Filter>
     </ClInclude>
-    <ClInclude Include="UI\Text\fontclass.h">
+    <ClInclude Include="UI\Text\font.h">
       <Filter>Header Files\Text</Filter>
     </ClInclude>
     <ClInclude Include="Render\CGraphics.h">
@@ -389,19 +404,16 @@
     <ClInclude Include="Input\keyboard.h">
       <Filter>Header Files\Keyboard</Filter>
     </ClInclude>
-    <ClInclude Include="CoreCommon\system_state.h">
+    <ClInclude Include="CoreCommon\sys_state.h">
       <Filter>Header Files\Engine</Filter>
     </ClInclude>
     <ClInclude Include="Engine\engine_configs.h">
       <Filter>Header Files\Engine</Filter>
     </ClInclude>
-    <ClInclude Include="UI\user_interface.h">
+    <ClInclude Include="UI\Editor\ui_editor.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Render\frame_buffer.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Render\Color.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Mesh\vertex.h">
@@ -425,14 +437,11 @@
     <ClInclude Include="Model\model_math.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="UI\Text\TextStore.h">
+    <ClInclude Include="UI\Text\text_mgr.h">
       <Filter>Header Files\Text</Filter>
     </ClInclude>
     <ClInclude Include="Model\model_creator.h">
       <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Timers\game_timer.h">
-      <Filter>Header Files\Timers</Filter>
     </ClInclude>
     <ClInclude Include="Engine\event_handler.h">
       <Filter>Header Files</Filter>
@@ -491,9 +500,6 @@
     <ClInclude Include="ECS_Entity\Utils.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Render\r_data_preparator.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="Mesh\mesh_geometry.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -512,52 +518,34 @@
     <ClInclude Include="Model\sky_model.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="UI\Editor\Terrain\Sky\SkyEditorModel.h">
+    <ClInclude Include="UI\Editor\UICommon\ui_ed_cmd_base.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="UI\Editor\Terrain\Sky\SkyEditorView.h">
+    <ClInclude Include="UI\Editor\UICommon\ui_ieditor_controller.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="UI\UICommon\icommand.h">
+    <ClInclude Include="UI\Editor\UICommon\IFacadeEngineToUI.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="UI\UICommon\color.h">
+    <ClInclude Include="UI\Editor\UICommon\FacadeEngineToUI.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="UI\UICommon\ieditor_controller.h">
+    <ClInclude Include="UI\Editor\Debug\ui_ed_debug_control.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="UI\UICommon\IFacadeEngineToUI.h">
+    <ClInclude Include="UI\Editor\Entity\ui_ed_entt_controller.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="UI\UICommon\FacadeEngineToUI.h">
+    <ClInclude Include="UI\Editor\Entity\Model\ui_ed_entt_transform_data.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="UI\Editor\Fog\FogEditorController.h">
+    <ClInclude Include="UI\Editor\Entity\View\ui_ed_entt_transform_view.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="UI\Editor\Fog\FogEditorView.h">
+    <ClInclude Include="UI\Editor\Panels\ui_ed_panels.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="UI\Editor\Fog\FogEditorModel.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="UI\Editor\Debug\ui_debug_control.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="UI\Editor\Entity\EnttEditorController.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="UI\Editor\Entity\Model\EnttTransformData.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="UI\Editor\Entity\View\ui_entt_transform_view.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="UI\Editor\Panels\EditorPanels.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="UI\Editor\MainMenuBar\MainMenuBar.h">
+    <ClInclude Include="UI\Editor\MainMenuBar\ui_ed_main_menu_bar.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ImGuizmo\ImGuizmo.h">
@@ -617,43 +605,31 @@
     <ClInclude Include="ImGui\backends\imgui_impl_win32.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="UI\Editor\Entity\View\ui_entt_light_view.h">
+    <ClInclude Include="UI\Editor\Entity\View\ui_ed_entt_light_view.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="UI\Editor\Entity\Model\EnttLightData.h">
+    <ClInclude Include="UI\Editor\Entity\Model\ui_ed_entt_light_data.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="UI\UICommon\gui_states.h">
+    <ClInclude Include="UI\Editor\UICommon\ui_ed_state.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Input\keyboard_event.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="UI\UICommon\events_history.h">
+    <ClInclude Include="UI\Editor\UICommon\ui_ed_events_history.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="UI\UICommon\editor_cmd.h">
+    <ClInclude Include="UI\Editor\UICommon\ui_ed_cmd.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Engine\dump_generator.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="UI\Editor\Entity\Controller\ui_entt_transform_controller.h">
+    <ClInclude Include="UI\Editor\Entity\Controller\ui_ed_entt_transform_controller.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="UI\Editor\Entity\Controller\ui_entt_point_light_controller.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="UI\Editor\Entity\Controller\ui_entt_spotlight_controller.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="UI\Editor\Terrain\Sky\SkyController.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="UI\Editor\Entity\Controller\ui_entt_dir_light_controller.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="UI\Editor\EditorPanelElement\ui_models_browser.h">
+    <ClInclude Include="UI\Editor\Browser\ui_ed_model_browser.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Mesh\material_mgr.h">
@@ -662,13 +638,10 @@
     <ClInclude Include="Texture\texture_type_names.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="UI\Editor\Entity\Model\SelectedEnttData.h">
+    <ClInclude Include="UI\Editor\Browser\ui_ed_texture_browser.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="UI\Editor\EditorPanelElement\ui_textures_browser.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="UI\Editor\EditorPanelElement\ui_materials_browser.h">
+    <ClInclude Include="UI\Editor\Browser\ui_ed_material_browser.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Mesh\vertex3d_terrain.h">
@@ -689,16 +662,16 @@
     <ClInclude Include="Terrain\TerrainLodMgr.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="UI\Editor\Entity\View\EnttParticlesView.h">
+    <ClInclude Include="UI\Editor\Entity\View\ui_ed_entt_particles_view.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="UI\Editor\Entity\Model\EnttParticlesModel.h">
+    <ClInclude Include="UI\Editor\Entity\Model\ui_ed_entt_particles_data.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="UI\Editor\Entity\Controller\EnttParticlesController.h">
+    <ClInclude Include="UI\Editor\Entity\Controller\ui_ed_entt_particles_controller.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Render\debug_draw_manager.h">
+    <ClInclude Include="Render\debug_draw_mgr.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Engine\gpu_profiler.h">
@@ -725,16 +698,10 @@
     <ClInclude Include="UI\Editor\Panels\ui_post_fx_control.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="UI\Editor\Debug\rnd_dbg_type_switcher.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="Sound\direct_sound.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Sound\sound.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Model\animation_helper.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Model\animation_mgr.h">
@@ -743,16 +710,16 @@
     <ClInclude Include="Model\vertices_splitter.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="UI\UICommon\mat_data_container.h">
+    <ClInclude Include="UI\Editor\UICommon\ui_ed_material_data.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="UI\Editor\Entity\Controller\ui_entt_animation_controller.h">
+    <ClInclude Include="UI\Editor\Entity\Controller\ui_ed_entt_animation_controller.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="UI\Editor\Entity\Model\EnttAnimationData.h">
+    <ClInclude Include="UI\Editor\Entity\Model\ui_ed_entt_animation_data.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="UI\Editor\Entity\View\ui_entt_animation_view.h">
+    <ClInclude Include="UI\Editor\Entity\View\ui_ed_entt_animation_view.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Model\animation_importer.h">
@@ -767,16 +734,73 @@
     <ClInclude Include="Sound\sound_mgr.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="UI\Editor\EditorPanelElement\ui_r_states_controller.h">
+    <ClInclude Include="UI\Editor\Browser\ui_ed_r_states_controller.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Render\r_debug_draw.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="UI\UICommon\ui_common_types.h">
+    <ClInclude Include="UI\Editor\UICommon\ui_ed_types.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Model\ufbx.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Render\shadow_pass.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Render\transient_render_data.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Render\color_pass.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Render\depth_pass.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Render\debug_pass.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Render\post_fx_pass.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Render\editor_pass.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Collision\collisions.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="UI\Editor\Entity\Controller\ui_ed_entt_collider_controller.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="UI\Editor\Entity\Model\ui_ed_entt_collider_data.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="UI\Editor\Entity\View\ui_ed_entt_collider_view.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Render\enum_r_stages.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="UI\Editor\Entity\Controller\ui_ed_entt_light_controller.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="UI\Editor\Fog\ui_ed_fog.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="UI\Editor\Sky\ui_ed_sky.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="UI\Text\text_conv.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="CoreCommon\sys.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\animation_helper.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Engine\ecs_facade.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="UI\Editor\Panels\ui_model_importer.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

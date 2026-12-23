@@ -14,71 +14,62 @@
 #include <CoreCommon/pch.h>
 #include "model_screenshot.h"
 #include <UICommon/IFacadeEngineToUI.h>
-#include "../Debug/rnd_dbg_type_switcher.h"
+#include "../Debug/ui_ed_debug_control.h"
 #include <imgui.h>
+
 #pragma warning (disable : 4996)
 
-namespace UI
+
+namespace Editor
 {
 
 //---------------------------------------------------------
 // Desc:  do some initialization
 //---------------------------------------------------------
-void ModelScreenshot::Init(IFacadeEngineToUI* pFacade)
+void ModelScreenshot::Init()
 {
-    assert(pFacade);
-
-    pFacade_ = pFacade;
+    const uint w = 480;
+    const uint h = 640;
 
     // init a frame buffer into which we will render a chosen model
-    pFacade_->SetModelPreviewParam(FRAME_BUF_WIDTH,  480.0f);
-    pFacade_->SetModelPreviewParam(FRAME_BUF_HEIGHT, 640.0f);
+    g_pFacade->SetModelPreviewParam(FRAME_BUF_WIDTH,  w);
+    g_pFacade->SetModelPreviewParam(FRAME_BUF_HEIGHT, h);
 
-    const uint width  = (uint)pFacade_->GetModelPreviewParam(FRAME_BUF_WIDTH);
-    const uint height = (uint)pFacade_->GetModelPreviewParam(FRAME_BUF_HEIGHT);
-
-    pFacade_->InitModelFrameBuf(width, height);
+    g_pFacade->InitModelPreviewImage({w, h});
 }
 
 //---------------------------------------------------------
 
-void Checkbox(
-    IFacadeEngineToUI* pFacade,
-    const char* text,
-    const eModelPreviewParams param)
+void Checkbox(const char* label, const eModelPreviewParams param)
 {
-    assert(pFacade);
-    assert(text && text[0] != '\0');
+    assert(label && label[0] != '\0');
 
-    bool flag = (bool)pFacade->GetModelPreviewParam(param);
+    bool flag = (bool)g_pFacade->GetModelPreviewParam(param);
 
-    if (ImGui::Checkbox(text, &flag))
-        pFacade->SetModelPreviewParam(param, (float)flag);
+    if (ImGui::Checkbox(label, &flag))
+        g_pFacade->SetModelPreviewParam(param, (float)flag);
 }
 
 //---------------------------------------------------------
 
-void DragFloat3(
-    IFacadeEngineToUI* pFacade,
-    const char* text,
-    const eModelPreviewParams param0,
-    const eModelPreviewParams param1,
-    const eModelPreviewParams param2,
-    const float speed = 0.01f)
+void DragFloat3(const char* label,
+                const eModelPreviewParams param0,
+                const eModelPreviewParams param1,
+                const eModelPreviewParams param2,
+                const float speed = 0.01f)
 {
-    assert(pFacade);
-    assert(text && text[0] != '\0');
+    assert(label && label[0] != '\0');
 
     Vec3 vec;
-    vec.x = pFacade->GetModelPreviewParam(param0);
-    vec.y = pFacade->GetModelPreviewParam(param1);
-    vec.z = pFacade->GetModelPreviewParam(param2);
+    vec.x = g_pFacade->GetModelPreviewParam(param0);
+    vec.y = g_pFacade->GetModelPreviewParam(param1);
+    vec.z = g_pFacade->GetModelPreviewParam(param2);
 
-    if (ImGui::DragFloat3(text, vec.xyz, speed))
+    if (ImGui::DragFloat3(label, vec.xyz, speed))
     {
-        pFacade->SetModelPreviewParam(param0, vec.x);
-        pFacade->SetModelPreviewParam(param1, vec.y);
-        pFacade->SetModelPreviewParam(param2, vec.z);
+        g_pFacade->SetModelPreviewParam(param0, vec.x);
+        g_pFacade->SetModelPreviewParam(param1, vec.y);
+        g_pFacade->SetModelPreviewParam(param2, vec.z);
     }
 
 
@@ -87,27 +78,27 @@ void DragFloat3(
     {
         // prevent crash when camera pos == <0,0,0>
         if (vec.x == 0 && vec.y == 0 && vec.z == 0)
-            pFacade->SetModelPreviewParam(param2, vec.z + 0.01f);
+            g_pFacade->SetModelPreviewParam(param2, vec.z + 0.01f);
     }
     else if (param0 == MODEL_ROT_X || param0 == CAMERA_ROT_X)
     {
         // draw helper buttons to rotate model/camera exactly by 45 degrees
-        ImGui::PushID(text);
+        ImGui::PushID(label);
 
         if (ImGui::Button("rX -45"))
-            pFacade->SetModelPreviewParam(param0, vec.x - DEG_TO_RAD(45));
+            g_pFacade->SetModelPreviewParam(param0, vec.x - DEG_TO_RAD(45));
         ImGui::SameLine();
 
         if (ImGui::Button("rX +45"))
-            pFacade->SetModelPreviewParam(param0, vec.x + DEG_TO_RAD(45));
+            g_pFacade->SetModelPreviewParam(param0, vec.x + DEG_TO_RAD(45));
         ImGui::SameLine();
 
         if (ImGui::Button("rY -45"))
-            pFacade->SetModelPreviewParam(param1, vec.y - DEG_TO_RAD(45));
+            g_pFacade->SetModelPreviewParam(param1, vec.y - DEG_TO_RAD(45));
         ImGui::SameLine();
 
         if (ImGui::Button("rY +45"))
-            pFacade->SetModelPreviewParam(param1, vec.y + DEG_TO_RAD(45));
+            g_pFacade->SetModelPreviewParam(param1, vec.y + DEG_TO_RAD(45));
 
         ImGui::PopID();
     }
@@ -115,61 +106,55 @@ void DragFloat3(
 
 //---------------------------------------------------------
 
-void DragFloat(
-    IFacadeEngineToUI* pFacade,
-    const char* text,
-    const eModelPreviewParams param,
-    const float speed = 0.01f,
-    const float minVal = EPSILON_E6)
+void DragFloat(const char* label,
+               const eModelPreviewParams param,
+               const float speed = 0.01f,
+               const float minVal = EPSILON_E6)
 {
-    assert(pFacade);
-    assert(text && text[0] != '\0');
+    assert(label && label[0] != '\0');
 
-    float val = pFacade->GetModelPreviewParam(param);
+    float val = g_pFacade->GetModelPreviewParam(param);
 
-    if (ImGui::DragFloat(text, &val, speed, minVal))
-        pFacade->SetModelPreviewParam(param, val);
+    if (ImGui::DragFloat(label, &val, speed, minVal))
+        g_pFacade->SetModelPreviewParam(param, val);
 }
 
 //---------------------------------------------------------
 
-inline void DragColor(
-    IFacadeEngineToUI* pFacade,
-    const char* text,
-    const eModelPreviewParams rParam,  // channel R
-    const eModelPreviewParams gParam,  // channel G
-    const eModelPreviewParams bParam)  // channel B
+inline void DragColor(const char* label,
+                      const eModelPreviewParams rParam,  // channel R
+                      const eModelPreviewParams gParam,  // channel G
+                      const eModelPreviewParams bParam)  // channel B
 {
+    assert(label && label[0] != '\0');
+
     float rgb[3] = {
-        pFacade->GetModelPreviewParam(rParam),
-        pFacade->GetModelPreviewParam(gParam),
-        pFacade->GetModelPreviewParam(bParam),
+        g_pFacade->GetModelPreviewParam(rParam),
+        g_pFacade->GetModelPreviewParam(gParam),
+        g_pFacade->GetModelPreviewParam(bParam),
     };
 
-    if (ImGui::ColorEdit3(text, rgb))
+    if (ImGui::ColorEdit3(label, rgb))
     {
-        pFacade->SetModelPreviewParam(rParam, rgb[0]);
-        pFacade->SetModelPreviewParam(gParam, rgb[1]);
-        pFacade->SetModelPreviewParam(bParam, rgb[2]);
+        g_pFacade->SetModelPreviewParam(rParam, rgb[0]);
+        g_pFacade->SetModelPreviewParam(gParam, rgb[1]);
+        g_pFacade->SetModelPreviewParam(bParam, rgb[2]);
     }
 }
 
 //---------------------------------------------------------
 
-bool DragUint(
-    IFacadeEngineToUI* pFacade,
-    const char* text,
-    const eModelPreviewParams param,
-    const float speed = 0.01f)
+bool DragUint(const char* label,
+              const eModelPreviewParams param,
+              const float speed = 0.01f)
 {
-    assert(pFacade);
-    assert(text && text[0] != '\0');
+    assert(label && label[0] != '\0');
 
-    int val = (int)pFacade->GetModelPreviewParam(param);
+    int val = (int)g_pFacade->GetModelPreviewParam(param);
 
-    if (ImGui::DragInt(text, &val, speed))
+    if (ImGui::DragInt(label, &val, speed))
     {
-        pFacade->SetModelPreviewParam(param, (float)val);
+        g_pFacade->SetModelPreviewParam(param, (float)val);
         return true;
     }
 
@@ -178,30 +163,25 @@ bool DragUint(
 
 //---------------------------------------------------------
 
-void RenderModelPreview(IFacadeEngineToUI* pFacade, float width, float height)
+void RenderModelPreview(const float width, const float height)
 {
-    assert(pFacade);
+    assert(width > 0);
+    assert(height > 0);
 
-    pFacade->RenderModelFrameBuf();
+    g_pFacade->RenderModelPreviewImage();
 
-    ID3D11ShaderResourceView* pSRV = pFacade->GetModelFrameBufView();
-
-    if (pSRV)
-        ImGui::Image((ImTextureID)pSRV, { width, height });
+    SRV* pSRV = g_pFacade->GetModelPreviewImage();
+    ImGui::Image((ImTextureID)pSRV, { width, height });
 }
 
 //---------------------------------------------------------
 // Desc:  resize a preview frame buffer (where we see a model)
 //---------------------------------------------------------
-void ResizePreviewWnd(IFacadeEngineToUI* pFacade)
+void ResizePreviewWnd()
 {
-    assert(pFacade);
-
-    const uint width  = (uint)pFacade->GetModelPreviewParam(FRAME_BUF_WIDTH);
-    const uint height = (uint)pFacade->GetModelPreviewParam(FRAME_BUF_HEIGHT);
-
-    // reinit
-    pFacade->InitModelFrameBuf(width, height);
+    const int w = (int)g_pFacade->GetModelPreviewParam(FRAME_BUF_WIDTH);
+    const int h = (int)g_pFacade->GetModelPreviewParam(FRAME_BUF_HEIGHT);
+    g_pFacade->InitModelPreviewImage({w, h});
 }
 
 //---------------------------------------------------------
@@ -210,89 +190,89 @@ void ResizePreviewWnd(IFacadeEngineToUI* pFacade)
 //
 // Args:  - filename:  where to save a texture atlas
 //---------------------------------------------------------
-void MakeScreenshotAtlas(const char* filename, IFacadeEngineToUI* pFacade, UINT frames)
+void MakeScreenshotAtlas(const char* filename, UINT frames)
 {
     assert(filename && filename[0] != '\0');
-    assert(pFacade);
     assert(frames > 0 && frames <= 16);
 
-    const uint width  = (uint)pFacade->GetModelPreviewParam(FRAME_BUF_WIDTH);
-    const uint height = (uint)pFacade->GetModelPreviewParam(FRAME_BUF_HEIGHT);
+    const uint width  = (uint)g_pFacade->GetModelPreviewParam(FRAME_BUF_WIDTH);
+    const uint height = (uint)g_pFacade->GetModelPreviewParam(FRAME_BUF_HEIGHT);
 
     // save for restoring after screenshot creation
-    float prevRotation = pFacade->GetModelPreviewParam(CAMERA_ROT_Y);
+    float prevRotation = g_pFacade->GetModelPreviewParam(CAMERA_ROT_Y);
     
     const float angleStep = 360.0f / frames;
 
-    pFacade->CreateEmptyTexAtlas(width, height, frames);
+    g_pFacade->CreateEmptyTexAtlas(width, height, frames);
 
-    // render model from different views and push each "screenshot" into atlas
+    // render model from different views (rotate it)
+    // and push each "screenshot" into atlas
     for (uint i = 0; i < frames; ++i)
     {
         const float angle = (i * angleStep);
                 
-        pFacade->SetModelPreviewParam(CAMERA_ROT_Y, DEG_TO_RAD(angle));
-        pFacade->RenderModelFrameBuf();
-        pFacade->PushTexIntoAtlas(pFacade->GetModelFrameBufView());
+        g_pFacade->SetModelPreviewParam(CAMERA_ROT_Y, DEG_TO_RAD(angle));
+        g_pFacade->RenderModelPreviewImage();
+        g_pFacade->PushTexIntoAtlas(g_pFacade->GetModelPreviewImage());
     }
 
-    pFacade->SaveTexAtlasToFile(filename);
-    pFacade->ClearTexAtlasMemory();
+    g_pFacade->SaveTexAtlasToFile(filename);
+    g_pFacade->ClearTexAtlasMemory();
 
     // restore rotation
-    pFacade->SetModelPreviewParam(CAMERA_ROT_Y, prevRotation);
+    g_pFacade->SetModelPreviewParam(CAMERA_ROT_Y, prevRotation);
 }
 
 //---------------------------------------------------------
 
-void RenderEditingFields(IFacadeEngineToUI* pFacade)
+void RenderEditingFields()
 {
     // control fields
-    Checkbox(pFacade, "Use ortho matrix", USE_ORTHO_MATRIX);
+    Checkbox("Use ortho matrix", USE_ORTHO_MATRIX);
 
     ImGui::Text("Model");
-    DragFloat3(pFacade, "pos",       MODEL_POS_X, MODEL_POS_Y, MODEL_POS_Z);
-    DragFloat3(pFacade, "rot",       MODEL_ROT_X, MODEL_ROT_Y, MODEL_ROT_Z, DEG_TO_RAD(5));
+    DragFloat3("pos",       MODEL_POS_X, MODEL_POS_Y, MODEL_POS_Z);
+    DragFloat3("rot",       MODEL_ROT_X, MODEL_ROT_Y, MODEL_ROT_Z, DEG_TO_RAD(5));
 
-    DragFloat (pFacade, "scale",     MODEL_SCALE, 0.001f, 0.0001f);
+    DragFloat ("scale",     MODEL_SCALE, 0.001f, 0.0001f);
 
     ImGui::Text("Camera");
-    DragFloat3(pFacade, "cam pos",   CAMERA_POS_X, CAMERA_POS_Y, CAMERA_POS_Z, 0.05f);
-    DragFloat3(pFacade, "cam rot",   CAMERA_ROT_X, CAMERA_ROT_Y, CAMERA_ROT_Z, DEG_TO_RAD(5));
+    DragFloat3("cam pos",   CAMERA_POS_X, CAMERA_POS_Y, CAMERA_POS_Z, 0.05f);
+    DragFloat3("cam rot",   CAMERA_ROT_X, CAMERA_ROT_Y, CAMERA_ROT_Z, DEG_TO_RAD(5));
 
     ImGui::Text("Frame buffer (and screenshot)");
 
     bool resizeFrameBuf = false;
-    resizeFrameBuf |= DragUint (pFacade, "width",  FRAME_BUF_WIDTH);
-    resizeFrameBuf |= DragUint (pFacade, "height", FRAME_BUF_HEIGHT);
+    resizeFrameBuf |= DragUint("width",  FRAME_BUF_WIDTH);
+    resizeFrameBuf |= DragUint("height", FRAME_BUF_HEIGHT);
 
-    DragColor(pFacade,  "bg color",  BG_COLOR_R, BG_COLOR_G, BG_COLOR_B);
-    DragFloat(pFacade,  "ortho view height", ORTHO_MATRIX_VIEW_HEIGHT, 0.001f, 0.001f);
+    DragColor("bg color",  BG_COLOR_R, BG_COLOR_G, BG_COLOR_B);
+    DragFloat("ortho view height", ORTHO_MATRIX_VIEW_HEIGHT, 0.001f, 0.001f);
 
 
     // handle resizing of the preview window
     if (resizeFrameBuf)
-        ResizePreviewWnd(pFacade);
+        ResizePreviewWnd();
 }
 
 //---------------------------------------------------------
 // Desc:  render a selectable list of models names
 //---------------------------------------------------------
-void RenderModelsNamesList(IFacadeEngineToUI* pFacade, int& selectedIdx)
+void RenderModelsNamesList(int& selectedIdx)
 {
     if (ImGui::TreeNode("Select model"))
     {
         constexpr ImGuiSelectableFlags_ flags = ImGuiSelectableFlags_DontClosePopups;
-        const cvector<ModelName>&       names = *pFacade->GetModelsNamesArrPtr();
+        const cvector<ModelName>&       names = *g_pFacade->GetModelsNamesArrPtr();
 
         for (int i = 0; const ModelName& name : names)
         {
             if (ImGui::Selectable(name.name, i == selectedIdx, flags))
             {
                 selectedIdx = i;
-                const ModelID modelId = pFacade->GetModelIdByName(name.name);
+                const ModelID modelId = g_pFacade->GetModelIdByName(name.name);
 
-                pFacade->SetModelPreviewParam(MODEL_ID, (float)modelId);
+                g_pFacade->SetModelPreviewParam(MODEL_ID, (float)modelId);
             }
 
             ++i;
@@ -305,14 +285,11 @@ void RenderModelsNamesList(IFacadeEngineToUI* pFacade, int& selectedIdx)
 // Desc:  draw a list for rendering debug types selection
 //        (for instance: show only diffuse tex, or normal vectors as colors, etc.)
 //---------------------------------------------------------
-inline void RenderDebugTypesList(IFacadeEngineToUI* pFacade)
+inline void RenderDebugTypesList()
 {
-    assert(pFacade);
-
     if (ImGui::TreeNode("Select rendering debug"))
     {
-        // switch btw different rendering states
-        DrawRndDebugTypesSwitcher(pFacade);
+        DebugControl::DrawRndDebugTypesSwitcher();
         ImGui::TreePop();
     }
 }
@@ -323,7 +300,6 @@ inline void RenderDebugTypesList(IFacadeEngineToUI* pFacade)
 void ModelScreenshot::Render(bool* pOpen)
 {
     assert(pOpen);
-    assert(pFacade_);
 
     // always center this window when appearing
     const ImVec2 center = ImGui::GetMainViewport()->GetCenter();
@@ -335,8 +311,8 @@ void ModelScreenshot::Render(bool* pOpen)
 
     if (ImGui::Begin("Model screenshot", pOpen, ImGuiWindowFlags_NoScrollbar))
     {
-        const float imgWidth     = pFacade_->GetModelPreviewParam(FRAME_BUF_WIDTH);
-        const float imgHeight    = pFacade_->GetModelPreviewParam(FRAME_BUF_HEIGHT);
+        const float imgWidth     = g_pFacade->GetModelPreviewParam(FRAME_BUF_WIDTH);
+        const float imgHeight    = g_pFacade->GetModelPreviewParam(FRAME_BUF_HEIGHT);
 
         const ImVec2 wndPos      = ImGui::GetWindowPos();
         const ImVec2 availReg    = ImGui::GetContentRegionAvail();
@@ -354,7 +330,7 @@ void ModelScreenshot::Render(bool* pOpen)
         ImGui::SetNextWindowPos(leftPos);
         if (ImGui::BeginChild("Preview", leftSideSz))
         {
-            RenderModelPreview(pFacade_, imgWidth, imgHeight);
+            RenderModelPreview(imgWidth, imgHeight);
         }
         ImGui::EndChild();
 
@@ -366,13 +342,13 @@ void ModelScreenshot::Render(bool* pOpen)
             DrawNumFramesSelector();
             
             if (ImGui::Button("Make screenshot"))
-                MakeScreenshotAtlas("screenshot.dds", pFacade_, frames_);
+                MakeScreenshotAtlas("screenshot.dds", frames_);
 
             ImGui::Separator();
 
-            RenderEditingFields(pFacade_);
-            RenderModelsNamesList(pFacade_, selectedModelIdx_);
-            RenderDebugTypesList(pFacade_);
+            RenderEditingFields();
+            RenderModelsNamesList(selectedModelIdx_);
+            RenderDebugTypesList();
         }
         ImGui::EndChild();
     }

@@ -24,7 +24,7 @@ enum eComponentType
     MaterialComponent,          // set each mesh of entity (model) has some particular material
     TextureTransformComponent,  // set that texture has some kind of transformation (maybe it is a translation over some atlas texture so we create an animation, or rotation around texture center -- creates a rotating fireball)
     LightComponent,             // attach to entity some type of light source (directed, point, spotlight, etc.)
-    BoundingComponent,          // for using AABB, OBB, bounding spheres
+    ColliderComponent,          // for using AABB, OBB, bounding spheres
 
     PlayerComponent,            // to hold First-Person-Shooter (FPS) player's data
     ParticlesComponent,    
@@ -40,12 +40,21 @@ enum eComponentType
     HealthComponent,
     DamageComponent,
     EnemyComponent,
-    ColliderComponent,
-
-    PhysicsTypeComponent,
-    CollisionComponent,
 
     NUM_COMPONENTS
+};
+
+//---------------------------------------------------------
+
+enum eSpeedType
+{
+    SPEED_CURR,
+    SPEED_WALK,
+    SPEED_RUN,
+    SPEED_CRAWL,
+    SPEED_FREE_FLY,
+
+    NUM_SPEED_TYPES,
 };
 
 } // namespace ECS

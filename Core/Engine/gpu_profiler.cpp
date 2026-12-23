@@ -28,17 +28,10 @@ GpuProfiler g_GpuProfiler;
 // Desc:   constructor 
 //---------------------------------------------------------
 GpuProfiler::GpuProfiler() :
-    frameQuery_(0),
-    numFrameCollect_(-1),
-    numFramesAvg_(0),
-    timeBeginAvg_(0.0f),
-    avgTimingsWasUpdated_(false)
+    pData_(nullptr)
 {
-    memset(queriesTsDisjoint_, 0, sizeof(queriesTsDisjoint_));
-    memset(queriesTs_,         0, sizeof(queriesTs_));
-    memset(deltas_,            0, sizeof(deltas_));
-    memset(deltaTimesAvg_,     0, sizeof(deltaTimesAvg_));
-    memset(timingTotalAvg_,    0, sizeof(timingTotalAvg_));
+    static_assert(R_Max == ARRAYSIZE(s_GpuTimestampNames));
+    static_assert(5 == ARRAYSIZE(s_RenderPasses));
 }
 
 //---------------------------------------------------------
@@ -55,21 +48,181 @@ GpuProfiler::~GpuProfiler()
 //---------------------------------------------------------
 void GpuProfiler::SwitchMetricsCollection(const bool state)
 {
-    collectMetrics_ = state;
-
-    if (state)
+    if (state == false)
     {
-        if (!Init())
-        {
-            LogErr(LOG, "can't init a GPU profiler");
-            LogErr(LOG, "can't turn on GPU metrics collection");
-        }
+        Shutdown();
+        return;
     }
-    else
+
+    if (!Init())
     {
+        LogErr(LOG, "can't init a GPU profiler");
+        LogErr(LOG, "can't turn on GPU metrics collection");
         Shutdown();
     }
 }
+
+//---------------------------------------------------------
+// Desc:   begin measurements for the current frame
+//---------------------------------------------------------
+void GpuProfiler::BeginFrame()
+{
+    if (!pData_)
+        return;
+
+    ID3D11Query* query = pData_->queriesTsDisjoint[pData_->currFrame];
+    Render::g_pContext->Begin(query);
+
+    memset(pData_->timestamps, 0, sizeof(pData_->timestamps));
+    pData_->numTimestamps = 0;
+    
+    Timestamp(R_BeginFrame);
+}
+
+//---------------------------------------------------------
+// Desc:   make a timestamp according to input type 
+//---------------------------------------------------------
+void GpuProfiler::Timestamp(const eRenderStage rs)
+{
+    if (!pData_)
+        return;
+
+    assert(rs >= 0 && rs < R_Max);
+
+    const int frame = pData_->currFrame;
+    ID3D11Query* query = pData_->queriesTs[rs][frame];
+    Render::g_pContext->End(query);
+
+    // set that we used this render stage for this frame
+    uint8& numTs = pData_->numTimestamps;
+    pData_->timestamps[numTs] = rs;
+    numTs++;
+}
+
+//---------------------------------------------------------
+// Desc:   end measurements for the current frame
+//---------------------------------------------------------
+void GpuProfiler::EndFrame()
+{
+    if (!pData_)
+        return;
+
+    ID3D11Query* query = pData_->queriesTsDisjoint[pData_->currFrame];
+    Render::g_pContext->End(query);
+
+    ++pData_->currFrame;
+    if (pData_->currFrame >= MAX_FRAMES)
+        pData_->currFrame = 0;
+}
+
+//---------------------------------------------------------
+// collect pipeline statistics between calling of RenderStatBegin and RenderStatEnd
+//---------------------------------------------------------
+void GpuProfiler::RenderStatBegin(const eRenderStage rs)
+{
+    if (!pData_)
+        return;
+
+    if (rs != pData_->renderStageToObserve)
+        return;
+
+    ID3D11Query* query = pData_->queriesStat[rs][pData_->currFrame];
+    Render::g_pContext->Begin(query);
+}
+
+//---------------------------------------------------------
+
+void GpuProfiler::RenderStatEnd(const eRenderStage rs)
+{
+    if (!pData_)
+        return;
+
+    if (rs != pData_->renderStageToObserve)
+        return;
+
+    const int frame = pData_->currFrame;
+    ID3D11Query* query = pData_->queriesStat[rs][frame];
+    Render::g_pContext->End(query);
+
+    // set that we collected render statistics for this rendering stage
+    //pData_->renderStatsMask[frame] |= (1 << rs);
+}
+
+//---------------------------------------------------------
+// Desc:  wait for GPU timings, and then update delta times, and average deltas as well
+//---------------------------------------------------------
+void GpuProfiler::WaitForDataAndUpdate(const float gameTime)
+{
+    if (pData_->prevFrame < 0)
+    {
+        // haven't run enough frames yet to have data
+        pData_->prevFrame = 0;
+        return;
+    }
+
+    ID3D11DeviceContext* pCtx = Render::g_pContext;
+
+    int prevFrame = pData_->prevFrame;
+    int frame = -1;
+
+    // check if we can get any valid timestamps (from the previous frames)
+    for (int i = 0; i < MAX_FRAMES; ++i)
+    {
+        if (pCtx->GetData(pData_->queriesTsDisjoint[prevFrame], NULL, 0, 0) == S_OK)
+        {
+            frame = prevFrame;
+            i = MAX_FRAMES;  // interrupt the for-loop
+        }
+        else
+        {
+            prevFrame--;
+            if (prevFrame < 0)
+                prevFrame = MAX_FRAMES -1;
+        }
+    }
+
+    ++pData_->prevFrame;
+    if (pData_->prevFrame >= MAX_FRAMES)
+        pData_->prevFrame = 0;
+
+    if (frame == -1)
+        return;
+
+    D3D11_QUERY_DATA_TIMESTAMP_DISJOINT tsDisjoint;
+    if (S_OK != pCtx->GetData(pData_->queriesTsDisjoint[frame], &tsDisjoint, sizeof(tsDisjoint), 0))
+    {
+        //LogErr(LOG, "can't retrieve timestamp disjoint query data (for frame: %d)", frame);
+        return;
+    }
+
+    // timestamp queries are only reliable if Disjoint is FALSE.
+    if (tsDisjoint.Disjoint)
+    {
+        // throw out this frame's data
+        LogDbg(LOG, "Timestamps disjoint");
+        return;
+    }
+
+    const float invFreq = 1.0f / (float)(tsDisjoint.Frequency);
+    CalcDeltaTimes   (frame, invFreq);
+    CalcDeltaTimesAvg(gameTime);
+    CalcPipelineStats(frame);
+}
+
+//---------------------------------------------------------
+// Desc:   if 0.5 seconds passed our averaged timings was
+//         recomputed so we check if it was done
+//---------------------------------------------------------
+bool GpuProfiler::IsAvgTimingsWasUpdated()
+{
+    const bool ret = pData_->avgTimingsWasUpdated;
+    pData_->avgTimingsWasUpdated = false;
+    return ret;
+}
+
+//*****************************************************************************
+//                           PRIVATE METHODS
+//*****************************************************************************
 
 //---------------------------------------------------------
 // Desc:   create all the queries we'll need
@@ -79,45 +232,87 @@ bool GpuProfiler::Init()
     ID3D11Device* pDevice = Render::g_pDevice;
     assert(pDevice != nullptr);
 
+    assert(pData_ == nullptr);
+    pData_ = NEW(GpuProfilerData);
+    assert(pData_);
+
+    // reset all the data to initial state
+    Reset();
+
     HRESULT hr = S_OK;
-    D3D11_QUERY_DESC queryDesc = { D3D11_QUERY_TIMESTAMP_DISJOINT, 0 };
+    D3D11_QUERY_DESC queryDesc;
+    queryDesc.Query     = D3D11_QUERY_TIMESTAMP_DISJOINT;
+    queryDesc.MiscFlags = 0;
 
+    const char* errFmtDisjoint = "can't create timestamp disjoint query for frame %d!";
+    const char* errFmtTS       = "can't create start-frame timestamp query for a stage '%s' (code: %d), frame %d!";
+    const char* errFmtStat     = "can't create a query for gathering pipeling statistics for a stage '%s' (code: %d), frame %d";
+
+    //
     // create disjoint timestamp queries
-    hr = pDevice->CreateQuery(&queryDesc, &(queriesTsDisjoint_[0]));
-    if (FAILED(hr))
+    //
+    for (int frame = 0; frame < MAX_FRAMES; ++frame)
     {
-        LogErr(LOG, "can't create timestamp disjoint query for frame 0!");
-        return false;
+        ID3D11Query** ppQuery = &pData_->queriesTsDisjoint[frame];
+        assert(*ppQuery == nullptr);
+
+        hr = pDevice->CreateQuery(&queryDesc, ppQuery);
+        if (FAILED(hr))
+        {
+            LogErr(LOG, errFmtDisjoint, frame);
+            return false;
+        }
     }
 
-    hr = pDevice->CreateQuery(&queryDesc, &queriesTsDisjoint_[1]);
-    if (FAILED(hr))
-    {
-        LogErr(LOG, "can't create timestamp disjoint query for frame 1!");
-        return false;
-    }
-
+    //
+    // create timestamp queries
+    //
     queryDesc.Query = D3D11_QUERY_TIMESTAMP;
 
-    // create timestamp queries
-    for (eGTS gts = GTS_BeginFrame; gts < GTS_Max; gts = eGTS(gts + 1))
+    for (int i = 0; i < R_Max; ++i)
     {
-        hr = pDevice->CreateQuery(&queryDesc, &queriesTs_[gts][0]);
-        if (FAILED(hr))
-        {
-            LogErr(LOG, "can't create start-frame timestamp query for GTS %d, frame 0!", gts);
-            return false;
-        }
+        const eRenderStage s = eRenderStage(i);
 
-        hr = pDevice->CreateQuery(&queryDesc, &queriesTs_[gts][1]);
-        if (FAILED(hr))
+        // for each "frame"
+        for (int frame = 0; frame < MAX_FRAMES; ++frame)
         {
-            LogErr(LOG, "can't create start-frame timestamp query for GTS %d, frame 1!", gts);
-            return false;
+            ID3D11Query** ppQuery = &pData_->queriesTs[s][frame];
+            assert(*ppQuery == nullptr);
+
+            hr = pDevice->CreateQuery(&queryDesc, ppQuery);
+            if (FAILED(hr))
+            {
+                LogErr(LOG, errFmtTS, s_GpuTimestampNames[s], s, frame);
+                return false;
+            }
         }
     }
 
-    LogMsg(LOG, "is initialized successfully");
+    //
+    // create queries for gathering pipeline statistics
+    //
+    queryDesc.Query = D3D11_QUERY_PIPELINE_STATISTICS;
+
+    for (int i = 0; i < R_Max; ++i)
+    {
+        const eRenderStage s = eRenderStage(i);
+
+        // for each "frame"
+        for (int frame = 0; frame < MAX_FRAMES; ++frame)
+        {
+            ID3D11Query** ppQuery = &pData_->queriesStat[s][frame];
+            assert(*ppQuery == nullptr);
+
+            hr = pDevice->CreateQuery(&queryDesc, ppQuery);
+            if (FAILED(hr))
+            {
+                LogErr(LOG, errFmtStat, s_GpuTimestampNames[s], s, frame);
+                return false;
+            }
+        }
+    }
+
+    LogMsg(LOG, ": initialized");
     return true;
 }
 
@@ -126,184 +321,162 @@ bool GpuProfiler::Init()
 //---------------------------------------------------------
 void GpuProfiler::Shutdown()
 {
-    SafeRelease(&queriesTsDisjoint_[0]);
-    SafeRelease(&queriesTsDisjoint_[1]);
+    if (!pData_)
+        return;
 
-    for (eGTS gts = GTS_BeginFrame; gts < GTS_Max; gts = eGTS(gts + 1))
+    // release all the GPU queries
+    for (int frame = 0; frame < MAX_FRAMES; ++frame)
     {
-        SafeRelease(&queriesTs_[gts][0]);
-        SafeRelease(&queriesTs_[gts][1]);
+        SafeRelease(&pData_->queriesTsDisjoint[frame]);
+
+        for (int i = 0; i < R_Max; ++i)
+        {
+            const eRenderStage stage = eRenderStage(i);
+            SafeRelease(&pData_->queriesTs[stage][frame]);
+            SafeRelease(&pData_->queriesStat[stage][frame]);
+        }
     }
 
-    frameQuery_ = 0;
-    numFrameCollect_ = -1;
-    numFramesAvg_ = 0;
-    timeBeginAvg_ = 0.0f;
-    avgTimingsWasUpdated_ = false;
-
-    memset(queriesTsDisjoint_, 0, sizeof(queriesTsDisjoint_));
-    memset(queriesTs_,         0, sizeof(queriesTs_));
-    memset(deltas_,            0, sizeof(deltas_));
-    memset(deltaTimesAvg_,     0, sizeof(deltaTimesAvg_));
-    memset(timingTotalAvg_,    0, sizeof(timingTotalAvg_));
+    SafeDelete(pData_);
 
     LogDbg(LOG, "is shutted down");
 }
 
 //---------------------------------------------------------
-// Desc:   begin measurements for the current frame
+// reset all the GPU profiler's data to initial state (do it before start profiling)
 //---------------------------------------------------------
-void GpuProfiler::BeginFrame()
+void GpuProfiler::Reset()
 {
-    if (!collectMetrics_)
-        return;
-
-    Render::g_pContext->Begin(queriesTsDisjoint_[frameQuery_]);
-    Timestamp(GTS_BeginFrame);
+    assert(pData_);
+    memset(pData_, 0, sizeof(*pData_));
+    pData_->prevFrame = -1;
 }
 
 //---------------------------------------------------------
-// Desc:   make a timestamp according to type 
+// gather pipeline statistics for a chosen rendering stage
 //---------------------------------------------------------
-void GpuProfiler::Timestamp(const eGTS gts)
+void GpuProfiler::CalcPipelineStats(const int frame)
 {
-    if (!collectMetrics_)
-        return;
+    assert(pData_);
 
-    Render::g_pContext->End(queriesTs_[gts][frameQuery_]);
-}
+    const eRenderStage                   stage = pData_->renderStageToObserve;
+    D3D11_QUERY_DATA_PIPELINE_STATISTICS& stat = pData_->renderStats;
+    ID3D11Query*                         query = pData_->queriesStat[stage][frame];
 
-//---------------------------------------------------------
-// Desc:   end measurements for the current frame
-//---------------------------------------------------------
-void GpuProfiler::EndFrame()
-{
-    if (!collectMetrics_)
-        return;
-
-    Timestamp(GTS_EndFrame);
-    Render::g_pContext->End(queriesTsDisjoint_[frameQuery_]);
-
-    // always be 0 or 1
-    ++frameQuery_ &= 1;
-}
-
-//---------------------------------------------------------
-// Desc:
-//---------------------------------------------------------
-void GpuProfiler::WaitForDataAndUpdate(const float gameTime)
-{
-    if (numFrameCollect_ < 0)
+    if (S_OK != Render::g_pContext->GetData(query, &stat, sizeof(stat), 0))
     {
-        // haven't run enough frames yet to have data
-        numFrameCollect_ = 0;
-        return;
+        LogErr(LOG, "can't get pipeline stats for a stage: %s (code: %d)", s_GpuTimestampNames[stage], stage);
+        memset(&stat, 0, sizeof(stat));
     }
+}
 
-    // wait for data
+//---------------------------------------------------------
+// compute duration of each render stage on the stack
+//---------------------------------------------------------
+void GpuProfiler::CalcDeltaTimes(const int frame, const float invFreq)
+{
+    // reset all the prev deltas
+    memset(pData_->deltas, 0, sizeof(pData_->deltas));
+
     ID3D11DeviceContext* pCtx = Render::g_pContext;
+    ID3D11Query*        query = pData_->queriesTs[R_BeginFrame][frame];
+    HRESULT                hr = S_OK;
+    UINT64              delta = 0;
+    UINT64             tsPrev = 0;
+    UINT64            tsBegin = 0;
+    UINT64         tsPrevPass = 0;
+    UINT64                 ts = 0;
+    const char*        errMsg = "can't get timestamp data for a stage: %s (code: %d)";
 
-    while (pCtx->GetData(queriesTsDisjoint_[numFrameCollect_], NULL, 0, 0) == S_FALSE)
+    //
+    // get the first timestamp
+    //
+    hr = pCtx->GetData(query, &tsBegin, sizeof(tsBegin), 0);
+    if (hr != S_OK)
     {
-        //Sleep(1);
-    }
-
-    int frame = numFrameCollect_;
-    ++numFrameCollect_ &= 1;          // always be 0 or 1
-
-    D3D11_QUERY_DATA_TIMESTAMP_DISJOINT tsDisjoint;
-    if (pCtx->GetData(queriesTsDisjoint_[frame], &tsDisjoint, sizeof(tsDisjoint), 0) != S_OK)
-    {
-        //LogDbg(LOG, "can't retrieve timestamp disjoint query data");
+        LogDbg(LOG, errMsg, s_GpuTimestampNames[R_BeginFrame], R_BeginFrame);
         return;
     }
 
-    if (tsDisjoint.Disjoint)
-    {
-        // throw out this frame's data
-        LogDbg(LOG, "Timestamps disjoint");
-        return;
-    }
+    tsPrev = tsBegin;
+    tsPrevPass = tsBegin;
 
-    // get timestamps for each stage
-    UINT64 tsPrev = 0;
-    if (pCtx->GetData(queriesTs_[GTS_BeginFrame][frame], &tsPrev, sizeof(tsPrev), 0) != S_OK)
+    //
+    // start from 1 since we've already got a timestamp for a query by idx 0 right before
+    //
+    for (int i = 1; i < pData_->numTimestamps; ++i)
     {
-        LogDbg(LOG, "can't retrieve timestamp query data for GTS %d", GTS_BeginFrame);
-        return;
-    }
+        const eRenderStage stage = pData_->timestamps[i];
+        query = pData_->queriesTs[stage][frame];
 
-    const float invFrequency = 1.0f / float(tsDisjoint.Frequency);
-
-    // compute delta time btw each timestamp
-    for (eGTS gts = eGTS(GTS_BeginFrame + 1); gts < GTS_Max; gts = eGTS(gts + 1))
-    {
-        UINT64 ts = 0;
-        if (pCtx->GetData(queriesTs_[gts][frame], &ts, sizeof(UINT64), 0) != S_OK)
+        // get a timestamp for the stage
+        hr = pCtx->GetData(query, &ts, sizeof(UINT64), 0);
+        if (hr != S_OK)
         {
-            LogDbg(LOG, "can't retrieve timestamp query data for GTS %d", gts);
+            LogDbg(LOG, errMsg, s_GpuTimestampNames[stage], stage);
             return;
         }
 
-        deltas_[gts] = float(ts - tsPrev) * invFrequency;
+        if (IsRenderPass(stage))
+        {
+            // calc duration of this pass only starting from the prev pass
+            delta = ts - tsPrevPass;
+            tsPrevPass = ts;
+        }
+        else if (stage == R_FullFrame)
+        {
+            delta = ts - tsBegin;
+        }
+        else
+        {
+            delta = ts - tsPrev;
+        }
         tsPrev = ts;
 
-        timingTotalAvg_[gts] += deltas_[gts];
+        pData_->deltas[stage] = float(delta) * invFreq;
+        pData_->timingTotalAvg[stage] += pData_->deltas[stage];  // accumulate duration of the stage for last 0.5 second
     }
+}
 
+//---------------------------------------------------------
+//---------------------------------------------------------
+void GpuProfiler::DumpDeltas()
+{
+    printf("\nDUMP DELTAS:\n");
 
-    // compute timings averaged over 0.5 seconds
-    ++numFramesAvg_;
-
-    if (gameTime > timeBeginAvg_ + 0.5f)
+    for (int i = 1; i < pData_->numTimestamps; ++i)
     {
-        const float invNumFramesAvg = 1.0f / numFramesAvg_;
-
-        for (eGTS gts = GTS_BeginFrame; gts < GTS_Max; gts = eGTS(gts + 1))
-        {
-            deltaTimesAvg_[gts] = timingTotalAvg_[gts] * invNumFramesAvg;
-            timingTotalAvg_[gts] = 0.0f;
-        }
-
-        numFramesAvg_ = 0;
-        timeBeginAvg_ = gameTime;
-        avgTimingsWasUpdated_ = true;
+        const eRenderStage stage = pData_->timestamps[i];
+        printf("%s: %.3f\n", s_GpuTimestampNames[stage], pData_->deltas[stage] * 1000.0f);
     }
+    printf("\n");
 }
 
 //---------------------------------------------------------
-// Desc:   if 0.5 seconds passed our averaged timings was
-//         recomputed so we check if it was done
+// compute timings averaged over 0.5 seconds
 //---------------------------------------------------------
-bool GpuProfiler::AvgTimingsWasUpdated()
+void GpuProfiler::CalcDeltaTimesAvg(const float gameTime)
 {
-    bool ret = avgTimingsWasUpdated_;
-    avgTimingsWasUpdated_ = false;
-    return ret;
-}
+    ++pData_->numFramesAvg;
 
-//---------------------------------------------------------
-// Desc:   get timings for the whole scene rendering process
-//---------------------------------------------------------
-float GpuProfiler::GetSceneDeltaTime() const
-{
-    float ts = 0;
+    // has 0.5 seconds already passed?
+    if (gameTime <= (pData_->timeBeginAvg + 0.5f))
+        return;
 
-    for (eGTS gts = GTS_RenderScene_Reset; gts <= GTS_RenderFullScene; gts = eGTS(gts + 1))
-        ts += GetDeltaTime(gts);
+    // reset all the prev averaged timings
+    memset(pData_->deltaTimesAvg, 0, sizeof(pData_->deltaTimesAvg));
 
-    return ts;
-}
+    const float invNumFramesAvg = 1.0f / pData_->numFramesAvg;
 
-//---------------------------------------------------------
-// Desc:   get timings for the whole scene rendering process for last 0.5 sec
-//---------------------------------------------------------
-float GpuProfiler::GetSceneDeltaTimeAvg() const
-{
-    float tsAvg = 0;
+    // go through each used rendering stage and calc its average timing
+    for (int i = 0; i < R_Max; ++i)
+    {
+        const eRenderStage s = eRenderStage(i);
+        pData_->deltaTimesAvg[s] = pData_->timingTotalAvg[s] * invNumFramesAvg;
+        pData_->timingTotalAvg[s] = 0.0f;
+    }
 
-    for (eGTS gts = GTS_RenderScene_Reset; gts <= GTS_RenderFullScene; gts = eGTS(gts + 1))
-        tsAvg += GetDeltaTimeAvg(gts);
-
-    return tsAvg;
+    pData_->numFramesAvg = 0;
+    pData_->timeBeginAvg = gameTime;
+    pData_->avgTimingsWasUpdated = true;
 }

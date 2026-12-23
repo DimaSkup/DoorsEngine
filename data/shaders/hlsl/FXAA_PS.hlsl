@@ -5,7 +5,7 @@
 //        rendering your scene. FXAA doesn't require multi-sampling (MSAA) and
 //        works entirely as a screen-space filter
 //==================================================================================
-#include "const_buffers/cbps_post_fx2.hlsli"
+#include "const_buffers/cb_post_fx2.hlsli"
 #include "const_buffers/post_fx_params_enum.hlsli"
 
 //---------------------------

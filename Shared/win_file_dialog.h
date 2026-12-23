@@ -1,11 +1,15 @@
 #pragma once
+#include <str_helper.h>
+#include <log.h>
+#include <mem_helpers.h>
+#include <file_system.h>
+
 #include <windows.h>
 #define STRICT_TYPED_ITEMIDS
 #include <shlobj.h>
 #include <shlwapi.h>
 #include "ShellHelpers.h"
 #include <strsafe.h>
-#include "StrHelper.h"
 
 
 /*
@@ -193,7 +197,7 @@ static void DialogWndFileOpen(std::string& outPath)
 
                         // convert wide string into char string
                         outPath.resize(path.length());
-                        StrHelper::ToStr(path.c_str(), (char*)outPath.c_str());
+                        ConvToStr(path.c_str(), (char*)outPath.c_str());
 
                         printf("path: %s\n", outPath.c_str());
                         MessageBoxA(NULL, outPath.c_str(), "SelectedItem", MB_OK);

@@ -34,8 +34,8 @@ bool EngineConfigs::LoadSettingsFromFile(const char* path)
 {
     assert(path && path[0] != '\0');
 
-    FILE* pFile = fopen(path, "r");
-    if (!pFile)
+    FILE* fp = fopen(path, "r");
+    if (!fp)
     {
         LogErr(LOG, "can't open a configs file: %s", path);
         return false;
@@ -47,7 +47,7 @@ bool EngineConfigs::LoadSettingsFromFile(const char* path)
     char val[128]{ '\0' };
 
     // read in all the pairs [setting_key => setting_value]
-    while (fgets(buf, sizeof(buf), pFile))
+    while (fgets(buf, sizeof(buf), fp))
     {
         if (buf[0] == '\n')
             continue;
@@ -56,20 +56,19 @@ bool EngineConfigs::LoadSettingsFromFile(const char* path)
         if (buf[0] == ';')
             continue;
 
-
         count = sscanf(buf, "%s %s", key, val);
         assert(count == 2);
 
         // try to insert a pair [key => value]; if we didn't manage to do it we throw an exception
         if (!settingsList_.insert({ key, val }).second) 
         {
-            fclose(pFile);
+            fclose(fp);
             LogErr(LOG, "can't insert a pair [key=>value] into the settings list: [key: %s => value: %s]", key, val);
             return false;
         }
     }
 
-    fclose(pFile);
+    fclose(fp);
     return true;
 }
 
@@ -127,14 +126,14 @@ bool EngineConfigs::GetBool(const char* key) const
     else if (strcmp(val, "false") == 0)
         return false;
 
-    LogErr(LOG, "we have some invalid value (%s) for setting by key: %s", val, key);
+    LogErr(LOG, "invalid value (%s) to set by key: %s", val, key);
     return false;
 }
 
 //---------------------------------------------------------
 // Desc:  get a string setting parameter by the input key
 //---------------------------------------------------------
-const char* EngineConfigs::GetString(const char* key) const
+const char* EngineConfigs::GetStr(const char* key) const
 {
     assert(key && key[0] != '\0');
 
@@ -168,4 +167,4 @@ void EngineConfigs::UpdateSettingByKey(const char* key, const std::string& val)
     settingsList_[key] = val;
 }
 
-} // namespace Core
+} // namespace

@@ -19,9 +19,9 @@
 \**********************************************************************************/
 #pragma once
 #include <types.h>
-#include <Mesh/vertex.h>
-#include <Mesh/vertex_buffer.h>
-#include <Mesh/index_buffer.h>
+#include <Core/Mesh/vertex.h>
+#include <Core/Mesh/vertex_buffer.h>
+#include <Core/Mesh/index_buffer.h>
 
 
 namespace Core

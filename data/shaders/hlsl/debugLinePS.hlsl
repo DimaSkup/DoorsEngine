@@ -2,8 +2,6 @@
 // Filename:  debugLinePS.hlsl
 // Desc:      pixel shader for rendering debug shapes (AABB, OBB, spheres, etc.)
 // =================================================================================
-
-#define div_255_fast(x) (((x) * 32897) >> 23)
 #define div_255(x) ((x) * 0.003921f)
 
 //---------------------------

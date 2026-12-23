@@ -1,5 +1,5 @@
 // ************************************************************************************
-// Filename:      ModelMgr.h
+// Filename:      model_mgr.h
 // Description:   a main single storage for the models (BasicModel)
 // 
 // Created:       30.10.24
@@ -10,7 +10,7 @@
 
 #include "sky_plane.h"
 #include "sky_model.h"
-#include "../Terrain/Terrain.h"
+#include "../Terrain/terrain.h"
 #include "model.h"
 
 #include <math/vec2.h>
@@ -45,7 +45,7 @@ public:
     // for debug
     void PrintDump(void) const;
 
-    bool Init(void);
+    bool Init(const char* modelAssetsFilepath);
     void Update(const float deltaTime);
     void Shutdown(void);
 
@@ -81,7 +81,7 @@ public:
     VertexBuffer<BillboardSprite>&  GetBillboardsBuffer(void);
     VertexBuffer<VertexDecal3D>&    GetDecalsVB(void);
     IndexBuffer<uint16>&            GetDecalsIB(void);
-    VertexBuffer<VertexPosColor>&   GetDebugLinesVB(void);
+    VertexBuffer<Vec3>&             GetDebugLinesVB(void);
     IndexBuffer<uint16>&            GetDebugLinesIB(void);
 
     uint32                          GetNumDecals(void) const;
@@ -94,8 +94,10 @@ public:
         const float height,
         const float lifeTimeSec = 0.0f);
 
-
 private:
+    bool LoadModelAssets(const char* filepath);
+    void GeneratePrimitives();
+
     bool InitBillboardsVB();
     bool InitDecalsBuffers();
 
@@ -106,7 +108,7 @@ private:
     VertexBuffer<BillboardSprite> billboardsVB_;      // billboards/sprites/particles
     VertexBuffer<VertexDecal3D>   decalsVB_;
     IndexBuffer<uint16>           decalsIB_;
-    VertexBuffer<VertexPosColor>  debugLinesVB_;
+    VertexBuffer<Vec3>            debugLinesVB_;
     IndexBuffer<uint16>           debugLinesIB_;
 
 
@@ -171,7 +173,7 @@ inline IndexBuffer<uint16>& ModelMgr::GetDecalsIB(void)
     return decalsIB_;
 }
 
-inline VertexBuffer<VertexPosColor>& ModelMgr::GetDebugLinesVB(void)
+inline VertexBuffer<Vec3>& ModelMgr::GetDebugLinesVB(void)
 {
     return debugLinesVB_;
 }

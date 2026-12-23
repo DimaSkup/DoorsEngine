@@ -8,7 +8,7 @@
 // Created:     02.04.2025  by DimaSkup
 // =================================================================================
 #pragma once
-#include <UICommon/ui_common_types.h>
+#include <UICommon/ui_ed_types.h>
 
 
 namespace UI

@@ -2,12 +2,15 @@
 // Filename:  wood_PS.hlsl
 // Desc:      pixel shader for rendering a wood material
 //==================================================================================
-#include "LightHelper.hlsli"
+#include "helpers/light.hlsli"
 #include "helpers/fog.hlsli"
-#include "const_buffers/cbps_per_frame.hlsli"
-#include "const_buffers/cbps_rare_changed.hlsli"
+#include "helpers/color.hlsli"
+
+#include "const_buffers/cb_per_frame.hlsli"
+#include "const_buffers/cb_rare_changed.hlsli"
 #include "const_buffers/cb_camera.hlsli"
 #include "const_buffers/cb_weather.hlsli"
+
 #include "types/ps_in_basic_inst.hlsli"
 
 
@@ -26,9 +29,8 @@ float4 PS(PS_IN pin) : SV_Target
 	
 	const float3 fogColor   = GetFogColor();
     const float4 diffTex    = gTextures[1].Sample(gBasicSampler, uv);
-    const float  specPower  = gTextures[2].Sample(gBasicSampler, uv).r;
     const float3 normalMap  = gTextures[6].Sample(gBasicSampler, uv).rgb;
-
+    const float specPower   = RGBtoBW(diffTex.rgb);
 
     // --------------------  NORMAL MAP  --------------------
 
@@ -48,7 +50,7 @@ float4 PS(PS_IN pin) : SV_Target
     float distToEye = length(toEyeW);
 
     // normalize
-    toEyeW /= distToEye;
+    toEyeW *= rcp(distToEye);
 
 
     // start with a sum of zero
@@ -136,11 +138,11 @@ float4 PS(PS_IN pin) : SV_Target
 
     if (gFogEnabled)
     {
-        float fogLerp = saturate((distToEye - gFogStart) / gFogRange);
+        float fogLerp = saturate((distToEye - gFogStart) * rcp(gFogRange));
 
         // blend the fog color and the lit color
         litColor = lerp(litColor, float4(fogColor, 1.0), fogLerp);
     }
 
-    return litColor;
+    return saturate(litColor);
 }

@@ -2,7 +2,7 @@
 // Desc:  a pixel shader for a frosted glass blur post effect
 //==================================================================================
 #include "helpers/noise_rand.hlsli"
-#include "const_buffers/cbps_post_fx2.hlsli"
+#include "const_buffers/cb_post_fx2.hlsli"
 #include "const_buffers/post_fx_params_enum.hlsli"
 
 //---------------------------
@@ -30,6 +30,7 @@ float4 PS(PS_IN pin) : SV_Target
     const float2 texelSize  = float2(texelSizeX, texelSizeY);
     const float  strength   = GetPostFxParam(POST_FX_PARAM_FROST_GLASS_BLUR_STRENGTH);
 
-    const float2 offset    = (rand(pin.tex) - 0.5) * texelSize * strength;
+    const float2 offset = ((rand(pin.tex) - 0.5) * strength) * texelSize;
+    
     return gScreenTex.Sample(gSamLinearClamp, pin.tex + offset);
 }

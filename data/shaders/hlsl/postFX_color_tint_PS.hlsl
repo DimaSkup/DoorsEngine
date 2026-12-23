@@ -1,7 +1,7 @@
 //==================================================================================
 // Desc:  a pixel shader for a color tint post effect
 //==================================================================================
-#include "const_buffers/cbps_post_fx2.hlsli"
+#include "const_buffers/cb_post_fx2.hlsli"
 #include "const_buffers/post_fx_params_enum.hlsli"
 
 //---------------------------

@@ -6,18 +6,17 @@
 // Created:   10.06.2025 by DimaSkup
 // =================================================================================
 #include <CoreCommon/pch.h>
-#include <pack_color.h>
+#include <math/intersection_tests.h>
+#include <color.h>
 #include "terrain.h"
 #include "../Mesh/material_mgr.h"
 #include <Render/d3dclass.h>      // for using global pointers to DX11 device and context
 
 #include <DirectXMath.h>
 #include <DirectXCollision.h>
-#include <Render/debug_draw_manager.h>
-
+#include <Render/debug_draw_mgr.h>
 
 using namespace DirectX;
-
 
 namespace Core
 {
@@ -26,7 +25,6 @@ namespace Core
 // 1 - mid smothing
 // 2 - hard smoothing
 constexpr int TERRAIN_SMOOTHING_LEVEL = 2;
-
 
 //---------------------------------------------------------
 // Desc:   release memory from the vertices/indices buffers
@@ -55,10 +53,11 @@ void Terrain::Shutdown()
 
 //---------------------------------------------------------
 // Desc:   initiate the geomipmapping system
-// Args:   - patchSize:  the size of the patch (in vertices)
-//                       a good size is usually around 17 (17x17 verts)
+// Args:   - patchSize:   the size of the patch (in vertices)
+//                        a good size is usually around 17 (17x17 verts);
+//         - cameraFarZ:  distance to far plane (usually of the GAME camera)
 //---------------------------------------------------------
-bool Terrain::InitGeomipmapping(const int patchSize)
+bool Terrain::InitGeomipmapping(const int patchSize, const float cameraFarZ)
 {
     int divisor = 0;
     int LOD = 0;
@@ -95,7 +94,7 @@ bool Terrain::InitGeomipmapping(const int patchSize)
 
     // init the LOD manager
     const int numPatchesPerSide = (terrainLen-1) / (patchSize-1);
-    const int maxLod = lodMgr_.Init(patchSize, numPatchesPerSide);
+    const int maxLod = lodMgr_.Init(patchSize, numPatchesPerSide, cameraFarZ);
     lodInfo_.resize(maxLod + 1);
 
 
@@ -431,6 +430,7 @@ void Terrain::CalcNormals(
                 const UINT i1         = baseVertexIdx + indices[i + 1];
                 const UINT i2         = baseVertexIdx + indices[i + 2];
 
+#if 0
                 const XMVECTOR pos0   = DirectX::XMLoadFloat3(&vertices[i0].position);
                 const XMVECTOR pos1   = DirectX::XMLoadFloat3(&vertices[i1].position);
                 const XMVECTOR pos2   = DirectX::XMLoadFloat3(&vertices[i2].position);
@@ -440,13 +440,35 @@ void Terrain::CalcNormals(
                 vertices[i0].normal += normal;
                 vertices[i1].normal += normal;
                 vertices[i2].normal += normal;
+#else
+
+                const Vec3& p0 = vertices[i0].position;
+                const Vec3& p1 = vertices[i1].position;
+                const Vec3& p2 = vertices[i2].position;
+
+                const Vec3 normal = Vec3Cross(p1-p0, p2-p0);
+
+                Vec3Offset(vertices[i0].normal, normal);
+                Vec3Offset(vertices[i1].normal, normal);
+                Vec3Offset(vertices[i2].normal, normal);
+
+#endif
             }
         }
     }
 
+#if 0
     // normalize all the vertex normals
     for (int i = 0; i < numVertices; ++i)
         XMFloat3Normalize(vertices[i].normal);
+
+#else
+
+    // normalize all the vertex normals
+    for (int i = 0; i < numVertices; ++i)
+        Vec3Normalize(vertices[i].normal);
+
+#endif
 }
 
 //---------------------------------------------------------
@@ -511,10 +533,6 @@ bool Terrain::TestRayIntersection(
     }
 
 
-    // ray/AABB test
-    //if (patchesAABBs_)
-
-
     //
     // ray/triangle tests for each terrain patch (narrow phase)
     //
@@ -523,8 +541,8 @@ bool Terrain::TestRayIntersection(
     const float invNumPatchesPerSide = 1.0f / numPatchesPerSide;
     const int   patchSize            = lodMgr_.GetPatchSize();
 
-    const XMVECTOR rayOrigW = { rayOrig.x, rayOrig.y, rayOrig.z };
-    const XMVECTOR rayDirW  = { rayDir.x, rayDir.y, rayDir.z };
+    const XMVECTOR rayOrigW = { rayOrig.x, rayOrig.y, rayOrig.z, 1.0f };
+    const XMVECTOR rayDirW  = { rayDir.x, rayDir.y, rayDir.z, 0.0f };
 
     float tmin = FLT_MAX;
     int triangleIdx = 0;
@@ -560,9 +578,17 @@ bool Terrain::TestRayIntersection(
             const UINT i2 = indices[i*3 + 2];
 
             // vertices of this triangle
+#if 0
             const XMVECTOR v0 = XMLoadFloat3(&verts[i0].position);
             const XMVECTOR v1 = XMLoadFloat3(&verts[i1].position);
             const XMVECTOR v2 = XMLoadFloat3(&verts[i2].position);
+#else
+
+            const XMVECTOR v0 = ToXmVec(verts[i0].position, 1.0f);
+            const XMVECTOR v1 = ToXmVec(verts[i1].position, 1.0f);
+            const XMVECTOR v2 = ToXmVec(verts[i2].position, 1.0f);
+
+#endif
 
             float t = 0;
 
@@ -623,11 +649,15 @@ bool Terrain::TestRayIntersection(
     // store a distance to the intersection point
     outData.distToIntersect = tmin;
 
-    // store normal vec of intersected triangle
+    // store a normal vec of intersected triangle
     Vec3 normal = CompNormalVec(pos0, pos1, pos2);
 
     if (Vec3Dot(normal, rayDir) > 0)
-        normal = -normal;
+    {
+        normal.x = -normal.x;
+        normal.y = -normal.y;
+        normal.z = -normal.z;
+    }
 
     outData.nx = normal.x;
     outData.ny = normal.y;

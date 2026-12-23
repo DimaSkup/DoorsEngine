@@ -24,7 +24,8 @@ struct CameraParams
 
     // camera params
     float fov;
-    float aspect;
+    float viewportWidth;
+    float viewportHeight;
     float zn;       // dist to near clipping plane (by Z-axis)
     float zf;       // dist to far clipping plane (by Z-axis)
 

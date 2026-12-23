@@ -32,11 +32,9 @@ enum ePlayerState
 // ECS component
 struct PlayerData
 {
-    float currSpeed         = 2.0f;
-    float speedWalk         = 2.0f;
-    float speedRun          = 5.0f;
-    float speedCrawl        = 0.5f;
-    float speedFreeFly      = 20.0f;
+    float speed[NUM_SPEED_TYPES];
+
+    
 
     float pitch             = 0.0f;
     float yaw               = 0.0f;

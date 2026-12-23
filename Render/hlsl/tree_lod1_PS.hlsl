@@ -1,33 +1,37 @@
-#include "LightHelper.hlsli"
-#include "const_buffers/cbps_per_frame.hlsli"
-#include "const_buffers/cbps_rare_changed.hlsli"
+#include "const_buffers/cb_per_frame.hlsli"
+#include "const_buffers/cb_rare_changed.hlsli"
 #include "const_buffers/cb_camera.hlsli"
 #include "const_buffers/cb_weather.hlsli"
-#include "const_buffers/cbps_post_fx2.hlsli"
-#include "helpers/noise_rand.hlsli"
-#include "const_buffers/post_fx_params_enum.hlsli"
 
+#include "helpers/light.hlsli"
+#include "helpers/noise_rand.hlsli"
+#include "helpers/fog.hlsli"
 
 //---------------------------
 // GLOBALS
 //---------------------------
-Texture2D    gTextures[22]  : register(t100);
-SamplerState gSamLinearWrap : register(s3);
+Texture2D              gShadowMap     : register(t7);
+Texture2D              gTextures[22]  : register(t100);
+SamplerState           gSamLinearWrap : register(s3);
+SamplerComparisonState gSamShadow     : register(s5);
 
 //---------------------------
 // TYPEDEFS
 //---------------------------
 struct PS_IN
 {
-	float4x4 material          : MATERIAL;
-    matrix   worldInvTranspose : WORLD_INV_TRANSPOSE;
-	
-    float4  posH    	: SV_POSITION;
-	float4  fogColor 	: COLOR;
-    float3  posW    	: POSITION;         // billboard corner point in world
-    float2  tex0    	: TEXCOORD0;
-	float2  tex1    	: TEXCOORD1;
-	uint    SampleId 	: SV_SampleIndex;
+    float4 posH         : SV_POSITION;
+    matrix world        : WORLD;
+    
+    float3 posW         : POSITION;
+    float4 matAmbient   : MAT_AMBIENT;
+    float4 matDiffuse   : MAT_DIFFUSE;
+    float2 blend_dist   : TEXCOORD0;    // x = blend_factor btw two billboards, y = distance btw camera and vertex
+    float4 fog          : TEXCOORD1;    // xyz = fog_color, w = fog_lerp_factor
+    float4 tex          : TEXCOORD2;    // xy = tex for 1st billboard, zw = tex for 2nd billboard
+    float4 projTex      : TEXCOORD3;    // coordinate onto shadow map
+        
+    uint   SampleId     : SV_SampleIndex;
 };
 
 //---------------------------
@@ -35,72 +39,67 @@ struct PS_IN
 //---------------------------
 float4 PS(PS_IN pin) : SV_TARGET
 {
-	float2 scrSize;
-	scrSize.x = GetPostFxParam(POST_FX_PARAM_SCREEN_WIDTH);
-	scrSize.y = GetPostFxParam(POST_FX_PARAM_SCREEN_HEIGHT);
+    float2 scrSize = float2(gWindowWidth, gWindowHeight);
 
-	const float f = rand(pin.posH.xy / scrSize + pin.SampleId * 37.45128);
-	
-    // a vector in the world space from vertex to eye pos
-    float3 toEyeW = gCamPosW - pin.posW;
+    const float f = rand(pin.posH.xy * rcp(scrSize) + (pin.SampleId * 37.45128));
+    
+    // a distance to the eye from this surface point
+    const float distToEye = pin.blend_dist.y;
+    
+    // distance where billboard fades in and fades out
+    static const float2 fadeRange = float2(40, 50);
+    
+    // billboard fade in
+    if (distToEye < fadeRange.y)
+    {
+        if ((1.0 - f) > ((distToEye - fadeRange.x) * rcp(fadeRange.y - fadeRange.x)))
+            discard;
+    }
+    
+    // dissolve blending
+    const float blend = pin.blend_dist.x;
+    
+    float4 diffTex;
+    float3 normalMap;
+    
+    if (f > blend)
+    {
+        diffTex = gTextures[1].Sample(gSamLinearWrap, pin.tex.xy);
+        
+        // execute alpha clipping
+        clip(diffTex.a - 0.7f);
+        
+        normalMap = gTextures[6].Sample(gSamLinearWrap, pin.tex.xy).rgb;
+    }
+    else
+    {
+        diffTex = gTextures[1].Sample(gSamLinearWrap, pin.tex.zw);
+        
+        // execute alpha clipping
+        clip(diffTex.a - 0.7f);
+        
+        normalMap = gTextures[6].Sample(gSamLinearWrap, pin.tex.zw).rgb;
+    }
+    
 
-    // compute the distance to the eye from this surface point
-    const float distToEye = length(toEyeW);
-	
-	// distance where billboard fades in and fades out
-	const float2 fadeRange = float2(40, 50);
-	
-	// billboard fade in
-	if (distToEye < fadeRange.y)
-	{
-		if ((1.0-f) > (distToEye-fadeRange.x)/(fadeRange.y-fadeRange.x))
-			discard;
-	}
-	
-	
-	// dissolve blending
-	const float blend = pin.fogColor.w;
-	
-	//return float4(blend, blend, blend, 1.0);
-	
-	float4 diffTex;
-	float3 normalMap;
-	
-	if (f > blend)
-	{
-		diffTex = gTextures[1].Sample(gSamLinearWrap, pin.tex0);
-		
-		// execute alpha clipping
-		clip(diffTex.a - 0.7f);
-		
-		normalMap = gTextures[6].Sample(gSamLinearWrap, pin.tex0).rgb;
-	}
-	else
-	{
-		diffTex = gTextures[1].Sample(gSamLinearWrap, pin.tex1);
-		
-		// execute alpha clipping
-		clip(diffTex.a - 0.7f);
-		
-		normalMap = gTextures[6].Sample(gSamLinearWrap, pin.tex1).rgb;
-	}
-	
-	//return diffTex;
-	
-	// --------------------  NORMAL  --------------------
-
-	// normalize a vector from vertex to eye position
-	toEyeW /= distToEye;
-	
-	// extract normal vector from normal map
+    // --------------------  NORMAL  --------------------
+    	
+    // normalize a vector from vertex to eye position
+    const float3 toEye = gCamPosW - pin.posW;
+    
+    // extract normal vector from normal map
     const float3 normalL = 2.0 * normalMap - 1.0;
-	
-    float3 normal = normalize(mul(normalL, (float3x3)pin.worldInvTranspose));
+    
+    float3 normal = normalize(mul(normalL, (float3x3)pin.world));
 
-    if (dot(toEyeW, normal) < 0)
+    if (dot(toEye, normal) < 0)
         normal = -normal;
 
+    
     // --------------------  LIGHT   --------------------
+	
+    // only the first light (sun) casts a shadow
+    float shadow = CalcShadowFactorLQ(gSamShadow, gShadowMap, pin.projTex);
 
     // start with a sum of zero
     float4 ambient = 0;
@@ -110,30 +109,27 @@ float4 PS(PS_IN pin) : SV_TARGET
     float4 A, D;
     int i = 0;
 
-    Material material = (Material)pin.material;
-
-    
     // sum the light contribution from each directional light source
     CalcDirLightAmbDiff(
-        material.ambient,
-        material.diffuse,
+        pin.matAmbient,
+        pin.matDiffuse,
         gDirLights[0],
         normal,
         A, D);
 
     ambient += A;
-    diffuse += D;
+    diffuse += D * shadow;
 
     // sum the light contribution from each point light source
     for (i = 0; i < gCurrNumPointLights; ++i)
     {
-       CalcPointLightAmbDiff(
-           material.ambient,
-           material.diffuse,
-           gPointLights[i],
-           pin.posW,
-           normal,
-           A, D);
+        CalcPointLightAmbDiff(
+            pin.matAmbient,
+            pin.matDiffuse,
+            gPointLights[i],
+            pin.posW,
+            normal,
+            A, D);
 
        ambient += A;
        diffuse += D;
@@ -143,8 +139,8 @@ float4 PS(PS_IN pin) : SV_TARGET
     if (gTurnOnFlashLight)
     {
         CalcSpotLightAmbDiff(
-            material.ambient,
-            material.diffuse,
+            pin.matAmbient,
+            pin.matDiffuse,
             gSpotLights[0],
             pin.posW,
             normal,
@@ -158,8 +154,8 @@ float4 PS(PS_IN pin) : SV_TARGET
     for (i = 1; i < gCurrNumSpotLights; ++i)
     {
         CalcSpotLightAmbDiff(
-            material.ambient,
-            material.diffuse,
+            pin.matAmbient,
+            pin.matDiffuse,
             gSpotLights[i],
             pin.posW,
             normal,
@@ -177,11 +173,9 @@ float4 PS(PS_IN pin) : SV_TARGET
     // ---------------------  FOG  ----------------------
     if (gFogEnabled)
     {
-       float fogLerp = saturate((distToEye - gFogStart) / gFogRange);
-
-       // blend the fog color and the lit color
-       litColor = lerp(litColor, pin.fogColor, fogLerp);
+        // blend the fog color and the lit color
+        litColor = lerp(litColor, float4(pin.fog.xyz, 1.0), pin.fog.w);
     }
 
-    return litColor;
+    return saturate(litColor);
 }

@@ -27,7 +27,6 @@ SkyModel::~SkyModel()
 void SkyModel::Shutdown()
 {
     materialId_ = INVALID_MAT_ID;
-
     vb_.Shutdown();
     ib_.Shutdown();
 }
@@ -41,24 +40,15 @@ bool SkyModel::InitBuffers(
     const int numVertices,
     const int numIndices)
 {
-    try
-    {
-        CAssert::True(vertices,        "input ptr to arr of vertices == nullptr");
-        CAssert::True(indices,         "input ptr to arr of indices == nullptr");
-        CAssert::True(numVertices > 0, "input number of vertices must be > 0");
-        CAssert::True(numIndices > 0,  "input number of indices must be > 0");
+    assert(vertices);
+    assert(indices);
+    assert(numVertices > 0);
+    assert(numIndices > 0);
 
-        constexpr bool isDynamic = false;
-        vb_.Init(vertices, numVertices, isDynamic);
-        ib_.Init(indices, numIndices, isDynamic);
+    vb_.Init(vertices, numVertices, DYNAMIC_BUFFER);
+    ib_.Init(indices, numIndices, DYNAMIC_BUFFER);
 
-        return true;
-    }
-    catch (EngineException& e)
-    {
-        LogErr(LOG, e.what());
-        return false;
-    }
+    return true;
 }
 
 //---------------------------------------------------------
@@ -66,20 +56,13 @@ bool SkyModel::InitBuffers(
 //---------------------------------------------------------
 void SkyModel::SetName(const char* newName)
 {
-    if (StrHelper::IsEmpty(newName))
+    if (IsStrEmpty(newName))
     {
-        LogErr(LOG, "can't set a new name for the sky model: input name is empty");
+        LogErr(LOG, ERR_EMPTY_NAME);
         return;
     }
 
-    size_t sz = strlen(newName);
-
-    // trim length if necessary
-    if (sz > MAX_LEN_SKY_MODEL_NAME-1)
-        sz = MAX_LEN_SKY_MODEL_NAME-1;    
-
-    strncpy(name_, newName, sz);
-    name_[MAX_LEN_SKY_MODEL_NAME - 1] = '\0';
+    snprintf(name_, sizeof(name_), "%s", newName);
 }
 
 //---------------------------------------------------------
@@ -89,7 +72,7 @@ void SkyModel::SetMaterialId(const MaterialID id)
 {
     if (id == INVALID_MAT_ID)
     {
-        LogErr(LOG, "input material id is invalid");
+        LogErr(LOG, ERR_INVALID_ID, id);
         return;
     }
 

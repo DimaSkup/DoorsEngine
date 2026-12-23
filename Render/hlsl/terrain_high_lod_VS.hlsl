@@ -1,20 +1,14 @@
 //==================================================================================
 // Desc:  a vertex shader for terrain rendering
 //==================================================================================
-#include "const_buffers/cb_view_proj.hlsli"
-#include "const_buffers/cb_weather.hlsli"
+#include "const_buffers/cb_camera.hlsli"
+#include "const_buffers/cb_per_frame.hlsli"
+#include "helpers/fog.hlsli"
 
-
-//---------------------------
-// GLOBALS
-//---------------------------
-TextureCube  gCubeMap       : register(t0);
-SamplerState gSkySampler    : register(s1);
 
 //---------------------------
 // TYPEDEFS
 //---------------------------
-
 struct VS_IN
 {
     // data per vertex
@@ -25,12 +19,12 @@ struct VS_IN
 
 struct VS_OUT
 {
-    float4   posH       : SV_POSITION;  // homogeneous position
-    float3   posW       : POSITION;     // position in world
-    float    texU       : TEXCOORD0;
-    float3   normalW    : NORMAL;       // normal in world
-    float    texV       : TEXCOORD1;
-	float4   fogColor   : COLOR0;
+    float4   posH         : SV_POSITION;  // homogeneous position
+    float4   fog          : COLOR;
+    float3   posW         : POSITION;
+    float2   tex          : TEXCOORD0;
+    float3   normal       : NORMAL;
+    float4   projTex      : TEXCOORD1;    // coordinate onto shadow map
 };
 
 //---------------------------
@@ -39,24 +33,23 @@ struct VS_OUT
 VS_OUT VS(VS_IN vin)
 {
     VS_OUT vout;
-
-    // transform pos from local to world space
-    vout.posW = vin.posL;
-
-    // transform to homogeneous clip space
-    vout.posH = mul(float4(vout.posW, 1.0f), gViewProj);
-
-    // interpolating normal
-    vout.normalW = vin.normalL;
-
-    // output vertex texture attributes for interpolation across triangle
-	vout.texU = vin.tex.x;
-	vout.texV = vin.tex.y;
     
-	const float4 skyMap = gCubeMap.SampleLevel(gSkySampler, float3(0, -490, 0), 2);
-	        
-	// blend sky texture pixel with fixed fog color
-    vout.fogColor = skyMap * float4(gFixedFogColor, 1.0f);
+    vout.fog = float4(GetFogColor(), 1.0);
+
+    // terrain's each vertex is already in world space
+    vout.posW = vin.posL;
+	
+    // transform to homogeneous clip space
+    vout.posH = mul(float4(vout.posW, 1.0), gViewProj);
+
+    // normal vector
+    vout.normal = vin.normalL;
+
+    // texture coords
+    vout.tex = vin.tex;
+
+    // transform to light's projective space
+    vout.projTex = mul(float4(vout.posW, 1.0), gShadowTransform);
 
     return vout;
 }

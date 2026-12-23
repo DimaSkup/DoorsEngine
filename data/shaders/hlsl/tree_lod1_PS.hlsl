@@ -1,11 +1,10 @@
-#include "LightHelper.hlsli"
-#include "const_buffers/cbps_per_frame.hlsli"
-#include "const_buffers/cbps_rare_changed.hlsli"
+#include "const_buffers/cb_per_frame.hlsli"
+#include "const_buffers/cb_rare_changed.hlsli"
 #include "const_buffers/cb_camera.hlsli"
 #include "const_buffers/cb_weather.hlsli"
-#include "const_buffers/cbps_post_fx2.hlsli"
+
+#include "helpers/light.hlsli"
 #include "helpers/noise_rand.hlsli"
-#include "const_buffers/post_fx_params_enum.hlsli"
 
 
 //---------------------------
@@ -35,11 +34,9 @@ struct PS_IN
 //---------------------------
 float4 PS(PS_IN pin) : SV_TARGET
 {
-	float2 scrSize;
-	scrSize.x = GetPostFxParam(POST_FX_PARAM_SCREEN_WIDTH);
-	scrSize.y = GetPostFxParam(POST_FX_PARAM_SCREEN_HEIGHT);
+    float2 scrSize = float2(gWindowWidth, gWindowHeight);
 
-	const float f = rand(pin.posH.xy / scrSize + pin.SampleId * 37.45128);
+	const float f = rand(pin.posH.xy * rcp(scrSize) + pin.SampleId * 37.45128);
 	
     // a vector in the world space from vertex to eye pos
     float3 toEyeW = gCamPosW - pin.posW;
@@ -53,15 +50,13 @@ float4 PS(PS_IN pin) : SV_TARGET
 	// billboard fade in
 	if (distToEye < fadeRange.y)
 	{
-		if ((1.0-f) > (distToEye-fadeRange.x)/(fadeRange.y-fadeRange.x))
-			discard;
-	}
+        if ((1.0 - f) > ((distToEye - fadeRange.x) * rcp(fadeRange.y - fadeRange.x)))
+            discard;
+    }
 	
 	
 	// dissolve blending
 	const float blend = pin.fogColor.w;
-	
-	//return float4(blend, blend, blend, 1.0);
 	
 	float4 diffTex;
 	float3 normalMap;
@@ -90,7 +85,7 @@ float4 PS(PS_IN pin) : SV_TARGET
 	// --------------------  NORMAL  --------------------
 
 	// normalize a vector from vertex to eye position
-	toEyeW /= distToEye;
+    toEyeW *= rcp(distToEye);
 	
 	// extract normal vector from normal map
     const float3 normalL = 2.0 * normalMap - 1.0;
@@ -177,11 +172,11 @@ float4 PS(PS_IN pin) : SV_TARGET
     // ---------------------  FOG  ----------------------
     if (gFogEnabled)
     {
-       float fogLerp = saturate((distToEye - gFogStart) / gFogRange);
+        float fogLerp = saturate((distToEye - gFogStart) * rcp(gFogRange));
 
        // blend the fog color and the lit color
        litColor = lerp(litColor, pin.fogColor, fogLerp);
     }
 
-    return litColor;
+    return saturate(litColor);
 }

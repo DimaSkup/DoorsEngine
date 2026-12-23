@@ -2,7 +2,7 @@
 // Filename:  skyCloudPS.hlsl
 // Desc:      pixel shader for clouds rendering
 // =================================================================================
-#include "const_buffers/cbps_sky.hlsli"
+#include "const_buffers/cb_per_frame.hlsli"
 #include "const_buffers/cb_camera.hlsli"
 
 
@@ -32,11 +32,11 @@ float4 PS(PS_IN pin) : SV_TARGET
     float2 texUV1 = pin.tex;
     float2 texUV2 = pin.tex;
 
-    texUV1.x += gFirstTranslationX;
-    texUV1.y += gFirstTranslationZ;
+    texUV1.x += gCloud1TranslationX;
+    texUV1.y += gCloud1TranslationZ;
 
-    texUV2.x += gSecondTranslationX;
-    texUV2.y += gSecondTranslationZ;
+    texUV2.x += gCloud2TranslationX;
+    texUV2.y += gCloud2TranslationZ;
 
     // sample clouds pixels
     float4 texColor1 = gCloudTex1.Sample(gSamLinearWrap, texUV1);
@@ -46,11 +46,11 @@ float4 PS(PS_IN pin) : SV_TARGET
     float4 finalColor = lerp(texColor1, texColor2, 0.5f);
 
     // reduce brightness
-    finalColor *= gBrightness;
+    finalColor *= gCloudBrightness;
 
     // near the horizon clouds are completely faded
     float3 eyeToCloud = pin.posW - gCamPosW;
-    float3 up = float3(0, 1, 0);
+    float3 up         = float3(0, 1, 0);
 
-    return finalColor * saturate(dot(eyeToCloud, up));
+    return saturate(finalColor * dot(eyeToCloud, up));
 }

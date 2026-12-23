@@ -1,3 +1,5 @@
+#include "const_buffers/cb_rare_changed.hlsli"
+
 Texture2D tex : register(t12);
 SamplerState splr : register(s0);
 
@@ -52,7 +54,7 @@ float4 FxaaTexLod0(Texture2D tex, float2 pos)
 
 float4 PS(PS_IN input) : SV_Target
 {
-    float2 rcpFrame = float2(1.0 / 1600.0, 1.0 / 881.0);
+    float2 rcpFrame = float2(gTexelSizeX, gTexelSizeY);
 
     //SEARCH MAP
     float3 rgbN = FxaaTexOff(tex, input.uv.xy, int2(0, -1)).xyz;

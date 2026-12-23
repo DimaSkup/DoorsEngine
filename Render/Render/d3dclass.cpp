@@ -3,6 +3,7 @@
 // Revising: 01.01.23
 // ================================================================================
 #include "../Common/pch.h"
+#include "../Common/hresult_dbg.h"
 #include "d3dclass.h"
 #include <cvector.h>
 
@@ -16,40 +17,20 @@ extern "C"
     __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
 }
 
-void PrintHRESULT(HRESULT hr)
-{
-    _com_error err(hr);
-    char errMsg[512];
-
-    memset(errMsg, 0, sizeof(errMsg));
-    StrHelper::ToStr(err.ErrorMessage(), errMsg);
-
-    LogErr(LOG, "HRESULT: 0x%08X - %s\n\n", hr, errMsg);
-}
-
-
 namespace Render
 {
 
-D3DClass* D3DClass::pInstance_  = nullptr;
-
-// Global pointers of DX11 device and device context
+//---------------------------------------------------------
+// GLOBAL pointers of DX11 device and device context
+//---------------------------------------------------------
 ID3D11Device*        g_pDevice  = nullptr;
 ID3D11DeviceContext* g_pContext = nullptr;
-
 
 //---------------------------------------------------------
 // Desc:   default constructor and destructor
 //---------------------------------------------------------
 D3DClass::D3DClass()
 {
-    if (D3DClass::pInstance_ != nullptr)
-    {
-        LogFatal(LOG, "you can't create more than only one instance of the D3DClass");
-    }
-
-    D3DClass::pInstance_ = this;
-    LogDbg(LOG, "D3DClass is init");
 }
 
 D3DClass::~D3DClass()
@@ -65,9 +46,7 @@ bool D3DClass::Init(
     HWND hwnd, 
     const bool vsyncEnabled,
     const bool fullScreen,
-    const bool enable4xMSAA,
-    const float screenNear, 
-    const float screenDepth)
+    const bool enable4xMSAA)
 {
     try
     {
@@ -107,17 +86,14 @@ bool D3DClass::Init(
 
         // check params
         assert((wndWidth_ > 0) && (wndHeight_ > 0));
-        assert((screenNear >= 0.0f) && (screenDepth > screenNear));
 
         vsyncEnabled_ = vsyncEnabled;        // define if VSYNC is enabled or not
         fullScreen_   = fullScreen;          // define if window is full screen or not
         enable4xMsaa_ = enable4xMSAA;        // use 4X MSAA?
-        nearZ_        = screenNear;
-        farZ_         = screenDepth;
 
 
         // initialize all the main parts of DirectX
-        InitDirectX(hwnd, wndWidth_, wndHeight_, screenNear, screenDepth);
+        InitDirectX(hwnd, wndWidth_, wndHeight_);
 
         // init blending states, rasterizer states, depth stencil states in a separate way
         renderStates_.InitAll(pDevice_, enable4xMSAA);
@@ -154,20 +130,6 @@ void D3DClass::Shutdown()
 }
 
 //---------------------------------------------------------
-// Desc:  before rendering of each frame we need to reset buffers
-//---------------------------------------------------------
-void D3DClass::BeginScene()
-{
-    const FLOAT bgColor[4]{ 0.53f, 0.81f, 0.92f, 1.0f };  // sky blue
-    
-    // clear the render target view with particular color
-    pContext_->ClearRenderTargetView(pSwapChainRTV_, bgColor);
-
-    // clear the depth stencil view with 1.0f values
-    pContext_->ClearDepthStencilView(pDepthStencilView_, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
-}
-
-//---------------------------------------------------------
 // Desc:  present the back buffer content onto the screen
 //---------------------------------------------------------
 void D3DClass::EndScene()
@@ -176,15 +138,6 @@ void D3DClass::EndScene()
     // or in another case it will be set to 0 (no vsync)
     pSwapChain_->Present((UINT)vsyncEnabled_, 0);
     //pSwapChain_->Present(1, 0);
-}
-
-//---------------------------------------------------------
-// Desc:   get a pointer to the DirectX11 device and device context
-//---------------------------------------------------------
-void D3DClass::GetDeviceAndContext(ID3D11Device*& pDevice, ID3D11DeviceContext*& pContext)
-{
-    pDevice  = pDevice_;
-    pContext = pContext_;
 }
 
 //---------------------------------------------------------
@@ -202,7 +155,7 @@ void D3DClass::GetVideoCardInfo(
     // store the dedicated video card memory in megabytes and store its name
     constexpr UINT bytesInMb = 1024 * 1024;
 
-    StrHelper::ToStr(adapterDesc_.Description, outCardName);
+    ConvToStr(adapterDesc_.Description, outCardName);
     outMemorySize = (int)(adapterDesc_.DedicatedVideoMemory / bytesInMb);
 
     // print info about GPU into the console and log file
@@ -240,6 +193,41 @@ void D3DClass::TurnZBufferOff(void)
     renderStates_.SetDss(id, 1);
 }
 
+
+//---------------------------------------------------------
+// Desc:  initialize DirectX11 device, context, swap chain, render target, viewport
+//---------------------------------------------------------
+void D3DClass::InitDirectX(
+    HWND hwnd,
+    const UINT wndWidth,
+    const UINT wndHeight)
+{
+    LogMsg(LOG, "Start initialization of DirectX stuff");
+
+    try
+    {
+        // check input args
+        if ((wndWidth == 0) || (wndHeight == 0))
+        {
+            LogFatal(LOG, "wrong window dimensions (%u x %u)", wndWidth, wndHeight);
+        }
+
+        // create the Direct3D 11 device and context
+        InitDevice();
+
+        // initialize all the main parts of DirectX
+        InitSwapChain(hwnd, wndWidth, wndHeight);
+        InitRenderTargetView(wndWidth, wndHeight);
+        InitViewport(wndWidth, wndHeight);
+    }
+    catch (EngineException& e)
+    {
+        LogErr(LOG, e.what());
+        throw EngineException("can't initialize DirectX stuff");
+    }
+}
+
+#if 0
 //---------------------------------------------------------
 // Desc:  initialize DirectX11 device, context, swap chain, render target, viewport
 //---------------------------------------------------------
@@ -277,9 +265,6 @@ void D3DClass::InitDirectX(
         InitSwapChain(hwnd, wndWidth, wndHeight);
         InitRenderTargetView(wndWidth, wndHeight);
         InitViewport(wndWidth, wndHeight);
-
-        // bind together the render target view and the depth stencil view to the output merger stage
-        pContext_->OMSetRenderTargets(1, &pSwapChainRTV_, pDepthStencilView_);
     }
     catch (EngineException& e)
     {
@@ -287,6 +272,7 @@ void D3DClass::InitDirectX(
         throw EngineException("can't initialize DirectX stuff");
     }
 }
+#endif
 
 //---------------------------------------------------------
 // Desc:  initialize DirectX11 device and device context;
@@ -312,7 +298,7 @@ void D3DClass::InitDevice()
     // print a name of the chosen adapter
     char desc[128];
     memset(desc, 0, sizeof(desc));
-    StrHelper::ToStr(adapterDesc_.Description, desc);
+    ConvToStr(adapterDesc_.Description, desc);
 
     LogMsg("%sChosenAdapter: %s%s\n", YELLOW, desc, RESET);
     
@@ -396,12 +382,6 @@ bool D3DClass::ResizeSwapChain(HWND hwnd, const UINT width, const UINT height)
 {
     try
     {
-        // maybe we got an WM_SIZE event after CreateWindowEx and currently our
-        // swap chain isn't created yet so just go out
-        if (pSwapChain_ == nullptr)
-            return true;
-
-
         printf("resize swap chain: %d x %d\n", (int)width, (int)height);
 
         wndWidth_  = width;
@@ -414,8 +394,7 @@ bool D3DClass::ResizeSwapChain(HWND hwnd, const UINT width, const UINT height)
             windowedModeHeight_ = height;
         }
 
-        // 1. Clear render targets from device context
-        //    crear the previous window size specific context
+        // 1. clear the previous window size specific context
         pContext_->OMSetRenderTargets(0, 0, 0);
 
         // 2. Release rendering target and all the related stuff
@@ -432,7 +411,7 @@ bool D3DClass::ResizeSwapChain(HWND hwnd, const UINT width, const UINT height)
             DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH);
         if (FAILED(hr))
         {
-            PrintHRESULT(hr);
+            PrintHRESULT(pDevice_, hr);
             LogErr(LOG, "can't resize swap chain's buffers");
         }
 
@@ -442,9 +421,6 @@ bool D3DClass::ResizeSwapChain(HWND hwnd, const UINT width, const UINT height)
         InitRenderTargetView(wndWidth_, wndHeight_);
         InitDepthStencil(wndWidth_, wndHeight_);
         InitViewport(wndWidth_, wndHeight_);
-   
-        // bind together the render target view and the depth stencil view to the output merger stage
-        pContext_->OMSetRenderTargets(1, &pSwapChainRTV_, pDepthStencilView_);
     }
     catch (EngineException& e)
     {
@@ -458,26 +434,21 @@ bool D3DClass::ResizeSwapChain(HWND hwnd, const UINT width, const UINT height)
 
 //---------------------------------------------------------
 // Desc:  switch anti-aliasing type (or not use it at all)
-// NOTE:  takes as input AntiAliasingType casted to uint8
 //---------------------------------------------------------
-void D3DClass::SetAntiAliasingType(const uint8 type)
+void D3DClass::SetAntiAliasingType(const AntiAliasingType type)
 {
-    const AntiAliasingType aaType = (AntiAliasingType)type;
+    currAntiAliasing_ = type;
 
-    if (aaType >= NUM_AA_TYPES)
-    {
-        LogErr(LOG, "can't set anti-aliasing type: input type is wrong (%d)", (int)type);
-        return;
-    }
+    // 1. clear the previous window size specific context
+    pContext_->OMSetRenderTargets(0, 0, 0);
 
-    if (aaType == currAntiAliasing_)
-        return;
-
-
-    currAntiAliasing_ = aaType;
+    // 2. release rendering target and all the related suff
     ReleaseTargets();
 
-    switch (aaType)
+    pContext_->Flush();
+
+    // 3. decide which Anti-Aliasing type to use
+    switch (type)
     {
         case AA_TYPE_NO_AA:
         {
@@ -499,7 +470,7 @@ void D3DClass::SetAntiAliasingType(const uint8 type)
             HRESULT hr = pDevice_->CheckMultisampleQualityLevels(fmt, numSamples, &m4xMsaaQuality_);
             if (FAILED(hr))
             {
-                PrintHRESULT(hr);
+                PrintHRESULT(pDevice_, hr);
                 LogFatal(LOG, "the multisample quality level number must be > 0");
             }
 
@@ -507,14 +478,14 @@ void D3DClass::SetAntiAliasingType(const uint8 type)
         }
     }
 
+    // 4. recreate the swap chain with enabled/disabled MSAA;
+    //    and also recreate all the related stuff:
+    //    render targets, depth-stencil views, viewports, etc.
     SafeRelease(&pSwapChain_);
     InitSwapChain(hwnd_, wndWidth_, wndHeight_);
     InitRenderTargetView(wndWidth_, wndHeight_);
     InitDepthStencil(wndWidth_, wndHeight_);
     InitViewport(wndWidth_, wndHeight_);
-
-    // bind together the render target view and the depth stencil view to the output merger stage
-    pContext_->OMSetRenderTargets(1, &pSwapChainRTV_, pDepthStencilView_);
 }
 
 //---------------------------------------------------------
@@ -562,14 +533,14 @@ void D3DClass::InitSwapChain(HWND hwnd, const int width, const int height)
     hr = pDevice_->QueryInterface(__uuidof(IDXGIDevice), (void**)&pDxgiDevice);
     if (FAILED(hr))
     {
-        PrintHRESULT(hr);
+        PrintHRESULT(pDevice_, hr);
         LogFatal(LOG, "can't get the interface of DXGI Device");
     }
 
     hr = pDxgiDevice->GetParent(__uuidof(IDXGIAdapter), (void**)&pDxgiAdapter);
     if (FAILED(hr))
     {
-        PrintHRESULT(hr);
+        PrintHRESULT(pDevice_, hr);
         LogFatal(LOG, "can't get the interface of DXGI Adapter");
     }
 
@@ -577,7 +548,7 @@ void D3DClass::InitSwapChain(HWND hwnd, const int width, const int height)
     hr = pDxgiAdapter->GetParent(__uuidof(IDXGIFactory), (void**)&pDxgiFactory);
     if (FAILED(hr))
     {
-        PrintHRESULT(hr);
+        PrintHRESULT(pDevice_, hr);
         LogFatal(LOG, "can't get the interface of DXGI Factory");
     }
 
@@ -585,13 +556,13 @@ void D3DClass::InitSwapChain(HWND hwnd, const int width, const int height)
     hr = pDxgiFactory->CreateSwapChain(pDevice_, &sd, &pSwapChain_);
     if (FAILED(hr))
     {
-        PrintHRESULT(hr);
+        PrintHRESULT(pDevice_, hr);
         LogFatal(LOG, "can't create a swap chain");
     }
 
     if (!pSwapChain_)
     {
-        PrintHRESULT(hr);
+        PrintHRESULT(pDevice_, hr);
         LogFatal(LOG, "something went wrong during creation of the swap chain because swap chaing ptr == NULL");
     }
 
@@ -615,7 +586,7 @@ void D3DClass::InitRenderTargetView(const UINT width, const UINT height)
     hr = pSwapChain_->GetBuffer(0, __uuidof(ID3D11Texture2D), (VOID**)&pBackBuffer);
     if (FAILED(hr))
     {
-        PrintHRESULT(hr);
+        PrintHRESULT(pDevice_, hr);
         LogFatal(LOG, "can't get a buffer from the swap chain");
     }
 
@@ -628,7 +599,7 @@ void D3DClass::InitRenderTargetView(const UINT width, const UINT height)
     hr = pDevice_->CreateRenderTargetView(pBackBuffer, nullptr, &pSwapChainRTV_);
     if (FAILED(hr))
     {
-        PrintHRESULT(hr);
+        PrintHRESULT(pDevice_, hr);
         Shutdown();
         LogFatal(LOG, "can't create a render target view");
     }
@@ -640,7 +611,7 @@ void D3DClass::InitRenderTargetView(const UINT width, const UINT height)
     hr = pDevice_->CheckMultisampleQualityLevels(DXGI_FORMAT_R8G8B8A8_UNORM, 4, &qualityLevels);
     if (FAILED(hr))
     {
-        PrintHRESULT(hr);
+        PrintHRESULT(pDevice_, hr);
         Shutdown();
         LogFatal(LOG, "can't get multisample quality levels");
     }
@@ -662,7 +633,7 @@ void D3DClass::InitRenderTargetView(const UINT width, const UINT height)
     hr = pDevice_->CreateTexture2D(&desc, nullptr, &pMSAAColorTex_);
     if (FAILED(hr))
     {
-        PrintHRESULT(hr);
+        PrintHRESULT(pDevice_, hr);
         Shutdown();
         LogFatal(LOG, "can't create MSAA color texture");
     }
@@ -674,7 +645,7 @@ void D3DClass::InitRenderTargetView(const UINT width, const UINT height)
     hr = pDevice_->CreateRenderTargetView(pMSAAColorTex_, &rtvMsDesc, &pMSAARTV_);
     if (FAILED(hr))
     {
-        PrintHRESULT(hr);
+        PrintHRESULT(pDevice_, hr);
         Shutdown();
         LogFatal(LOG, "can't create MSAA render target");
     }
@@ -686,7 +657,7 @@ void D3DClass::InitRenderTargetView(const UINT width, const UINT height)
     hr = pDevice_->CreateShaderResourceView(pMSAAColorTex_, &srvMsDesc, &pMSAASRV_);
     if (FAILED(hr))
     {
-        PrintHRESULT(hr);
+        PrintHRESULT(pDevice_, hr);
         Shutdown();
         LogFatal(LOG, "can't create MSAA SRV");
     }
@@ -712,7 +683,7 @@ void D3DClass::InitRenderTargetView(const UINT width, const UINT height)
         hr = pDevice_->CreateTexture2D(&desc, nullptr, &postFxsPassTex_[i]);
         if (FAILED(hr))
         {
-            PrintHRESULT(hr);
+            PrintHRESULT(pDevice_, hr);
             Shutdown();
             LogFatal(LOG, "can't create a texture for post effects (%d)", i);
         }
@@ -725,7 +696,7 @@ void D3DClass::InitRenderTargetView(const UINT width, const UINT height)
         hr = pDevice_->CreateRenderTargetView(postFxsPassTex_[i], &rtvDesc, &postFxsPassRTV_[i]);
         if (FAILED(hr))
         {
-            PrintHRESULT(hr);
+            PrintHRESULT(pDevice_, hr);
             Shutdown();
             LogFatal(LOG, "can't create render target (RTV) for post effects (%d)", i);
         }
@@ -740,7 +711,7 @@ void D3DClass::InitRenderTargetView(const UINT width, const UINT height)
         hr = pDevice_->CreateShaderResourceView(postFxsPassTex_[i], &srvDesc, &postFxsPassSRV_[i]);
         if (FAILED(hr))
         {
-            PrintHRESULT(hr);
+            PrintHRESULT(pDevice_, hr);
             Shutdown();
             LogFatal(LOG, "can't create shader resource view (SRV) for post effects (%d)", i);
         }
@@ -813,7 +784,7 @@ void D3DClass::InitDepthStencilTexBuf(
     HRESULT hr = pDevice_->CreateTexture2D(&desc, nullptr, &pDepthStencilBuffer_);
     if (FAILED(hr))
     {
-        PrintHRESULT(hr);
+        PrintHRESULT(pDevice_, hr);
         LogErr(LOG, "can't create a depth stencil buffer");
     }
 } 
@@ -837,7 +808,7 @@ void D3DClass::InitDepthStencilView()
     HRESULT hr = pDevice_->CreateDepthStencilView(pDepthStencilBuffer_, &dsvDesc, &pDepthStencilView_);
     if (FAILED(hr))
     {
-        PrintHRESULT(hr);
+        PrintHRESULT(pDevice_, hr);
         LogErr(LOG, "can't create a depth stencil view");
     }
 }
@@ -861,7 +832,7 @@ void D3DClass::InitDepthStencilSRV(const UINT mipLevels)
     HRESULT hr = pDevice_->CreateShaderResourceView(pDepthStencilBuffer_, &srvDesc, &pDepthSRV_);
     if (FAILED(hr))
     {
-        PrintHRESULT(hr);
+        PrintHRESULT(pDevice_, hr);
         LogErr(LOG, "can't create a shader resource view for depth buffer");
     }
 }
@@ -892,7 +863,7 @@ void D3DClass::InitDepthResolvedTexture(
     hr = pDevice_->CreateTexture2D(&texDesc, nullptr, &pResolvedDepthTex_);
     if (FAILED(hr))
     {
-        PrintHRESULT(hr);
+        PrintHRESULT(pDevice_, hr);
         LogErr(LOG, "can't create a resolved depth texture");
         return;
     }
@@ -906,7 +877,7 @@ void D3DClass::InitDepthResolvedTexture(
     hr = pDevice_->CreateShaderResourceView(pResolvedDepthTex_, &srvDesc, &pResolvedDepthSRV_);
     if (FAILED(hr))
     {
-        PrintHRESULT(hr);
+        PrintHRESULT(pDevice_, hr);
         LogErr(LOG, "can't create a resolved depth shader resource view");
         return;
     }
@@ -950,7 +921,7 @@ void D3DClass::InitDepthPrepassTargets(
     HRESULT hr = pDevice_->CreateTexture2D(&desc, nullptr, &pNormalDepthTex_);
     if (FAILED(hr))
     {
-        PrintHRESULT(hr);
+        PrintHRESULT(pDevice_, hr);
         Shutdown();
         LogFatal(LOG, "can't create the normal/depth texture");
     }
@@ -966,7 +937,7 @@ void D3DClass::InitDepthPrepassTargets(
     hr = pDevice_->CreateRenderTargetView(pNormalDepthTex_, &rtvDesc, &pNormalDepthRTV_);
     if (FAILED(hr))
     {
-        PrintHRESULT(hr);
+        PrintHRESULT(pDevice_, hr);
         Shutdown();
         LogFatal(LOG, "can't create render target (RTV) for normal/depth");
     }
@@ -985,7 +956,7 @@ void D3DClass::InitDepthPrepassTargets(
     hr = pDevice_->CreateShaderResourceView(pNormalDepthTex_, &srvDesc, &pNormalDepthSRV_);
     if (FAILED(hr))
     {
-        PrintHRESULT(hr);
+        PrintHRESULT(pDevice_, hr);
         Shutdown();
         LogFatal(LOG, "can't create shader resource view (SRV) for normal/depth");
     }
@@ -1011,8 +982,6 @@ void D3DClass::SetupViewportParams(
     const float topLeftY)
 {
     viewport_ = { topLeftX, topLeftY, width, height, minDepth, maxDepth };
-
-    pContext_->RSSetViewports(1, &viewport_); // bind the viewport
 }
 
 //---------------------------------------------------------
@@ -1047,14 +1016,14 @@ bool D3DClass::ToggleFullscreen(HWND hwnd, bool bFullscreen)
             hr = pSwapChain_->ResizeTarget(&mode);
             if (FAILED(hr))
             {
-                PrintHRESULT(hr);
+                PrintHRESULT(pDevice_, hr);
                 throw EngineException("can't resize a target during switching of the fullscreen mode");
             }
 
             hr = pSwapChain_->SetFullscreenState(TRUE, nullptr);
             if (FAILED(hr))
             {
-                PrintHRESULT(hr);
+                PrintHRESULT(pDevice_, hr);
                 throw EngineException("can't setup a full screen state for the swap chain (to fullscreen)");
             }
         }
@@ -1073,14 +1042,14 @@ bool D3DClass::ToggleFullscreen(HWND hwnd, bool bFullscreen)
             hr= pSwapChain_->SetFullscreenState(FALSE, nullptr);
             if (FAILED(hr))
             {
-                PrintHRESULT(hr);
+                PrintHRESULT(pDevice_, hr);
                 throw EngineException("can't setup a full screen state for the swap chain (to windowed)");
             }
 
             hr = pSwapChain_->ResizeTarget(&mode);
             if (FAILED(hr))
             {
-                PrintHRESULT(hr);
+                PrintHRESULT(pDevice_, hr);
                 throw EngineException("can't resize a target during switching of the windowed mode");
             }
         }

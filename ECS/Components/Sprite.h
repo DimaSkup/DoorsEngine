@@ -22,11 +22,12 @@ namespace ECS
 
 struct SpriteData
 {
-    TexID  textureId = 0;
-    uint16 left      = 0;       // left edge
-    uint16 top       = 0;       // top edge
-    uint16 width     = 100;
-    uint16 height    = 100;
+    TexID  texId        = 0;
+    float  translucency = 1.0f;    // 1 - full opaque, 0 - full transparent
+    uint16 left         = 0;       // left edge on screen
+    uint16 top          = 0;       // top edge on screen
+    uint16 width        = 100;     // width and height on screen
+    uint16 height       = 100;
 };
 
 //---------------------------------------------------------

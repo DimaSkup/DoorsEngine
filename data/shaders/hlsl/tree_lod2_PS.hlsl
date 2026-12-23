@@ -1,11 +1,7 @@
-#include "LightHelper.hlsli"
-#include "const_buffers/cbps_per_frame.hlsli"
-#include "const_buffers/cbps_rare_changed.hlsli"
+#include "helpers/light.hlsli"
+#include "const_buffers/cb_per_frame.hlsli"
 #include "const_buffers/cb_camera.hlsli"
 #include "const_buffers/cb_weather.hlsli"
-#include "const_buffers/cbps_post_fx2.hlsli"
-#include "helpers/noise_rand.hlsli"
-#include "const_buffers/post_fx_params_enum.hlsli"
 
 
 //---------------------------
@@ -84,11 +80,11 @@ float4 PS(PS_IN pin) : SV_TARGET
     // ---------------------  FOG  ----------------------
     if (gFogEnabled)
     {
-		float fogLerp = saturate((distToEye - gFogStart) / gFogRange);
+        float fogLerp = saturate((distToEye - gFogStart) * rcp(gFogRange));
 
 		// blend the fog color and the lit color
 		litColor = lerp(litColor, float4(pin.fogColor, 1.0), fogLerp);
     }
 
-    return litColor;
+    return saturate(litColor);
 }

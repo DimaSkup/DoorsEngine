@@ -2,7 +2,7 @@
 // Filename:  wireframeVS.hlsl
 // Desc:      vertex shader for rendering wireframes
 //==================================================================================
-#include "const_buffers/cb_view_proj.hlsli"
+#include "const_buffers/cb_camera.hlsli"
 
 
 //---------------------------

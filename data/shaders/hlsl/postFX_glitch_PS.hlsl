@@ -1,10 +1,11 @@
 //==================================================================================
 // Desc:  a pixel shader for a "glitch" post effect
 //==================================================================================
-#include "const_buffers/cb_time.hlsli"
-#include "const_buffers/cbps_post_fx2.hlsli"
-#include "helpers/noise_rand.hlsli"
+#include "const_buffers/cb_per_frame.hlsli"
+#include "const_buffers/cb_post_fx2.hlsli"
 #include "const_buffers/post_fx_params_enum.hlsli"
+#include "helpers/noise_rand.hlsli"
+
 
 //---------------------------
 // GLOBALS
@@ -39,9 +40,9 @@ float4 PS(PS_IN pin) : SV_Target
 
 	
 	// --- 1. Basic glitch blocks ---
-	float block    = blockSize * (0.5 + 0.5 * sin(gGameTime * speed * 2.0));
-	float2 blockUV = floor(uv / block) * block;
-	float noise    = rand(blockUV + floor(gGameTime * speed));
+	float  block   = blockSize * (0.5 + 0.5 * sin(gGameTime * speed * 2.0));
+    float2 blockUV = floor(uv * rcp(block)) * block;
+	float  noise   = rand(blockUV + floor(gGameTime * speed));
 	
 	// create horizontal tearing based on noise threshold
 	float glitchLine = step(0.8, noise) * (rand(float2(noise, gGameTime)) - 0.5) * 2.0;
@@ -77,5 +78,6 @@ float4 PS(PS_IN pin) : SV_Target
 	color += flicker;
 	
 	
-	return float4(saturate(color), 1.0);
+    return saturate(float4(color, 1.0));
+
 }

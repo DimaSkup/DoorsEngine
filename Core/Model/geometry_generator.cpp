@@ -8,7 +8,7 @@
 #include "geometry_generator.h"
 
 #include "../Model/model_math.h"
-#include "../Render/Color.h"
+#include <color.h>
 
 #pragma warning (disable : 4996)
 
@@ -491,12 +491,12 @@ void BuildSkySphereVertices(
         // make vertices for the current ring
         for (int j = 0; j <= sliceCount; ++j)
         {
-            vertices[vIdx++] = XMFLOAT3(r * thetaCosines[j], y, r * thetaSines[j]);
+            vertices[vIdx++].pos = XMFLOAT3(r * thetaCosines[j], y, r * thetaSines[j]);
         }
     }
 
     // make the lowest vertex of the sphere
-    vertices[vIdx++].position = { 0, -radius, 0 };
+    vertices[vIdx++].pos = { 0, -radius, 0 };
 }
 
 //---------------------------------------------------------
@@ -1453,7 +1453,7 @@ void GeometryGenerator::GenerateGeosphere(
         XMStoreFloat3(&pos, DirectX::XMVectorScale(n, radius));
 
         // derive texture coordinates from spherical coordinates
-        const float theta = MathHelper::AngleFromXY(pos.x, pos.z);
+        const float theta = Math::AngleFromXY(pos.x, pos.z);
         const float phi = acosf(pos.y * invRadius);
 
         vertices[i].tex.x = theta * DirectX::XM_1DIV2PI;

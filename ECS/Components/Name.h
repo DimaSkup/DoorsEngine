@@ -18,14 +18,16 @@ struct Name
     Name()
     {
         // add invalid data; this data is returned when we ask for wrong entity
-        ids_.push_back(INVALID_ENTT_ID);
-        names_.push_back("invalid");
+        ids.push_back(INVALID_ENTT_ID);
+        names.push_back(EnttName());
+        char* name = names.back().name;
+        snprintf(name, MAX_LEN_ENTT_NAME, "invalid");
     }
 
 	// both vectors have the same length because 
 	// there is one to one records ['entity_id' => 'entity_name']
-	cvector<EntityID> ids_;
-	cvector<std::string> names_;
+	cvector<EntityID> ids;
+	cvector<EnttName> names;
 };
 
 }

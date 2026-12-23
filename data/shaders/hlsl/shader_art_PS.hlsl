@@ -1,4 +1,4 @@
-#include "const_buffers/cb_time.hlsli"
+#include "const_buffers/cb_per_frame.hlsli"
 
 //---------------------------
 // GLOBALS
@@ -46,26 +46,25 @@ float4 PS(PS_IN pin) : SV_TARGET
 	for (float i = 0.0; i < 4.0; i++)
 	{
 		uv = frac(uv * 1.5) - 0.5;
-			
-		float dist = length(uv) * exp(-length(uv0));
 
-
+        const float lenUV0 = length(uv0);
+        float dist = length(uv) * exp(-lenUV0);
 
 		float3 a = float3(0.5, 0.5, 0.5);
 		float3 b = float3(0.5, 0.5, 0.5);
 		float3 c = float3(1.0, 1.0, 1.0);
 		float3 d = float3(0.263, 0.416, 0.557);
 
-		float3 col = palette(length(uv0) + gGameTime*0.4 + i*0.4, a, b, c, d);
+        float3 col = palette(lenUV0 + gGameTime * 0.4 + i * 0.4, a, b, c, d);
 
-		dist = sin(dist*8 + gGameTime) / 8;
+		dist = sin(dist*8 + gGameTime) * 0.125;
 		dist = abs(dist);
 		
 		// increase the contrast
-		dist = pow(0.01 / dist, 1.2);
+        dist = pow(abs(0.01 * rcp(dist)), 1.2);
 
 		finalColor += col * dist;
 	}
 
-    return float4(finalColor, 1.0);
+    return saturate(float4(finalColor, 1.0));
 }

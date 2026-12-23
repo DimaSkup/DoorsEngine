@@ -5,7 +5,7 @@
 #ifndef CB_WEATHER_HLSLI
 #define CB_WEATHER_HLSLI
 
-cbuffer cbWeather : register(b12)
+cbuffer cbWeather : register(b8)
 {
     float3 gWindDir;
     float  gWindSpeed;

@@ -1,7 +1,7 @@
 //==================================================================================
 // Desc:  a pixel shader for a color split (chromatic aberration - strong) post effect
 //==================================================================================
-#include "const_buffers/cbps_post_fx2.hlsli"
+#include "const_buffers/cb_post_fx2.hlsli"
 #include "const_buffers/post_fx_params_enum.hlsli"
 
 //---------------------------
@@ -70,7 +70,7 @@ float4 PS(PS_IN pin) : SV_Target
     // direction from center, normalized
     float2 dir  = uv - float2(cx, cy);
     float  dist = length(dir);   // 0..~0.707 for corners if center=(0.5,0.5)
-    float2 dirN = (dist > 1e-6) ? (dir / dist) : float2(0,0);
+    float2 dirN = (dist > 1e-6) ? (dir * rcp(dist)) : float2(0, 0);
 
     // radial-based displacement magnitude
     // stronger at edges. Tweak intensity and radialPower for look

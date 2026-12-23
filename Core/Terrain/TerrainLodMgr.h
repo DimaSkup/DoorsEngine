@@ -42,7 +42,7 @@ public:
     TerrainLodMgr();
     ~TerrainLodMgr() { Release(); }
 
-    int  Init(const int patchSize, const int numPatchesPerSide);
+    int  Init(const int patchSize, const int numPatchesPerSide, const float farZ);
     void Release();
 
     void Update(

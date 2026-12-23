@@ -31,7 +31,7 @@ public:
     int         GetInt   (const char* key) const;
     float       GetFloat (const char* key) const;
     bool        GetBool  (const char* key) const;
-    const char* GetString(const char* key) const;
+    const char* GetStr   (const char* key) const;
 
     // for string source type we use this function for updating some setting by a key
     void UpdateSettingByKey(const char* key, const std::string & src);
@@ -60,7 +60,7 @@ void EngineConfigs::UpdateSettingByKey(const char* key, T val)
 
     if (!settingsList_.contains(key))
     {
-        LogErr(LOG, "there is no such a key in settings: %s", key);
+        LogErr(LOG, "there is no such a key in configs: %s", key);
         return;
     }
 
@@ -77,7 +77,7 @@ void EngineConfigs::UpdateSettingByKey(const char* key, T val)
     else
     {
         const char* typeName = typeid(T).name();
-        LogErr(LOG, "failed to set key (%s): wrong source type: %s", key, typeName);
+        LogErr(LOG, "failed to set key (%s): wrong input value type: %s", key, typeName);
     }
 }
 

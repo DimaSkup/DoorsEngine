@@ -16,7 +16,7 @@
 #pragma once
 
 #include <types.h>
-#include <Mesh/vertex_buffer.h>
+#include "../Mesh/vertex_buffer.h"
 #include <cvector.h>
 #include <DirectXMath.h>
 
@@ -95,8 +95,8 @@ struct AnimationClip
 
     void Interpolate(const float t, cvector<DirectX::XMMATRIX>& boneTransforms) const;
 
-    uint                   id = 0;
-
+    AnimationID            id = 0;
+   
     //float                  startTime = FLT_MAX;
     //float                  endTime   = 0;
     float                  framerate = 0;         // num frames per second
@@ -128,10 +128,13 @@ public:
 
     int                  AddAnimation           (const char* animName);
     int                  GetAnimationIdx        (const char* animName) const;
+    AnimationID          GetAnimationId         (const char* animName) const;
+
     AnimationClip&       GetAnimation           (const int animIdx);
     const AnimationClip& GetAnimation           (const int animIdx) const;
     const char*          GetAnimationName       (const int animIdx) const;
     void                 SetAnimationName       (const int animIdx, const char* newName);
+
 
     float                GetAnimationStartTime  (const int animIdx) const;
     float                GetAnimationEndTime    (const int animIdx) const;
@@ -139,21 +142,14 @@ public:
     int                  AddBone                (const char* name);
     int                  GetBoneIdByName        (const char* name);
     void                 SetBoneNameById        (const int id, const char* name);
-    
 
-#if 0
-    void Set(
-        const cvector<int>& boneHierarchy,
-        const cvector<DirectX::XMMATRIX>& boneOffsets,
-        const cvector<AnimationName>& names,
-        const cvector<AnimationClip>& animations);
-#endif
+    UINT                 GetVertexStride() const { return bonesVB_.GetStride(); }
+
 
     void GetFinalTransforms(
         const AnimationID animId,
         const float timePos,
         cvector<DirectX::XMMATRIX>& outFinalTransforms);
-
 
     // for debug
     void DumpAnimations()  const;

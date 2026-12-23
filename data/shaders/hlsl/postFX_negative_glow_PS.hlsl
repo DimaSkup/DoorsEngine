@@ -1,7 +1,7 @@
 //==================================================================================
 // Desc:  a pixel shader for a negative glow (inverted bloom) post effect
 //==================================================================================
-#include "const_buffers/cbps_post_fx2.hlsli"
+#include "const_buffers/cb_post_fx2.hlsli"
 #include "const_buffers/post_fx_params_enum.hlsli"
 
 //---------------------------
@@ -70,5 +70,6 @@ float4 PS(PS_IN pin) : SV_Target
 	const float3 glowMask = smoothstep(threshold, 1.0, invGlow);
 	const float3 result = color + glow * glowMask * strength;
 	
-	return float4(saturate(result), 1.0);
+    return saturate(float4(result, 1.0));
+
 }

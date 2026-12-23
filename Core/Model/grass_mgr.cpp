@@ -17,9 +17,8 @@
 #include "grass_mgr.h"
 #include <Render/d3dclass.h>
 #include <Render/CRender.h>
-#include <geometry/frustum.h>
-
-#include <Timers/game_timer.h>
+#include <math/frustum.h>
+#include <math/random.h>
 
 #include <Mesh/material_mgr.h>
 #include <Model/model_mgr.h>
@@ -55,7 +54,6 @@ void CheckInitParams        (const GrassFieldInitParams& params);
 void CalcFieldXZBoundings   (GrassField& field, const GrassFieldInitParams& params);
 void CreateCells            (GrassField& field, const GrassFieldInitParams& params);
 void GenGrassRandPositions  (GrassField& field, cvector<GrassInstance>& outGrass);
-void GenGrassRandPositions2 (GrassField& field, cvector<GrassInstance>& outGrass);
 void CalcFieldYBoundings    (GrassField& field);
 void InitBuffers            (GrassField& field);
 
@@ -65,7 +63,7 @@ void InitBuffers            (GrassField& field);
 //---------------------------------------------------------
 bool GrassMgr::AddGrassField(const GrassFieldInitParams& params)
 {
-    TimePoint start = GetTimePoint();
+    TimePoint start = g_Timer.GetTimePoint();
 
     CheckInitParams(params);
 
@@ -109,15 +107,15 @@ bool GrassMgr::AddGrassField(const GrassFieldInitParams& params)
 
     CalcFieldXZBoundings(field, params);
 
-    const TimePoint startCellsGen = GetTimePoint();
+    const TimePoint startCellsGen = g_Timer.GetTimePoint();
     CreateCells(field, params);
-    s_TimeStats.timeCellsGen = GetTimePoint() - startCellsGen;
+    s_TimeStats.timeCellsGen = g_Timer.GetTimePoint() - startCellsGen;
 
     CalcFieldYBoundings(field);
 
     InitBuffers(field);
 
-    s_TimeStats.fullTime = GetTimePoint() - start;
+    s_TimeStats.fullTime = g_Timer.GetTimePoint() - start;
 
     // print time statistic for this field
     SetConsoleColor(MAGENTA);
@@ -148,18 +146,17 @@ void CheckInitParams(const GrassFieldInitParams& params)
 {
     const int numChannels = params.texSlots;
 
-    assert(!StrHelper::IsEmpty(params.name));
-    assert(!StrHelper::IsEmpty(params.materialName));
+    assert(!IsStrEmpty(params.name));
+    assert(!IsStrEmpty(params.materialName));
 
-    assert(!StrHelper::IsEmpty(params.densityMaskRGB));
-    assert(!StrHelper::IsEmpty(params.densityMaskAlpha));
+    assert(!IsStrEmpty(params.densityMaskRGB));
+    assert(!IsStrEmpty(params.densityMaskAlpha));
 
-    assert(!StrHelper::IsEmpty(params.modelNames[0]));
-    assert(!StrHelper::IsEmpty(params.modelNames[1]));
-    assert(!StrHelper::IsEmpty(params.modelNames[2]));
-    assert(!StrHelper::IsEmpty(params.modelNames[3]));
+    assert(!IsStrEmpty(params.modelNames[0]));
+    assert(!IsStrEmpty(params.modelNames[1]));
+    assert(!IsStrEmpty(params.modelNames[2]));
+    assert(!IsStrEmpty(params.modelNames[3]));
 
-  
     assert(strlen(params.name) < MAX_LEN_MODEL_NAME);
     assert(sizeof(params.densityMaskRGB)   == sizeof(GrassField::densityMaskRGB));
     assert(sizeof(params.densityMaskAlpha) == sizeof(GrassField::densityMaskAlpha));
@@ -199,7 +196,6 @@ void CheckInitParams(const GrassFieldInitParams& params)
     assert(params.channelProbability[2] >= 0.0f);
     assert(params.channelProbability[3] >= 0.0f);
 }
-
 
 //---------------------------------------------------------
 // Desc:  compute world axis-aligned bounding box of the grass field
@@ -368,76 +364,6 @@ void CalcNumInstancesPerChannel(GrassField& field)
 }
 
 //---------------------------------------------------------
-// Desc:  check if our density maps are valid
-//---------------------------------------------------------
-bool CheckDensityMap(const Image& map, const GrassField& field)
-{
-    // check channels number
-    const uint numChannelsInMap = map.GetBPP() >> 3;
-
-    if (numChannelsInMap < field.numChannels)
-    {
-        LogErr(LOG, "number of channels in density map < number of channels in grass field (%u < %u)", numChannelsInMap, field.numChannels);
-        return false;
-    }
-
-
-    // check if we have at least one non-zero value for each channel
-    const uint w = map.GetWidth();
-    const uint h = map.GetHeight();
-    const uint8* pixels = map.GetPixels();
-
-  
-    if (numChannelsInMap == 4)
-    {
-        bool hasR = false;
-        bool hasG = false;
-        bool hasB = false;
-        bool hasA = false;
-
-        for (uint x = 0; x < w; ++x)
-        {
-            for (uint y = 0; y < h; ++y)
-            {
-                uint8 r, g, b, a;
-                map.GetPixelColor(x, y, r, g, b, a);
-
-                hasR |= (r > 0);
-                hasG |= (g > 0);
-                hasB |= (b > 0);
-                hasA |= (a > 0);
-            }
-        }
-
-        if (field.numInstPerChannel[0] > 0 && !hasR)
-        {
-            LogErr(LOG, "you have grass instances (%u) for channel R, but there is no place in density map to put it!", field.numInstPerChannel[0]);
-            return false;
-        }
-
-        if (field.numInstPerChannel[1] > 0 && !hasG)
-        {
-            LogErr(LOG, "you have grass instances (%u) for channel G, but there is no place in density map to put it!", field.numInstPerChannel[1]);
-            return false;
-        }
-
-        if (field.numInstPerChannel[2] > 0 && !hasB)
-        {
-            LogErr(LOG, "you have grass instances (%u) for channel B, but there is no place in density map to put it!", field.numInstPerChannel[2]);
-            return false;
-        }
-
-        if (field.numInstPerChannel[3] > 0 && !hasA)
-        {
-            LogErr(LOG, "you have grass instances (%u) for channel A, but there is no place in density map to put it!", field.numInstPerChannel[3]);
-            return false;
-        }
-    }
-
-    return true;
-}
-
-//---------------------------------------------------------
 //---------------------------------------------------------
 void GenerateGrassInstances(GrassField& field, cvector<GrassInstance>& outGrass)
 {
@@ -454,11 +380,9 @@ void GenerateGrassInstances(GrassField& field, cvector<GrassInstance>& outGrass)
 
     for (int ch = 0; ch < field.numChannels; ++ch)
     {
-        bool bGeneratedModel = field.bGeneratedModel[ch];
-
         // if a model for this channel is generated we need to setup
         // for each instance its row and column on texture atlas
-        if (bGeneratedModel)
+        if (field.bGeneratedModel[ch])
         {
             // setup each instance related to current channel
             for (uint32 i = 0; i < field.numInstPerChannel[ch]; ++i)
@@ -515,6 +439,7 @@ void GenerateGrassInstances(GrassField& field, cvector<GrassInstance>& outGrass)
 }
 
 //---------------------------------------------------------
+// generate a random position for each grass instances within the grass field boundaries
 //---------------------------------------------------------
 void GenGrassRandPositions(GrassField& field, cvector<GrassInstance>& outGrass)
 {
@@ -529,7 +454,7 @@ void GenGrassRandPositions(GrassField& field, cvector<GrassInstance>& outGrass)
 
     if (!densityMapRGB.IsLoaded())
     {
-        LogErr(LOG, "can't initialize density map for grass field: %s", field.name);
+        LogErr(LOG, "can't init density map for grass field: %s", field.name);
         return;
     }
 
@@ -552,14 +477,6 @@ void GenGrassRandPositions(GrassField& field, cvector<GrassInstance>& outGrass)
         }
     }
 
-#if 0
-    if (!CheckDensityMap(densityMap, field))
-    {
-        LogErr(LOG, "can't generate grass instances");
-        return;
-    }
-#endif
-
     // density map per channel
     densityMaps[0] = &densityMapRGB;
     densityMaps[1] = &densityMapRGB;
@@ -572,227 +489,60 @@ void GenGrassRandPositions(GrassField& field, cvector<GrassInstance>& outGrass)
     uint32 grassIdx = 0;
     outGrass.resize(field.grassCount);
 
-    TimePoint start = GetTimePoint();
+    TimePoint start = g_Timer.GetTimePoint();
 
-    int numAllAttempts = 0;
-    int numWasted = 0;
-
-    for (int ch = 0; ch < field.numChannels; ++ch)
+    for (uint ch = 0; ch < field.numChannels; ++ch)
     {
         // each channel has its own density map
         const Image& densityMap = *densityMaps[ch];
 
-        const uint densityMapWidth  = densityMap.GetWidth();
-        const uint densityMapHeight = densityMap.GetHeight();
+        const uint8* pixels      = densityMap.GetPixels();
+        const uint   mapWidth    = densityMap.GetWidth();
+        const uint   mapHeight   = densityMap.GetHeight();
+        const float  fMapWidth   = (float)mapWidth;
+        const float  fMapHeight  = (float)mapHeight;
+        const uint   pixelStride = densityMap.GetBPP() / 8;
 
         for (uint i = 0; i < field.numInstPerChannel[ch]; ++i)
         {
-            Vec3 pos;
+            Vec3& pos = outGrass[grassIdx++].pos;
             uint8 density = 0;
+            const uint8 randDensity = RandUint(1, 255);
 
             // if we need to regenerate position for this instance
-            while (density < RandUint(1, 255))
+            while (density < randDensity || (density == 0))
             {
                 // random horizontal position
                 pos.x = RandF(field.worldBox.x0 + 0.1f, field.worldBox.x1 - 0.1f);
                 pos.z = RandF(field.worldBox.z0 + 0.1f, field.worldBox.z1 - 0.1f);
 
                 // calc pixel coord for density map
-                const float x = (pos.x - field.worldBox.x0) * worldBoxInvDX;
-                const float y = 1.0f - (pos.z - field.worldBox.z0) * worldBoxInvDZ;  // flip vertically texture coord
+                const float tx = (pos.x - field.worldBox.x0) * worldBoxInvDX;
 
-                const uint px = (uint)(x * densityMapWidth);
-                const uint py = (uint)(y * densityMapHeight);
+                // flip vertically
+                const float ty = 1.0f - ((pos.z - field.worldBox.z0) * worldBoxInvDZ);
 
-                // get density value according to the current grass field's channel
-                if (ch == 0)        density = densityMap.GetPixelRed(px, py);
-                else if (ch == 1)   density = densityMap.GetPixelGreen(px, py);
-                else if (ch == 2)   density = densityMap.GetPixelBlue(px, py);
-                else if (ch == 3)   density = densityMap.GetPixelGray(px, py);
+                const uint px = (uint)(tx * fMapWidth);
+                const uint py = (uint)(ty * fMapHeight);
 
-                numAllAttempts++;
-                numWasted++;
+                // get density value at this pos and for this channel
+                density = pixels[(py * mapWidth + px) * pixelStride + ch];
             }
 
-            numWasted--;
-
-            // get instance height according to terrain
+            // get an instance height according to terrain's
             pos.y = terrain.GetScaledInterpolatedHeightAtPoint(pos.x, pos.z);
 
             assert(pos.x >= 0);
             assert(pos.y >= 0);
             assert(pos.z >= 0);
-
-            outGrass[grassIdx++].pos = pos;
         }
     }
 
-    s_TimeStats.timeGenPositions = GetTimePoint() - start;
-
-    LogMsg(LOG, "grass stats:  %d / %d", numWasted, numAllAttempts);
-    LogMsg(LOG, "percent wasted: %d", (int)((float)numWasted / (float)numAllAttempts * 100.0f));
-}
-
-struct Rect2d
-{
-    float minX, maxX;
-    float minZ, maxZ;
-};
-
-//---------------------------------------------------------
-// Desc:  get available positions for channel
-//        (for each density value [0-255], 0-low, 255-high density)
-// Args:  channel      - index of current grass channel
-//        outPositions - available positions per each density value
-//        densityMap   - texture with encoded density values
-//        fieldMinP    - minimal point for curr field boundaries
-//        fieldMaxP    - maximal point for curr field boundaries
-//---------------------------------------------------------
-void GetAvailPosForChannel(
-    const int channel,
-    cvector<Rect2d>* outPositions,
-    const Image& densityMap,
-    const Vec3& fieldMinP,
-    const Vec3& fieldMaxP)
-{
-    assert(channel >= 0 && channel <= 3);
-    assert(outPositions);
-    assert(densityMap.IsLoaded());
-
-    const float fieldSizeX = fieldMaxP.x - fieldMinP.x;
-    const float fieldSizeZ = fieldMaxP.z - fieldMinP.z;
-
-    const uint8* pixels      = densityMap.GetPixels();
-    const uint   width       = densityMap.GetWidth();
-    const uint   height      = densityMap.GetHeight();
-    //const uint   numPixels   = width * height;
-    const uint   pixelStride = densityMap.GetBPP() / 8;
-
-    // calc how many space in world is covered by a single pixel from density map
-    const float densityMapCellWidth  = fieldSizeX / (float)width;
-    const float densityMapCellHeight = fieldSizeZ / (float)height;
-
-    for (uint y = 0; y < height; ++y)
-    {
-        for (uint x = 0; x < width; ++x)
-        {
-            uint8 density = pixels[(y * width + x) * pixelStride + channel];
-
-            // no intensity for this channel on density map - no grass here
-            if (density == 0)
-                continue;
-
-            // calc "world position" for this density pixel
-            Rect2d densityCellPos;
-            densityCellPos.minX = densityMapCellWidth * (float)x + fieldMinP.x;
-            densityCellPos.maxX = densityCellPos.minX + densityMapCellWidth;
-            densityCellPos.minZ = densityMapCellHeight * (float)y + fieldMinP.z;
-            densityCellPos.maxZ = densityCellPos.minZ + densityMapCellHeight;
-
-            assert(densityCellPos.minX >= fieldMinP.x);
-            assert(densityCellPos.maxX <= fieldMaxP.x);
-            assert(densityCellPos.minZ >= fieldMinP.z);
-            assert(densityCellPos.maxZ <= fieldMaxP.z);
-
-            outPositions[density].push_back(densityCellPos);
-        }
-    }
+    s_TimeStats.timeGenPositions = g_Timer.GetTimePoint() - start;
 }
 
 //---------------------------------------------------------
-//---------------------------------------------------------
-void GenGrassRandPositions2(GrassField& field, cvector<GrassInstance>& outGrass)
-{
-    const Terrain& terrain = g_ModelMgr.GetTerrain();
-    const float terrainLen = (float)terrain.GetTerrainLength();
-
-    Image densityMapRGB;
-    Image densityMapAlpha;
-    Image* densityMaps[NUM_GRASS_CHANNELS]{ nullptr };
-
-    // density map per channel
-    densityMaps[0] = &densityMapRGB;
-    densityMaps[1] = &densityMapRGB;
-    densityMaps[2] = &densityMapRGB;
-    densityMaps[3] = &densityMapAlpha;
-
-    //
-    // load density maps for this grass field
-    //
-    densityMapRGB.LoadRgbBMP(field.densityMaskRGB);
-
-    if (!densityMapRGB.IsLoaded())
-    {
-        LogErr(LOG, "can't initialize density map (RGB) for grass field: %s", field.name);
-        return;
-    }
-
-    // load a density map for field's alpha channel if need
-    if (field.numChannels == 4)
-    {
-        densityMapAlpha.LoadGrayscaleBMP(field.densityMaskAlpha);
-
-        if (!densityMapAlpha.IsLoaded())
-        {
-            LogErr(LOG, "can't load density map (alpha) for grass field: %s", field.name);
-            return;
-        }
-
-        if ((densityMapAlpha.GetWidth()  != densityMapRGB.GetWidth()) ||
-            (densityMapAlpha.GetHeight() != densityMapRGB.GetHeight()))
-        {
-            LogErr(LOG, "density maps (both RGB and alpha) must have the same dimensions for grass field: %s", field.name);
-            return;
-        }
-    }
-
-    uint grassIdx = 0;
-    TimePoint start = GetTimePoint();
-   
-    constexpr int NUM_DENSITIES = 256;
-    cvector<Rect2d> densityMapCells[NUM_DENSITIES];
-
-    const Vec3 fieldMinP = field.worldBox.MinPoint();
-    const Vec3 fieldMaxP = field.worldBox.MaxPoint();
-
-    for (int ch = 0; ch < field.numChannels; ++ch)
-    {
-        // get available positions for channel
-        // (for each density value [0-255], 0-low, 255-high density)
-        GetAvailPosForChannel(ch, densityMapCells, *densityMaps[ch], fieldMinP, fieldMaxP);
-
-        // generate pos for each grass instance of this channel
-        for (uint i = 0; i < field.numInstPerChannel[ch]; ++i)
-        {
-            const uint8            density        = RandUint(1, 255);
-            const cvector<Rect2d>& densityCells   = densityMapCells[density];
-            const uint             densityCellIdx = RandUint(0, (UINT)(densityCells.size()-1));
-            const Rect2d&          densityCell    = densityCells[densityCellIdx];
-
-            // gen rand pos within density cell
-            Vec3& pos = outGrass[grassIdx++].pos;
-            pos.x = RandF(densityCell.minX, densityCell.maxX);
-            pos.z = RandF(densityCell.minZ, densityCell.maxZ);
-            pos.y = terrain.GetScaledInterpolatedHeightAtPoint(pos.x, pos.z);
-
-            assert(pos.x >= fieldMinP.x);
-            assert(pos.y >= fieldMinP.y);
-            assert(pos.z >= fieldMinP.z);
-
-            assert(pos.x <= fieldMaxP.x);
-            assert(pos.z <= fieldMaxP.z);
-        }
-
-        // clear before handling the next channel
-        for (int i = 0; i < NUM_DENSITIES; ++i)
-            densityMapCells[i].clear();
-    }
-
-    s_TimeStats.timeGenPositions = GetTimePoint() - start;
-}
-
-//---------------------------------------------------------
-// group grass instances into its cells
+// split individual grass instances into its cells
 //---------------------------------------------------------
 void GroupGrassInstancesByCells(GrassField& field, const cvector<GrassInstance>& grassInstances)
 {
@@ -804,41 +554,6 @@ void GroupGrassInstancesByCells(GrassField& field, const cvector<GrassInstance>&
     for (GrassCell& cell : field.cells)
         cell.grassInstances.clear();
 
-#if 0
-    for (const GrassInstance& grass : grassInstances)
-    {
-        // if we need to switch to the next channel
-        if (idx >= field.numInstPerChannel[channel])
-        {
-            idx = 0;
-            channel++;
-            assert(channel < field.numChannels);
-        }
-
-        const Vec3& p = grass.pos;
-
-        for (index cellIdx = 0; cellIdx < numCells; ++cellIdx)
-        {
-            const Rect3d& box = field.cellsWorldBoxes[cellIdx];
-
-            const bool bInBox = (p.x >= box.x0) && (p.x <= box.x1) &&
-                                (p.z >= box.z0) && (p.z <= box.z1);
-
-            if (!bInBox)
-                continue;
-
-           
-            // bind instance to cell
-            field.cells[cellIdx].grassInstances.push_back(grass);
-            field.cells[cellIdx].channelInstanceCount[channel]++;
-
-            cellIdx = numCells;
-        }
-
-        idx++;
-    }
-
-#else
     const uint32 grassStartIdxs[4] = {
         0,
         grassStartIdxs[0] + field.numInstPerChannel[0],
@@ -867,7 +582,9 @@ void GroupGrassInstancesByCells(GrassField& field, const cvector<GrassInstance>&
     float groupSizeX = field.worldBox.SizeX() / (float)numGroupsByX;
     float groupSizeZ = field.worldBox.SizeZ() / (float)numGroupsByZ;
 
-    // calc boundings for each group
+    //
+    // calc boundings for each cells group
+    //
     for (int row = 0; row < numGroupsByZ; ++row)
     {
         for (int col = 0; col < numGroupsByX; ++col)
@@ -882,7 +599,9 @@ void GroupGrassInstancesByCells(GrassField& field, const cvector<GrassInstance>&
         }
     }
 
+    //
     // group cells by its positions
+    //
     for (index cellIdx = 0; cellIdx < numCells; ++cellIdx)
     {
         const Rect3d& cellBox = field.cellsWorldBoxes[cellIdx];
@@ -901,6 +620,7 @@ void GroupGrassInstancesByCells(GrassField& field, const cvector<GrassInstance>&
         }
     }
 
+    // check yourself
     const size numCellsPerGroup = field.cells.size() / numGroups;
     for (int groupIdx = 0; groupIdx < numGroups; ++groupIdx)
     {
@@ -908,6 +628,9 @@ void GroupGrassInstancesByCells(GrassField& field, const cvector<GrassInstance>&
     }
 
 
+    //
+    // split grass instances between cells
+    //
     for (int ch = 0; ch < field.numChannels; ++ch)
     {
         const uint32 idxOffset = grassStartIdxs[ch];
@@ -955,7 +678,6 @@ void GroupGrassInstancesByCells(GrassField& field, const cvector<GrassInstance>&
         }
     }
    
-#endif
 
     // setup instances start index of each channel
     for (GrassCell& cell : field.cells)
@@ -965,8 +687,8 @@ void GroupGrassInstancesByCells(GrassField& field, const cvector<GrassInstance>&
     {
         for (GrassCell& cell : field.cells)
         {
-            uint32 prevStart = cell.channelStart[ch - 1];
-            uint32 prevCount = cell.channelInstanceCount[ch - 1];
+            const uint32 prevStart = cell.channelStart[ch - 1];
+            const uint32 prevCount = cell.channelInstanceCount[ch - 1];
 
             cell.channelStart[ch] = prevStart + prevCount;
         }
@@ -996,14 +718,15 @@ void GroupGrassInstancesByCells(GrassField& field, const cvector<GrassInstance>&
 }
 
 //---------------------------------------------------------
+// create cells (patches) for the grass field
 //---------------------------------------------------------
 void CreateCells(GrassField& field, const GrassFieldInitParams& params)
 {
     const Terrain& terrain  = g_ModelMgr.GetTerrain();
     const int      numCells = field.cellsByX * field.cellsByZ;
+    TimePoint start;
 
     cvector<GrassInstance> grassItems(field.grassCount);
-
 
     // alloc memory for cells and its boundings
     field.cells.resize(numCells);
@@ -1014,24 +737,21 @@ void CreateCells(GrassField& field, const GrassFieldInitParams& params)
     field.cellsWorldBoxes.fill_zeros();
 
     // generate grass models if necessary
-    TimePoint start1 = GetTimePoint();
+    start = g_Timer.GetTimePoint();
     GenGrassModels(field, params);
 
     SetupModelsForGrassChannels(field, params);
     CalcGrassCellsBoundings   (field);
     CalcNumInstancesPerChannel(field);
-    s_TimeStats.timeCellsPrepare = GetTimePoint() - start1;
+    s_TimeStats.timeCellsPrepare = g_Timer.GetTimePoint() - start;
 
-
-    TimePoint start2 = GetTimePoint();
+    start = g_Timer.GetTimePoint();
     GenerateGrassInstances(field, grassItems);
-    s_TimeStats.timeGenInstances = GetTimePoint() - start2;
-    printf("here\n");
+    s_TimeStats.timeGenInstances = g_Timer.GetTimePoint() - start;
 
-    TimePoint start3 = GetTimePoint();
+    start = g_Timer.GetTimePoint();
     GroupGrassInstancesByCells(field, grassItems);
-    s_TimeStats.timeGroupByCells = GetTimePoint() - start3;
-    printf("here2\n");
+    s_TimeStats.timeGroupByCells = g_Timer.GetTimePoint() - start;
 }
 
 //---------------------------------------------------------
@@ -1133,6 +853,7 @@ void InitBuffers(GrassField& field)
     if (FAILED(hr))
     {
         LogErr(LOG, "can't create an instanced buffer for grass field: %s", field.name);
+        return;
     }
 
     LogMsg(LOG, "instances buffer for grass field (%s) is initialized successfully!", field.name);
@@ -1167,9 +888,7 @@ void GrassMgr::CalcVisibleGrass(const Vec3 camPos, const Frustum* pWorldFrustum)
 {
     assert(grassVisRange_ > 0);
 
-    const float grassVisRange = grassVisRange_;
     visFields_.clear();
-
 
     // gather visible grass fields
     for (index i = 0; i < grassFields_.size(); ++i)
@@ -1181,6 +900,7 @@ void GrassMgr::CalcVisibleGrass(const Vec3 camPos, const Frustum* pWorldFrustum)
         visFields_.back().fieldIdx = i;
     }
 
+    const float grassVisRange = grassVisRange_;
 
     // go through each visible grass field...
     for (index i = 0; i < visFields_.size(); ++i)
@@ -1188,17 +908,18 @@ void GrassMgr::CalcVisibleGrass(const Vec3 camPos, const Frustum* pWorldFrustum)
         VisibleGrassField& visField = visFields_[i];
         const GrassField&  field    = grassFields_[visField.fieldIdx];
 
-        // ... and gather visible cells
+        // ... and gather visible cells (chunks)
         for (index cellIdx = 0; cellIdx < field.cells.size(); ++cellIdx)
         {
-            // check if this cell is in the visibility range
             const Rect3d& box = field.cellsWorldBoxes[cellIdx];
+            const Vec3  toEye = camPos - box.MidPoint();
+            const Vec3    ext = box.Extents();
 
-            const Vec3 toEye = camPos - box.MidPoint();
-            const Vec3 ext   = box.Extents();
+            //const float distToCam = FastDistance3D(toEye.x, toEye.y, toEye.z);
+            //const float boxRadius = FastDistance3D(ext.x, ext.y, ext.z);
 
-            const float distToCam = FastDistance3D(toEye.x, toEye.y, toEye.z);
-            const float boxRadius = FastDistance3D(ext.x, ext.y, ext.z);
+            const float distToCam = Vec3Length(toEye);
+            const float boxRadius = Vec3Length(ext);
 
             const float distToCenter = distToCam - boxRadius;
 
@@ -1223,7 +944,6 @@ void GrassMgr::UpdateGrassInstancedBuf()
 {
     ID3D11DeviceContext* pCtx = Render::GetD3dContext();
     D3D11_MAPPED_SUBRESOURCE mappedData;
-
 
     for (const VisibleGrassField& visField : visFields_)
     {

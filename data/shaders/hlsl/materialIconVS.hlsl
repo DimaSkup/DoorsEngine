@@ -1,5 +1,5 @@
-#include "const_buffers/cbvs_world_and_view_proj.hlsli"
-#include "const_buffers/cbvs_world_inverse_transpose.hlsli"
+#include "const_buffers/cb_per_object.hlsli"
+#include "const_buffers/cb_camera.hlsli"
 #include "types/vs_in_basic.hlsli"
 #include "types/vs_out_basic.hlsli"
 

@@ -1,8 +1,9 @@
-#include "LightHelper.hlsli"
-#include "const_buffers/cbps_rare_changed.hlsli"
+#include "const_buffers/cb_rare_changed.hlsli"
 #include "const_buffers/cb_camera.hlsli"
-#include "const_buffers/cbps_material_colors.hlsli"
+#include "const_buffers/cb_material_colors.hlsli"
+
 #include "types/ps_in_basic.hlsli"
+#include "helpers/light.hlsli"
 
 
 //---------------------------
@@ -37,18 +38,13 @@ float4 PS(PS_IN pin) : SV_Target
 
 	// for foliage, tree branches, bushes: fix normals (when cull:none)
 	if (gAlphaClipping && (dot(toEyeW, normalW) < 0))
-		normalW *= -1;
-	
-	// pack normal into [0,1]
-	//return float4(normalW, 1.0);
-	//return float4(0.5 * normalW + 0.5, 1.0);
+		normalW = -normalW;
 
-	// alpha only
-	//return float4(1,1,1,1);
-	
 	// color only
 	return float4(textureColor.rgb, 1.0);
 
+
+    
 	// compute the bumped normal in the world space
     float3 bumpedNormalW = NormalSampleToWorldSpace(normalMap, normalW, pin.tangentW);
 	float3 normal = normalW;
@@ -56,9 +52,9 @@ float4 PS(PS_IN pin) : SV_Target
     // --------------------  LIGHT   --------------------
 
     // start with a sum of zero
-    float4 ambient = float4(0,0,0,0);
-    float4 diffuse = float4(0,0,0,0);
-    float4 spec    = float4(0,0,0,0);
+    float4 ambient = 0;
+    float4 diffuse = 0;
+    float4 spec    = 0;
 
     // sum the light contribution from each light source (ambient, diffuse, specular)
     float4 A, D, S;

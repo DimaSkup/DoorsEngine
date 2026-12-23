@@ -8,7 +8,7 @@
 #include <engine_exception.h>
 #include <file_system.h>
 #include <CAssert.h>
-#include <StrHelper.h>
+#include <str_helper.h>
 
 // image readers for different types
 #include "Readers/DDS_ImageReader.h"
@@ -140,7 +140,7 @@ void ImageReader::CheckInputParams(const DXTextureData& data)
 bool ImageReader::LoadPNGTexture(ID3D11Device* pDevice, DXTextureData& data)
 {
     wchar_t wFilePath[256]{ L'\0' };
-    StrHelper::StrToWide(data.filePath, wFilePath);
+    ConvStrToWide(data.filePath, wFilePath);
 
     ID3D11DeviceContext* pContext = nullptr;
     pDevice->GetImmediateContext(&pContext);

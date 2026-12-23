@@ -31,8 +31,7 @@
 
 #include <types.h>
 #include <bit_flags.h>
-#include <geometry/rect3d.h>
-#include <math/math_helpers.h>
+#include <math/rect3d.h>
 #include <numeric_tools.h>
 
 

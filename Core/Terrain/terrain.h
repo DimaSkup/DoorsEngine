@@ -44,8 +44,8 @@
 // =================================================================================
 #pragma once
 #include <math/math_helpers.h>
-#include <geometry/frustum.h>
-#include <geometry/rect3d.h>
+#include <math/frustum.h>
+#include <math/rect3d.h>
 #include <camera_params.h>
 
 #include "../Texture/enum_texture_types.h"
@@ -95,7 +95,7 @@ public:
     void ReleaseBuffers();
     void Shutdown();
 
-    bool InitGeomipmapping(const int patchSize);
+    bool InitGeomipmapping(const int patchSize, const float cameraFarZ);
 
     void Update(
         const CameraParams& camParams,
@@ -139,6 +139,17 @@ public:
     inline int                    GetPatchSize()         const { return lodMgr_.patchSize_; }
     inline int                    GetNumAllPatches()     const { return SQR(GetNumPatchesPerSide()); }
 
+    inline vsize GetNumDrawnPatches() const
+    {
+        return highDetailedPatches_.size() +
+               midDetailedPatches_.size() +
+               lowDetailedPatches_.size();
+    }
+
+    inline vsize GetNumCulledPatches() const
+    {
+        return GetNumAllPatches() - GetNumDrawnPatches();
+    }
 
     // get the current patch number by input coords
     inline int GetPatchNumber(int px, int pz)            const { return (pz*lodMgr_.numPatchesPerSide_) + px;   }

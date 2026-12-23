@@ -1,13 +1,16 @@
 //==================================================================================
 // Desc:  a pixel shader which is used as default (texturing + lighting)
 //==================================================================================
-#include "LightHelper.hlsli"
-#include "const_buffers/cbps_per_frame.hlsli"     // lights data
-#include "const_buffers/cbps_rare_changed.hlsli"
+#include "const_buffers/cb_per_frame.hlsli"     // lights data
+#include "const_buffers/cb_rare_changed.hlsli"
 #include "const_buffers/cb_camera.hlsli"
 #include "const_buffers/cb_weather.hlsli"
+
 #include "types/ps_in_basic_inst.hlsli"
+
+#include "helpers/light.hlsli"
 #include "helpers/fog.hlsli"                      // to get a fog color
+#include "helpers/color.hlsli"
 
 
 //---------------------------
@@ -35,7 +38,8 @@ float4 PS(PS_IN pin) : SV_Target
     const float3 fogColor     = GetFogColor();
     const float4 diffTex      = gTextures[1].Sample(gBasicSampler, uv);
     const float3 normalMap    = gTextures[6].Sample(gBasicSampler, uv).rgb;
-	const float  specStrength = gTextures[7].Sample(gBasicSampler, uv).r;
+    const float  specStrength = RGBtoBW(diffTex.rgb);
+
     
     // --------------------  NORMAL  --------------------
 
@@ -54,7 +58,8 @@ float4 PS(PS_IN pin) : SV_Target
 
     // compute the bumped normal in the world space
     float3 normal = NormalSampleToWorldSpace(normalMap, normalW, pin.tangentW);
-	
+
+    
     // --------------------  LIGHT   --------------------
 
     // start with a sum of zero
@@ -86,7 +91,7 @@ float4 PS(PS_IN pin) : SV_Target
     // sum the light contribution from each point light source
     for (i = 0; i < gCurrNumPointLights; ++i)
     {
-        ComputePointLight2(
+        ComputePointLight(
             (Material)pin.material,
             gPointLights[i],
             pin.posW,

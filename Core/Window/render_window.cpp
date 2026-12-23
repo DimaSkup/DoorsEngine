@@ -18,8 +18,10 @@ RenderWindow::~RenderWindow()
     ClipCursor(nullptr);
 }
 
-///////////////////////////////////////////////////////////
-
+//---------------------------------------------------------
+// this function setups the window params,
+// registers the window class and show us a new window;
+//---------------------------------------------------------
 bool RenderWindow::Init(
     HINSTANCE hInstance,
     HWND& mainWnd,
@@ -29,9 +31,6 @@ bool RenderWindow::Init(
     const int width, 
     const int height)
 {
-    // this function setups the window params,
-    // registers the window class and show us a new window;
-
     LogDbg(LOG, "init");
     bool RegisterWindowClassResult = false;
 
@@ -43,8 +42,8 @@ bool RenderWindow::Init(
     windowTitleWide_.resize(windowTitle.size(), L'\0');
     windowClassWide_.resize(windowClass.size(), L'\0');
 
-    StrHelper::StrToWide(windowTitle.c_str(), (wchar_t*)windowTitleWide_.c_str());
-    StrHelper::StrToWide(windowClass.c_str(), (wchar_t*)windowClassWide_.c_str());
+    ConvStrToWide(windowTitle.c_str(), (wchar_t*)windowTitleWide_.c_str());
+    ConvStrToWide(windowClass.c_str(), (wchar_t*)windowClassWide_.c_str());
 
     // registers the window class
     RegisterWindowClass(hInstance);  
@@ -66,11 +65,11 @@ bool RenderWindow::Init(
     return true;
 }
 
-///////////////////////////////////////////////////////////
-
+//---------------------------------------------------------
+// this function handles the window messages
+//---------------------------------------------------------
 LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
-    // this function handles the window messages
     return WindowContainer::Get()->WindowProc(hwnd, uMsg, wParam, lParam); // call our handler of window messages
 }
 
@@ -78,7 +77,6 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 
 void RenderWindow::RegisterWindowClass(const HINSTANCE hInstance)
 {
-
     LogDbg(LOG, "register window class");
 
     // our window class (this has to be filled before our window can be created)
@@ -117,7 +115,6 @@ bool RenderWindow::CreateWindowExtended(
     
     RECT winRect{0,0,0,0};
 
-
     // Setup the screen settings depending on whether it is running in full screen or in windowed mode.
     if (isFullScreen)
     {
@@ -146,10 +143,6 @@ bool RenderWindow::CreateWindowExtended(
     // if windowed mode
     else
     {
-        // place the window in the middle of the screen
-        //winRect.left = (GetSystemMetrics(SM_CXSCREEN) - windowWidth_)  / 2;
-        //winRect.top  = (GetSystemMetrics(SM_CYSCREEN) - windowHeight_) / 2;
-
         winRect.left = 0;
         winRect.top = 0;
 
@@ -157,7 +150,6 @@ bool RenderWindow::CreateWindowExtended(
         winRect.right = winRect.left + windowWidth_;
         winRect.bottom = winRect.top + windowHeight_;
         AdjustWindowRect(&winRect, WS_OVERLAPPEDWINDOW | WS_VISIBLE, FALSE);
-        //AdjustWindowRect(&winRect, WS_CAPTION | WS_MINIMIZEBOX | WS_SYSMENU, FALSE);
 
         // move window downward so we will be able to see the caption
         winRect.bottom += abs(winRect.top);
@@ -172,7 +164,6 @@ bool RenderWindow::CreateWindowExtended(
         WS_EX_APPWINDOW,                   // extended windows style
         windowClassWide_.c_str(),          // window class name
         windowTitleWide_.c_str(),          // window title
-        //WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_LAYERED |
         WS_OVERLAPPEDWINDOW | WS_VISIBLE,  // window styles
         winRect.left,                      // window left position
         winRect.top,                       // window top position

@@ -2,22 +2,23 @@
 // Filename:  fooliageVS.hlsl
 // Desc:      pixel shader for foliage rendering
 //==================================================================================
-#include "LightHelper.hlsli"
-#include "const_buffers/cbps_per_frame.hlsli"
-#include "const_buffers/cbps_rare_changed.hlsli"
+#include "const_buffers/cb_per_frame.hlsli"
+#include "const_buffers/cb_rare_changed.hlsli"
 #include "const_buffers/cb_camera.hlsli"
 #include "const_buffers/cb_weather.hlsli"
 
-#include "const_buffers/cbps_post_fx2.hlsli"        // to get screen size
+#include "helpers/light.hlsli"
 #include "helpers/noise_rand.hlsli"
-#include "const_buffers/post_fx_params_enum.hlsli"  // to get screen size
+#include "helpers/color.hlsli"
 
 
 //---------------------------
 // GLOBALS
 //---------------------------
-Texture2D    gTextures[22]  : register(t100);
-SamplerState gBasicSampler  : register(s0);
+Texture2D               gShadowMap          : register(t7);
+Texture2D               gTextures[22]       : register(t100);
+SamplerState            gBasicSampler       : register(s0);
+SamplerComparisonState  gSamShadow          : register(s5);
 
 //---------------------------
 // TYPEDEFS
@@ -27,24 +28,31 @@ struct PS_IN
     float4x4 material           : MATERIAL;
     float4   posH               : SV_POSITION;  // homogeneous position
     float3   posW               : POSITION;     // position in world
-	float    texU               : TEXCOORD0;
-	float3   normalL            : NORMAL0;
+    float2   tex                : TEXCOORD0;
+	float4   projTex            : TEXCOORD1;    // coordinate onto shadow map
+    float3   origToPosL         : NORMAL0;      // vec from origin to local pos
     float3   normalW            : NORMAL1;      // normal in world
-	float    texV               : TEXCOORD1;
     float4   tangentW           : TANGENT;      // tangent in world
     float3   fogColor           : COLOR;
 	uint     SampleId 	        : SV_SampleIndex;
     bool     isFrontFace        : SV_IsFrontFace;
 };
 
-
 //---------------------------
 // PIXEL SHADER
 //---------------------------
 float4 PS(PS_IN pin) : SV_Target
 {
+    const float4 diffTex = gTextures[1].Sample(gBasicSampler, pin.tex);
+    
+	// alpha test
+    clip(diffTex.a - 0.1f);
+
+    
 	bool bHasDistToEye = false;
 	float distToEye = 0;
+	
+	// ---------------  DISSOLVE BLENDING  --------------------
 	
     // a vector in the world space from vertex to eye pos
     float3 toEyeW = gCamPosW - pin.posW;
@@ -63,16 +71,14 @@ float4 PS(PS_IN pin) : SV_Target
 	// so generate a noise for smooth transition
 	if (sqrDistToEye > (fadeRange.x*fadeRange.x))
 	{
-		float2 scrSize;
-		scrSize.x = GetPostFxParam(POST_FX_PARAM_SCREEN_WIDTH);
-		scrSize.y = GetPostFxParam(POST_FX_PARAM_SCREEN_HEIGHT);
+        float2 wndSize = float2(gWindowWidth, gWindowHeight);
 		
 		 // fragment_coord / screen_size + sample_id * factor
-		const float f = rand(pin.posH.xy / scrSize + pin.SampleId * 37.45128);
+        const float f = rand(pin.posH.xy * rcp(wndSize) + pin.SampleId * 37.45128);
 		
 		distToEye = length(toEyeW);
 		
-		if (f > 1.0-(distToEye-fadeRange.x)/(fadeRange.y-fadeRange.x))
+		if (f > 1.0-(distToEye-fadeRange.x)*rcp(fadeRange.y-fadeRange.x))
 			discard;
 		
 		bHasDistToEye = true;
@@ -82,30 +88,16 @@ float4 PS(PS_IN pin) : SV_Target
 		distToEye = length(toEyeW);
 	
 	// normalize a vector from vertex to eye position
-	toEyeW /= distToEye;
-		
+    toEyeW *= rcp(distToEye);
 	
-	const float2 uv = float2(pin.texU, pin.texV);
-    const float4 diffTex = gTextures[1].Sample(gBasicSampler, uv);
-    
-	clip(diffTex.a - 0.1f);
-	
-	const float  specPower      = gTextures[2].Sample(gBasicSampler, uv).r;
-	const float3 normalMap      = gTextures[6].Sample(gBasicSampler, uv).rgb;
+    const float3 normalMap = gTextures[6].Sample(gBasicSampler, pin.tex).rgb;
+	const float  specPower = RGBtoBW(diffTex.rgb);
 
 	
     // --------------------  NORMAL  --------------------
-	
-	// a vector in the world space from vertex to eye pos
-    //float3 toEyeW = gCamPosW - pin.posW;
-
-    // compute the distance to the eye from this surface point
-    //float distToEye = length(toEyeW);
-	
-	//toEyeW /= distToEye;
 
     // normalize the normal vector after interpolation
-	float3 normalL = normalize(pin.normalL);
+    float3 normalL = normalize(pin.origToPosL);
 	
 	// for foliage, tree branches, bushes: fix normals (when cull:none)
 	float3 normalW = normalize(pin.normalW);
@@ -120,6 +112,10 @@ float4 PS(PS_IN pin) : SV_Target
 
 	
     // --------------------  LIGHT   --------------------
+	
+	// only the first light (sun) casts a shadow
+    float shadow = CalcShadowFactor(gSamShadow, gShadowMap, pin.projTex);
+
 
     // start with a sum of zero
     float4 ambient = 0;
@@ -144,8 +140,8 @@ float4 PS(PS_IN pin) : SV_Target
             A, D, S);
 
         ambient += A;
-        diffuse += D;
-        spec += S;
+        diffuse += (D * shadow);
+        spec    += (S * shadow);
     }
 	
 	
@@ -202,8 +198,6 @@ float4 PS(PS_IN pin) : SV_Target
         spec += S;
     }
 	
-	//return saturate(ambient + diffuse) + spec;
-	
 	// modulate with late add
     float4 litColor = diffTex * saturate(ambient + diffuse) + spec;
 	
@@ -212,7 +206,7 @@ float4 PS(PS_IN pin) : SV_Target
 
     if (gFogEnabled)
     {
-        float fogLerp = saturate((distToEye - gFogStart) / gFogRange);
+        float fogLerp = saturate((distToEye - gFogStart) * rcp(gFogRange));
 
         // blend the fog color and the lit color
         litColor = lerp(litColor, float4(pin.fogColor, 1.0), fogLerp);

@@ -18,19 +18,19 @@
     <ClCompile Include="Render\CRender.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Shaders\PixelShader.cpp">
+    <ClCompile Include="Shaders\pixel_shader.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Shaders\SamplerState.cpp">
+    <ClCompile Include="Shaders\sampler_state.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Shaders\ShaderCompiler.cpp">
+    <ClCompile Include="Shaders\shader_compiler.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Shaders\VertexShader.cpp">
+    <ClCompile Include="Shaders\vertex_shader.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Shaders\GeometryShader.cpp">
+    <ClCompile Include="Shaders\geometry_shader.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Common\pch.cpp">
@@ -42,19 +42,28 @@
     <ClCompile Include="Render\d3dclass.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Render\AdapterReader.cpp">
+    <ClCompile Include="Render\adapter_reader.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Shaders\ShaderMgr.cpp">
+    <ClCompile Include="Shaders\shader_mgr.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Shaders\Shader.cpp">
+    <ClCompile Include="Shaders\shader.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Shaders\InputLayouts.cpp">
+    <ClCompile Include="Shaders\input_layouts_mgr.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Render\r_state_reader.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Render\shadow_map.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Common\hresult_dbg.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Render\instance_buf.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
@@ -62,34 +71,34 @@
     <ClInclude Include="Render\CRender.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Shaders\ConstantBuffer.h">
+    <ClInclude Include="Shaders\constant_buffer.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Shaders\PixelShader.h">
+    <ClInclude Include="Shaders\pixel_shader.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Shaders\SamplerState.h">
+    <ClInclude Include="Shaders\sampler_state.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Shaders\ShaderCompiler.h">
+    <ClInclude Include="Shaders\shader_compiler.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Shaders\VertexShader.h">
+    <ClInclude Include="Shaders\vertex_shader.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Shaders\GeometryShader.h">
+    <ClInclude Include="Shaders\geometry_shader.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Shaders\InputLayouts.h">
+    <ClInclude Include="Shaders\input_layouts_mgr.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Common\ConstBufferTypes.h">
+    <ClInclude Include="Common\const_buf_types.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Common\MaterialLightTypes.h">
+    <ClInclude Include="Common\material_light_types.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Common\RenderTypes.h">
+    <ClInclude Include="Common\render_types.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Common\pch.h">
@@ -101,16 +110,25 @@
     <ClInclude Include="Render\d3dclass.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Render\AdapterReader.h">
+    <ClInclude Include="Render\adapter_reader.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Shaders\ShaderMgr.h">
+    <ClInclude Include="Shaders\shader_mgr.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Shaders\Shader.h">
+    <ClInclude Include="Shaders\shader.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Render\r_state_reader.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Render\shadow_map.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Common\hresult_dbg.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Render\instance_buf.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
@@ -135,10 +153,8 @@
     <FxCompile Include="hlsl\materialIconPS.hlsl" />
     <FxCompile Include="hlsl\terrain_high_lod_PS.hlsl" />
     <FxCompile Include="hlsl\terrain_high_lod_VS.hlsl" />
-    <FxCompile Include="hlsl\grassVS.hlsl" />
-    <FxCompile Include="hlsl\grassPS.hlsl" />
-    <FxCompile Include="hlsl\debugLinePS.hlsl" />
-    <FxCompile Include="hlsl\debugLineVS.hlsl" />
+    <FxCompile Include="hlsl\debug_line_3d_PS.hlsl" />
+    <FxCompile Include="hlsl\debug_line_3d_VS.hlsl" />
     <FxCompile Include="hlsl\foliageVS.hlsl">
       <Filter>Header Files</Filter>
     </FxCompile>
@@ -152,38 +168,10 @@
     <FxCompile Include="hlsl\fullscreenQuadVS.hlsl" />
     <FxCompile Include="hlsl\visualizeDepthPS.hlsl" />
     <FxCompile Include="hlsl\depthResolvePS.hlsl" />
-    <FxCompile Include="hlsl\postFX_brightness_adjust_PS.hlsl" />
-    <FxCompile Include="hlsl\postFX_chromatic_aberration_PS.hlsl" />
-    <FxCompile Include="hlsl\postFX_invert_color_PS.hlsl" />
-    <FxCompile Include="hlsl\postFX_sepia_PS.hlsl" />
-    <FxCompile Include="hlsl\postFX_grayscale_PS.hlsl" />
-    <FxCompile Include="hlsl\postFX_color_tint_PS.hlsl" />
-    <FxCompile Include="hlsl\postFX_vignette_effect_PS.hlsl" />
-    <FxCompile Include="hlsl\postFX_gaussian_blur_PS.hlsl" />
-    <FxCompile Include="hlsl\postFX_bloom_extract_PS.hlsl" />
-    <FxCompile Include="hlsl\postFX_edge_detection_PS.hlsl" />
-    <FxCompile Include="hlsl\postFX_posterization_PS.hlsl" />
-    <FxCompile Include="hlsl\postFX_film_grain_PS.hlsl" />
-    <FxCompile Include="hlsl\postFX_CRT_and_scanlines_PS.hlsl" />
-    <FxCompile Include="hlsl\postFX_pixelation_PS.hlsl" />
-    <FxCompile Include="hlsl\postFX_color_shift_PS.hlsl" />
-    <FxCompile Include="hlsl\postFX_negative_glow_PS.hlsl" />
-    <FxCompile Include="hlsl\postFX_thermal_vision_PS.hlsl" />
-    <FxCompile Include="hlsl\postFX_night_vision_PS.hlsl" />
-    <FxCompile Include="hlsl\postFX_heat_distortion_PS.hlsl" />
-    <FxCompile Include="hlsl\postFX_shockwave_distortion_PS.hlsl" />
-    <FxCompile Include="hlsl\postFX_frosted_glass_blur_PS.hlsl" />
-    <FxCompile Include="hlsl\postFX_old_TV_distortion_PS.hlsl" />
-    <FxCompile Include="hlsl\postFX_color_split_PS.hlsl" />
-    <FxCompile Include="hlsl\postFX_radial_blur_PS.hlsl" />
-    <FxCompile Include="hlsl\postFX_swirl_distortion_PS.hlsl" />
-    <FxCompile Include="hlsl\postFX_glitch_PS.hlsl" />
     <FxCompile Include="hlsl\depth_prepass_terrain_VS.hlsl" />
-    <FxCompile Include="hlsl\depth_prepass_entts_VS.hlsl" />
     <FxCompile Include="hlsl\FXAA_PS.hlsl" />
     <FxCompile Include="hlsl\FXAA_PS2.hlsl" />
-    <FxCompile Include="hlsl\postFX_dithering_ordered_PS.hlsl" />
-    <FxCompile Include="hlsl\depth_prepass_dummy_PS.hlsl" />
+    <FxCompile Include="hlsl\depth_prepass_PS.hlsl" />
     <FxCompile Include="hlsl\frame_buffer_filler_PS.hlsl" />
     <FxCompile Include="hlsl\debug_model_PS.hlsl" />
     <FxCompile Include="hlsl\debug_model_VS.hlsl" />
@@ -214,23 +202,57 @@
     <FxCompile Include="hlsl\player_weapon_VS.hlsl" />
     <FxCompile Include="hlsl\player_weapon_PS.hlsl" />
     <FxCompile Include="hlsl\wood_VS.hlsl" />
+    <FxCompile Include="hlsl\shadow_map_VS.hlsl" />
+    <FxCompile Include="hlsl\shadow_map_PS.hlsl" />
+    <FxCompile Include="hlsl\depth_prepass_skinned_mesh_VS.hlsl" />
+    <FxCompile Include="hlsl\pfx\postFX_bloom_extract_PS.hlsl" />
+    <FxCompile Include="hlsl\pfx\postFX_brightness_adjust_PS.hlsl" />
+    <FxCompile Include="hlsl\pfx\postFX_chromatic_aberration_PS.hlsl" />
+    <FxCompile Include="hlsl\pfx\postFX_color_shift_PS.hlsl" />
+    <FxCompile Include="hlsl\pfx\postFX_color_split_PS.hlsl" />
+    <FxCompile Include="hlsl\pfx\postFX_color_tint_PS.hlsl" />
+    <FxCompile Include="hlsl\pfx\postFX_CRT_and_scanlines_PS.hlsl" />
+    <FxCompile Include="hlsl\pfx\postFX_dithering_ordered_PS.hlsl" />
+    <FxCompile Include="hlsl\pfx\postFX_edge_detection_PS.hlsl" />
+    <FxCompile Include="hlsl\pfx\postFX_film_grain_PS.hlsl" />
+    <FxCompile Include="hlsl\pfx\postFX_frosted_glass_blur_PS.hlsl" />
+    <FxCompile Include="hlsl\pfx\postFX_gaussian_blur_PS.hlsl" />
+    <FxCompile Include="hlsl\pfx\postFX_glitch_PS.hlsl" />
+    <FxCompile Include="hlsl\pfx\postFX_grayscale_PS.hlsl" />
+    <FxCompile Include="hlsl\pfx\postFX_heat_distortion_PS.hlsl" />
+    <FxCompile Include="hlsl\pfx\postFX_invert_color_PS.hlsl" />
+    <FxCompile Include="hlsl\pfx\postFX_negative_glow_PS.hlsl" />
+    <FxCompile Include="hlsl\pfx\postFX_night_vision_PS.hlsl" />
+    <FxCompile Include="hlsl\pfx\postFX_old_TV_distortion_PS.hlsl" />
+    <FxCompile Include="hlsl\pfx\postFX_pixelation_PS.hlsl" />
+    <FxCompile Include="hlsl\pfx\postFX_posterization_PS.hlsl" />
+    <FxCompile Include="hlsl\pfx\postFX_radial_blur_PS.hlsl" />
+    <FxCompile Include="hlsl\pfx\postFX_sepia_PS.hlsl" />
+    <FxCompile Include="hlsl\pfx\postFX_shockwave_distortion_PS.hlsl" />
+    <FxCompile Include="hlsl\pfx\postFX_swirl_distortion_PS.hlsl" />
+    <FxCompile Include="hlsl\pfx\postFX_thermal_vision_PS.hlsl" />
+    <FxCompile Include="hlsl\pfx\postFX_vignette_effect_PS.hlsl" />
+    <FxCompile Include="hlsl\depth_prepass_masked_entt_VS.hlsl" />
+    <FxCompile Include="hlsl\depth_prepass_opaque_entt_VS.hlsl" />
+    <FxCompile Include="hlsl\pfx\postFX_radiation_PS.hlsl" />
+    <FxCompile Include="hlsl\debug_line_2d_VS.hlsl" />
+    <FxCompile Include="hlsl\debug_line_2d_PS.hlsl" />
+    <FxCompile Include="hlsl\debug_line_2d_GS.hlsl" />
+    <FxCompile Include="hlsl\outline_VS.hlsl" />
+    <FxCompile Include="hlsl\outline_PS.hlsl" />
+    <FxCompile Include="hlsl\debug_box_3d_VS.hlsl" />
+    <FxCompile Include="hlsl\debug_shape_3d_PS.hlsl" />
+    <FxCompile Include="hlsl\debug_sphere_3d_VS.hlsl" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="hlsl\LightHelper.hlsli" />
+    <None Include="hlsl\helpers\light.hlsli" />
     <None Include="hlsl\helpers\noise_rand.hlsli" />
-    <None Include="hlsl\const_buffers\cb_time.hlsli" />
-    <None Include="hlsl\const_buffers\cbps_post_fx2.hlsli" />
-    <None Include="hlsl\const_buffers\cbps_rare_changed.hlsli" />
-    <None Include="hlsl\const_buffers\cbps_per_frame.hlsli" />
-    <None Include="hlsl\const_buffers\cb_view_proj.hlsli" />
-    <None Include="hlsl\const_buffers\cbps_sky.hlsli" />
+    <None Include="hlsl\const_buffers\cb_post_fx2.hlsli" />
+    <None Include="hlsl\const_buffers\cb_rare_changed.hlsli" />
+    <None Include="hlsl\const_buffers\cb_per_frame.hlsli" />
     <None Include="hlsl\const_buffers\cb_camera.hlsli" />
-    <None Include="hlsl\const_buffers\cbvs_world_view_proj.hlsli" />
-    <None Include="hlsl\const_buffers\cbvs_world_inverse_transpose.hlsli" />
-    <None Include="hlsl\const_buffers\cbvs_world_and_view_proj.hlsli" />
     <None Include="hlsl\const_buffers\cb_weather.hlsli" />
-    <None Include="hlsl\const_buffers\cbvs_world_view_ortho.hlsli" />
-    <None Include="hlsl\const_buffers\cbps_material_colors.hlsli" />
+    <None Include="hlsl\const_buffers\cb_material_colors.hlsli" />
     <None Include="hlsl\types\vs_in_basic_inst.hlsli" />
     <None Include="hlsl\types\vs_out_basic_inst.hlsli" />
     <None Include="hlsl\types\gs_in_basic_inst.hlsli" />
@@ -240,9 +262,14 @@
     <None Include="hlsl\types\vs_out_basic.hlsli" />
     <None Include="hlsl\types\ps_in_basic.hlsli" />
     <None Include="hlsl\const_buffers\post_fx_params_enum.hlsli" />
-    <None Include="hlsl\color.hlsli" />
-    <None Include="hlsl\const_buffers\cbvs_skinned.hlsli" />
-    <None Include="hlsl\const_buffers\cbvs_sprite.hlsli" />
+    <None Include="hlsl\const_buffers\cb_skinned.hlsli" />
+    <None Include="hlsl\const_buffers\cb_sprite.hlsli" />
     <None Include="hlsl\const_buffers\cb_grass.hlsli" />
+    <None Include="hlsl\helpers\fog.hlsli" />
+    <None Include="hlsl\const_buffers\cb_per_object.hlsli" />
+    <None Include="hlsl\helpers\color.hlsli" />
+    <None Include="hlsl\types\light_types.hlsli" />
+    <None Include="hlsl\const_buffers\cb_terrain_material.hlsli" />
+    <None Include="hlsl\const_buffers\cb_font.hlsli" />
   </ItemGroup>
 </Project>

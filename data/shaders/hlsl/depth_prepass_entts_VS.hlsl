@@ -1,8 +1,7 @@
 //==================================================================================
 // Desc:  a vertex shader used for entities depth pre-pass 
 //==================================================================================
-#include "const_buffers/cb_view_proj.hlsli"
-
+#include "const_buffers/cb_camera.hlsli"
 
 //---------------------------
 // TYPEDEFS

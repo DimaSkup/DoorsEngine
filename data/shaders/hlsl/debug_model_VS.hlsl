@@ -4,8 +4,8 @@
 // 
 // Created:     24.11.24
 //==================================================================================
-#include "const_buffers/cbvs_world_and_view_proj.hlsli"
-#include "const_buffers/cbvs_world_inverse_transpose.hlsli"
+#include "const_buffers/cb_per_object.hlsli"
+#include "const_buffers/cb_camera.hlsli"
 
 
 //---------------------------

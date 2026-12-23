@@ -1,5 +1,4 @@
-#include "const_buffers/cbvs_world_view_ortho.hlsli"
-
+#include "const_buffers/cb_rare_changed.hlsli"
 
 //---------------------------
 // TYPEDEFS

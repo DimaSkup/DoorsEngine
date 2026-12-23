@@ -41,9 +41,9 @@ bool DDS_ImageReader::LoadTextureFromFile(
     UINT& texHeight)
 {
     // check input args
-    if (StrHelper::IsEmpty(filePath))
+    if (IsStrEmpty(filePath))
     {
-        LogErr(LOG, "empty filepath");
+        LogErr(LOG, ERR_EMPTY_PATH);
         return false;
     }
     if (*ppTexture)

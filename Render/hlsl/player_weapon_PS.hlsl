@@ -1,65 +1,60 @@
 //==================================================================================
 // Desc:  a pixel shader which is used as default (texturing + lighting)
 //==================================================================================
-#include "LightHelper.hlsli"
+#include "helpers/light.hlsli"
 #include "helpers/fog.hlsli"                        // to get the fog color
-#include "const_buffers/cbps_per_frame.hlsli"
-#include "const_buffers/cbps_rare_changed.hlsli"
+#include "helpers/color.hlsli"
+
+#include "const_buffers/cb_per_frame.hlsli"
+#include "const_buffers/cb_rare_changed.hlsli"
 #include "const_buffers/cb_camera.hlsli"
 #include "const_buffers/cb_weather.hlsli"
-#include "const_buffers/cbps_material_colors.hlsli"
+#include "const_buffers/cb_material_colors.hlsli"
 
 
 //---------------------------
 // GLOBALS
 //---------------------------
-Texture2D    gTextures[22]  : register(t100);
-SamplerState gBasicSampler  : register(s0);
+Texture2D               gShadowMap     : register(t7);
+Texture2D               gTextures[22]  : register(t100);
+
+SamplerState            gBasicSampler  : register(s0);
+SamplerComparisonState  gSamShadow     : register(s5);
 
 //---------------------------
 // TYPEDEFS
 //---------------------------
 struct PS_IN
 {
-    float4   posH       : SV_POSITION;  // homogeneous position
-    float3   posW       : POSITION;     // position in world
-    float    texU       : TEXCOORD0;
-    float3   normalW    : NORMAL;       // normal in world
-    float    texV       : TEXCOORD1;
-    float4   tangentW   : TANGENT;      // tangent in world
-    float4   weights    : WEIGHTS;
-    uint4    boneIds    : BONEINDICES;
-    uint     currBoneId : TEXCOORD2;
+    float4 posH           : SV_POSITION;  // homogeneous position
+    float4 posW_texU      : TEXCOORD0;    // xyz = posW, w = texU
+    float4 normalW_texV   : TEXCOORD1;    // xyz = normalW, w = texV 
+    float4 tangentW       : TANGENT;      // tangent in world
+	float4 projTex        : TEXCOORD2;    // coordinate onto shadow map
 };
-
 
 //---------------------------
 // PIXEL SHADER
 //---------------------------
 float4 PS(PS_IN pin) : SV_Target
 {
+	// only the first light (sun) casts a shadow
+	float shadow = CalcShadowFactor(gSamShadow, gShadowMap, pin.projTex);
 
-    const float2 uv             = float2(pin.texU, pin.texV);
+    const float2 uv          = float2(pin.posW_texU.w, pin.normalW_texV.w);
+    const float4 diffMap     = gTextures[1].Sample(gBasicSampler, uv);
+	const float specStrength = RGBtoBW(diffMap.rgb);
 
-    const float3 fogColor       = GetFogColor();
-    const float4 diffMap        = gTextures[1].Sample(gBasicSampler, uv);
-	const float specStrength    = 1.0f;
-
-
+    
     // --------------------  NORMAL  --------------------
 
+	const float3 posW = pin.posW_texU.xyz;
+	
     // a vector in the world space from vertex to eye pos
-    float3 toEyeW = gCamPosW - pin.posW;
-
-    // compute the distance to the eye from this surface point
-    float distToEye = length(toEyeW);
-
-    // normalize
-    toEyeW /= distToEye;
+    float3 toEyeW = normalize(gCamPosW - posW);
 
     // normalize the normal vector after interpolation
-    const float3 normal = normalize(pin.normalW);
-
+    const float3 normal = normalize(pin.normalW_texV.xyz);
     
     // --------------------  LIGHT   --------------------
 
@@ -89,17 +84,18 @@ float4 PS(PS_IN pin) : SV_Target
             A, D, S);
 
         ambient += A;
-        diffuse += D;
-        spec += S;
+        diffuse += (D * shadow);
+        spec    += (S * shadow);
     }
 
     // sum the light contribution from each point light source
     for (i = 0; i < gCurrNumPointLights; ++i)
     {
-        ComputePointLight2(
+        //ComputePointLight(
+        ComputePointLightBlinnPhong(
             material,
             gPointLights[i],
-            pin.posW,
+            posW,
             normal,
             toEyeW,
             specStrength,
@@ -117,7 +113,7 @@ float4 PS(PS_IN pin) : SV_Target
         ComputeSpotLight(
             material,
             gSpotLights[0],
-            pin.posW,
+            posW,
             normal,
             toEyeW,
             specStrength,
@@ -135,7 +131,7 @@ float4 PS(PS_IN pin) : SV_Target
         ComputeSpotLight(
             material,
             gSpotLights[i],
-            pin.posW,
+            posW,
             normal, 
             toEyeW,
             specStrength,
@@ -147,88 +143,5 @@ float4 PS(PS_IN pin) : SV_Target
     }
 
     // modulate with late add
-    float4 litColor = (diffMap * (ambient + diffuse) + spec);
-
-    // ---------------------  FOG  ----------------------
-
-    if (gFogEnabled)
-    {
-        float fogLerp = saturate((distToEye - gFogStart) / gFogRange);
-
-        // blend the fog color and the lit color
-        litColor = lerp(litColor, float4(fogColor, 1.0), fogLerp);
-    }
-
-    return litColor;
-
-
-	/*
-	// DEBUG BONE WEIGHTS (VISUALIZE IT)
-	
-    if (pin.boneIds.x == pin.currBoneId)
-    {
-        if (pin.weights.x >= 0.7)
-        {
-            return float4(1,0,0,1) * pin.weights.x;
-        }
-        else if (pin.weights.x >= 0.4 && pin.weights.x <= 0.6)
-        {
-            return float4(0,1,0,1) * pin.weights.x;
-        }
-        else if (pin.weights.x >= 0.1)
-        {
-            return float4(1,1,0,1) * pin.weights.x;
-        }
-    }
-
-    if (pin.boneIds.y == pin.currBoneId)
-    {
-        if (pin.weights.y >= 0.7)
-        {
-            return float4(1,0,0,1) * pin.weights.y;
-        }
-        else if (pin.weights.y >= 0.4 && pin.weights.y <= 0.6)
-        {
-            return float4(0,1,0,1) * pin.weights.y;
-        }
-        else if (pin.weights.y >= 0.1)
-        {
-            return float4(1,1,0,1) * pin.weights.y;
-        }
-    }
-
-    if (pin.boneIds.z == pin.currBoneId)
-    {
-        if (pin.weights.z >= 0.7)
-        {
-            return float4(1,0,0,1) * pin.weights.z;
-        }
-        else if (pin.weights.z >= 0.4 && pin.weights.z <= 0.6)
-        {
-            return float4(0,1,0,1) * pin.weights.z;
-        }
-        else if (pin.weights.z >= 0.1)
-        {
-            return float4(1,1,0,1) * pin.weights.z;
-        }
-    }
-
-    if (pin.boneIds.w == pin.currBoneId)
-    {
-        if (pin.weights.w >= 0.7)
-        {
-            return float4(1,0,0,1) * pin.weights.w;
-        }
-        else if (pin.weights.w >= 0.4 && pin.weights.w <= 0.6)
-        {
-            return float4(0,1,0,1) * pin.weights.w;
-        }
-        else if (pin.weights.w >= 0.1)
-        {
-            return float4(1,1,0,1) * pin.weights.w;
-        }
-    }
-
-    return float4(0,0,1,1);
-	*/
+    return saturate((diffMap * (ambient + diffuse)) + spec);
 }

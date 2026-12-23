@@ -6,21 +6,22 @@
 #include "../Common/pch.h"
 #include "CRender.h"
 #include "d3dclass.h"
-#include "../Shaders/Shader.h"
-#include <math/dx_math_helpers.h>
-#include <post_fx_enum.h>
-#include "../Shaders/ShaderMgr.h"
 
+#include <math/dx_math_helpers.h>
+
+#include "../Shaders/shader_mgr.h"
+#include "../Shaders/Shader.h"
+
+// aliases
 using XMFLOAT3 = DirectX::XMFLOAT3;
 using XMFLOAT4 = DirectX::XMFLOAT4;
 using XMMATRIX = DirectX::XMMATRIX;
-
 
 namespace Render
 {
 
 //---------------------------------------------------------
-// global instance of the Render
+// GLOBAL instance of the Render
 //---------------------------------------------------------
 CRender g_Render;
 
@@ -29,6 +30,18 @@ CRender g_Render;
 //---------------------------------------------------------
 CRender::CRender()
 {
+    static_assert(ARRAYSIZE(s_RenderPassNames) == NUM_RENDER_PASSES);
+
+    constBufUpdateFlags_ = 0;
+
+    for (int i = 0; i < MAX_NUM_POST_EFFECTS; ++i)
+        postFxsQueue_[i] = ePostFx(-1);
+    numPostFxsInQueue_ = 0;
+
+    memset(&bExecRenderPass_, 0, sizeof(bExecRenderPass_));
+
+    DoRenderPass(Render::PASS_COLOR, true);
+    SetVisualizeDepth(false);
 }
 
 CRender::~CRender()
@@ -46,19 +59,16 @@ bool CRender::Init(HWND hwnd, const InitParams& params)
     {
         bool result = true;
 
-        result = d3d_.Init(
-            hwnd,
-            params.vsyncEnabled,
-            params.fullscreen,
-            params.enable4xMSAA,
-            params.nearZ,
-            params.farZ);
+        result = d3d_.Init(hwnd,
+                           params.vsyncEnabled,
+                           params.fullscreen,
+                           params.enable4xMSAA);
         CAssert::True(result, "can't initialize the D3DClass");
 
         result = InitConstBuffers(params);
         CAssert::True(result, "can't init const buffers");
 
-        result = InitInstancesBuffer();
+        result = InitInstancesBuffers();
         CAssert::True(result, "can't init instances buffer");
 
         result = InitSamplers();
@@ -67,7 +77,7 @@ bool CRender::Init(HWND hwnd, const InitParams& params)
         pShaderMgr_ = NEW ShaderMgr();
         CAssert::NotNullptr(pShaderMgr_, "can't alloc memory from a shader manager");
 
-        result = pShaderMgr_->Init(GetDevice(), GetContext(), params.worldViewOrtho);
+        result = pShaderMgr_->Init(GetDevice());
         CAssert::True(result, "can't init shaders manager");
     }
     catch (EngineException& e)
@@ -91,17 +101,13 @@ void CRender::Shutdown()
 }
 
 //---------------------------------------------------------
-// Desc:   initialize and bind constant buffers
+// Desc:       initialize and bind constant buffers
+// NOTATION:   cb - const buffer
 //---------------------------------------------------------
 bool CRender::InitConstBuffers(const InitParams& params)
 {
     try
     {
-        // NOTATION:
-        // cbvs - const buffer for vertex shader
-        // cbgs - const buffer for geometry shader
-        // cbps - const buffer for pixel shader
-
         // check some input init params
         CAssert::True(params.fogStart > 0.0f,            "fog start distance can't be <= 0");
         CAssert::True(params.fogRange > params.fogStart, "fog range can't be < fog start");
@@ -110,81 +116,62 @@ bool CRender::InitConstBuffers(const InitParams& params)
         ID3D11Device*     pDevice = GetDevice();
         ID3D11DeviceContext* pCtx = GetContext();
 
-        // INIT COMMON CONST BUFFERS --------------------
+        const float wndWidth  = (float)d3d_.GetWndWidth();
+        const float wndHeight = (float)d3d_.GetWndHeight();
 
-        hr = cbViewProj_.Init(pDevice);
-        CAssert::NotFailed(hr, "can't init a const buffer (viewProj)");
 
-        hr = cbTime_.Init(pDevice);
-        CAssert::NotFailed(hr, "can't init a const buffer (time)");
+        // -------------------- INIT CONST BUFFERS --------------------
+
+        hr = cbPerObject_.Init(pDevice);
+        CAssert::NotFailed(hr, "can't init CB (per object)");
+
+        hr = cbPerFrame_.Init(pDevice);
+        CAssert::NotFailed(hr, "can't init CB (per frame)");
+
+        hr = cbRareChanged_.Init(pDevice);
+        CAssert::NotFailed(hr, "can't init CB (rare changed)");
 
         hr = cbCamera_.Init(pDevice);
-        CAssert::NotFailed(hr, "can't init a const buffer (camera params)");
+        CAssert::NotFailed(hr, "can't init CB (camera params)");
 
         hr = cbWeather_.Init(pDevice);
-        CAssert::NotFailed(hr, "can't init a const buffer (weather params)");
-
-        hr = cbDebug_.Init(pDevice);
-        CAssert::NotFailed(hr, "can't init a const buffer (debug)");
+        CAssert::NotFailed(hr, "can't init CB (weather params)");
 
         hr = cbGrass_.Init(pDevice);
-        CAssert::NotFailed(hr, "can't init a const buffer (grass)");
+        CAssert::NotFailed(hr, "can't init CB (grass)");
 
+        hr = cbSkinned_.Init(pDevice);
+        CAssert::NotFailed(hr, "can't init CB (model skinning/animation)");
 
-        // INIT CONST BUFFERS FOR VERTEX SHADERS --------------------
+        hr = cbSprite_.Init(pDevice);
+        CAssert::NotFailed(hr, "can't init CB (2D sprites)");
 
-        hr = cbvsWorldAndViewProj_.Init(pDevice);
-        CAssert::NotFailed(hr, "can't init a const buffer (world and viewProj; for VS)");
+     
+        hr = cbTerrainMaterial_.Init(pDevice);
+        CAssert::NotFailed(hr, "can't init CB (terrain material)");
 
-        hr = cbvsWorldViewProj_.Init(pDevice);
-        CAssert::NotFailed(hr, "can't init a const buffer (worldViewProj; for VS)");
+        hr = cbFont_.Init(pDevice);
+        CAssert::NotFailed(hr, "can't init CB (font)");
 
-        hr = cbvsWorldViewOrtho_.Init(pDevice);
-        CAssert::NotFailed(hr, "can't init a const buffer (worldViewOrtho; for VS)");
+        hr = cbMaterial_.Init(pDevice);
+        CAssert::NotFailed(hr, "can't init CB (material)");
 
-        hr = cbvsWorldInvTranspose_.Init(pDevice);
-        CAssert::NotFailed(hr, "can't init a const buffer (world inverse transpose; for VS)");
-
-        hr = cbvsSkinned_.Init(pDevice);
-        CAssert::NotFailed(hr, "can't init a const buffer (model skinning/animation)");
-
-        hr = cbvsSprite_.Init(pDevice);
-        CAssert::NotFailed(hr, "can't init a const buffer (2D sprites)");
-
-
-        // INIT CONST BUFFERS FOR GEOMETRY SHADERS ------------------
-
-
-
-        // INIT CONST BUFFERS FOR PIXEL SHADERS ---------------------
-
-        hr = cbpsPerFrame_.Init(pDevice);
-        CAssert::NotFailed(hr, "can't init a const buffer (per frame; for PS)");
-
-        hr = cbpsRareChanged_.Init(pDevice);
-        CAssert::NotFailed(hr, "can't init a const buffer (rare changed; for PS)");
-
-        hr = cbpsTerrainMaterial_.Init(pDevice);
-        CAssert::NotFailed(hr, "can't init a const buffer (terrain material; for PS)");
-
-        hr = cbpsFontPixelColor_.Init(pDevice);
-        CAssert::NotFailed(hr, "can't init a const buffer (font pixel color; for PS)");
-
-        hr = cbpsMaterial_.Init(pDevice);
-        CAssert::NotFailed(hr, "can't init a const buffer (material: for PS)");
-
-        hr = cbpsSky_.Init(pDevice);
-        CAssert::NotFailed(hr, "can't init a const buffer (sky: for PS)");
-
-        hr = cbpsPostFx_.Init(pDevice);
-        CAssert::NotFailed(hr, "can't init a const buffer (postFX: for PS)");
+        hr = cbPostFx_.Init(pDevice);
+        CAssert::NotFailed(hr, "can't init CB (postFX)");
 
 
         // SETUP SOME CONST BUFFERS ---------------------------------
 
-        cbvsWorldViewOrtho_.data.worldViewOrtho = params.worldViewOrtho;
+        cbPerObject_.data.worldInvTranspose = DirectX::XMMatrixIdentity();
 
-        cbvsWorldInvTranspose_.data.worldInvTranspose = DirectX::XMMatrixIdentity();
+        // setup time params
+        cbPerFrame_.data.deltaTime = 0;
+        cbPerFrame_.data.gameTime  = 0;
+
+
+        cbRareChanged_.data.worldViewOrtho = params.worldViewOrtho;
+        cbRareChanged_.data.windowWidth    = wndWidth;
+        cbRareChanged_.data.windowHeight   = wndHeight;
 
         // since fog props is changed very rarely we setup rare changed cbps (const buffer for pixel shader)
         cbWeather_.data.fogColor = params.fogColor;
@@ -192,118 +179,43 @@ bool CRender::InitConstBuffers(const InitParams& params)
         cbWeather_.data.fogRange = params.fogRange;
 
         // setup the material colors for terrain
-        cbpsTerrainMaterial_.data.ambient  = params.terrainMatColors.ambient;
-        cbpsTerrainMaterial_.data.diffuse  = params.terrainMatColors.diffuse;
-        cbpsTerrainMaterial_.data.specular = params.terrainMatColors.specular;
-        cbpsTerrainMaterial_.data.reflect  = params.terrainMatColors.reflect;
+        cbTerrainMaterial_.data.ambient  = params.terrainMatColors.ambient;
+        cbTerrainMaterial_.data.diffuse  = params.terrainMatColors.diffuse;
+        cbTerrainMaterial_.data.specular = params.terrainMatColors.specular;
+        cbTerrainMaterial_.data.reflect  = params.terrainMatColors.reflect;
 
         // setup 2D font color
-        cbpsFontPixelColor_.data.pixelColor = { 1,1,1 };
+        cbFont_.data.fontColor = { 1,1,1 };
 
-        // setup time params
-        cbTime_.data.deltaTime = 0;
-        cbTime_.data.gameTime = 0;
+        // setup camera's params (with default params, but they are changed
+        // each time when we switch currently active camera)
+        cbCamera_.data.nearPlane = INTERNAL_FRAME_BUF_NEAR_Z;
+        cbCamera_.data.farPlane  = INTERNAL_FRAME_BUF_FAR_Z;
 
-        // setup camera's params
-        cbCamera_.data.nearPlane = params.nearZ;
-        cbCamera_.data.farPlane  = params.farZ;
-
-        // setup post effects with initial params
-        cbpsPostFx_.data.data[POST_FX_PARAM_SCREEN_WIDTH]  = 1600;
-        cbpsPostFx_.data.data[POST_FX_PARAM_SCREEN_HEIGHT] = 900;
-
-        cbpsPostFx_.data.data[POST_FX_PARAM_TEXEL_SIZE_X] = 1.0f / 1600.0f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_TEXEL_SIZE_Y] = 1.0f / 900.0f;
-
-        // shockwave distortion
-        cbpsPostFx_.data.data[POST_FX_PARAM_SHOCKWAVE_DISTORT_CX]        = 0.5f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_SHOCKWAVE_DISTORT_CY]        = 0.5f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_SHOCKWAVE_DISTORT_SPEED]     = 3.0f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_SHOCKWAVE_DISTORT_THICKNESS] = 0.3f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_SHOCKWAVE_DISTORT_AMPLITUDE] = 0.06f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_SHOCKWAVE_DISTORT_SHARPNESS] = 6.0f;
-
-        // glitch
-        cbpsPostFx_.data.data[POST_FX_PARAM_GLITCH_INTENSITY]     = 0.5f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_GLITCH_COLOR_SPLIT]   = 2.0f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_GLITCH_BLOCK_SIZE]    = 0.05f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_GLITCH_SPEED]         = 2.0f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_GLITCH_SCANLINE]      = 0.5f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_GLITCH_NOISE_AMOUNT]  = 0.5f;
-
-        cbpsPostFx_.data.data[POST_FX_PARAM_POSTERIZATION_LEVELS] = 6;
-        cbpsPostFx_.data.data[POST_FX_PARAM_BLOOM_THRESHOLD]      = 0.5f;
-
-        // brightness/contrast adjust
-        cbpsPostFx_.data.data[POST_FX_PARAM_BRIGHTNESS] = 0.2f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_CONTRAST] = 1.5f;
-
-        cbpsPostFx_.data.data[POST_FX_PARAM_CHROMATIC_ABERRATION_STRENGTH] = 0.1f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_COLOR_SHIFT_HUE]               = 1.3f;
-
-        cbpsPostFx_.data.data[POST_FX_PARAM_COLOR_SPLIT_CX]           = 0.5f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_COLOR_SPLIT_CY]           = 0.5f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_COLOR_SPLIT_INTENSITY]    = 0.1f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_COLOR_SPLIT_RADIAL_POWER] = 1.0f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_COLOR_SPLIT_CHROMA_MUL_R] = 1.0f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_COLOR_SPLIT_CHROMA_MUL_G] = 1.0f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_COLOR_SPLIT_CHROMA_MUL_B] = 1.0f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_COLOR_SPLIT_SAMPLES]      = 5.0f;
-
-        cbpsPostFx_.data.data[POST_FX_PARAM_COLOR_TINT_R] = 1.0f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_COLOR_TINT_G] = 0.5f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_COLOR_TINT_B] = 0.5f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_COLOR_TINT_INTENSITY] = 1.0f;
-
-        cbpsPostFx_.data.data[POST_FX_PARAM_CRT_CURVATURE]             = 0.2f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_FILM_GRAIN_STRENGTH]       = 0.2f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_FROST_GLASS_BLUR_STRENGTH] = 5.0f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_HEAT_DISTORT_STRENGTH]     = 0.01f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_NEGATIVE_GLOW_STRENGTH]    = 0.5f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_NEGATIVE_GLOW_THRESHOLD]   = 0.7f;
-
-        cbpsPostFx_.data.data[POST_FX_PARAM_PIXELATION_PIXEL_SIZE]  = 4.0f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_RADIAL_BLUR_CX]         = 0.5f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_RADIAL_BLUR_CY]         = 0.5f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_RADIAL_BLUR_SAMPLES]    = 10.0f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_RADIAL_BLUR_STRENGTH]   = 0.02f;
-
-        cbpsPostFx_.data.data[POST_FX_PARAM_SWIRL_DISTORT_CX]       = 0.5f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_SWIRL_DISTORT_CY]       = 0.5f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_SWIRL_DISTORT_RADIUS]   = 1.0f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_SWIRL_DISTORT_ANGLE]    = 1.3f;
-
-        cbpsPostFx_.data.data[POST_FX_PARAM_OLD_TV_DISTORT_STRENGTH] = 0.005f;
-        cbpsPostFx_.data.data[POST_FX_PARAM_VIGNETTE_STRENGTH]       = 0.75f;
+        InitPostFxParams(wndWidth, wndHeight);
 
         // setup default bones transformations (model skinning)
         for (int i = 0; i < MAX_NUM_BONES_PER_CHARACTER; ++i)
         {
-            cbvsSkinned_.data.boneTransforms[i] = DirectX::XMMatrixIdentity();
+            cbSkinned_.data.boneTransforms[i] = DirectX::XMMatrixIdentity();
         }
 
 
         // load data for const buffers into GPU
-        cbViewProj_.ApplyChanges(pCtx);
+        cbPerObject_.ApplyChanges(pCtx);
+        cbPerFrame_.ApplyChanges(pCtx);
+        cbRareChanged_.ApplyChanges(pCtx);
+
         cbCamera_.ApplyChanges(pCtx);
         cbWeather_.ApplyChanges(pCtx);
-        cbTime_.ApplyChanges(pCtx);
-        cbDebug_.ApplyChanges(pCtx);
         cbGrass_.ApplyChanges(pCtx);
+        cbSkinned_.ApplyChanges(pCtx);
+        cbSprite_.ApplyChanges(pCtx);
 
-        cbvsWorldAndViewProj_.ApplyChanges(pCtx);
-        cbvsWorldViewProj_.ApplyChanges(pCtx);
-        cbvsWorldViewOrtho_.ApplyChanges(pCtx);
-        cbvsWorldInvTranspose_.ApplyChanges(pCtx);
-        cbvsSkinned_.ApplyChanges(pCtx);
-        cbvsSprite_.ApplyChanges(pCtx);
-
-        cbpsPerFrame_.ApplyChanges(pCtx);
-        cbpsRareChanged_.ApplyChanges(pCtx);
-        cbpsTerrainMaterial_.ApplyChanges(pCtx);
-        cbpsFontPixelColor_.ApplyChanges(pCtx);
-        cbpsMaterial_.ApplyChanges(pCtx);
-        cbpsPostFx_.ApplyChanges(pCtx);
+        cbTerrainMaterial_.ApplyChanges(pCtx);
+        cbFont_.ApplyChanges(pCtx);
+        cbMaterial_.ApplyChanges(pCtx);
+        cbPostFx_.ApplyChanges(pCtx);
 
 
         // BIND CONST BUFFERS ---------------------------------------
@@ -314,19 +226,19 @@ bool CRender::InitConstBuffers(const InitParams& params)
         // const buffers for vertex shaders
         ID3D11Buffer* vsCBs[] =
         {
-            cbvsWorldAndViewProj_.Get(),            // slot_0: world and viewProj matrix
-            cbvsWorldViewProj_.Get(),               // slot_1: world_view_proj matrix
-            cbvsWorldViewOrtho_.Get(),              // slot_2: (for 2D rendering) world * basicView * ortho matrix 
-            cbvsWorldInvTranspose_.Get(),           // slot_3: world inverse transpose
-            cbvsSkinned_.Get(),                     // slot_4: bones transformations (model skinning)
-            cbvsSprite_.Get(),                      // slot_5: 2D sprites
-            nullptr,                                // slot_6:
-            cbGrass_.Get(),                         // slot_7: grass parameters
-            cbDebug_.Get(),                         // slot_8: different stuff for debugging
-            cbViewProj_.Get(),                      // slot_9: view * proj matrix
-            cbTime_.Get(),                          // slot_10: delta time and game time
-            cbCamera_.Get(),                        // slot_11: camera params (matrices, camera position, etc.)
-            cbWeather_.Get()                        // slot_12: weather params (wind direction, wind strength, etc.)
+            nullptr,                                // slot_0:
+            nullptr,                                // slot_1:
+            cbTerrainMaterial_.Get(),               // slot_2: material color data for terrain
+            nullptr,                                // slot_3:
+            cbPerObject_.Get(),                     // slot_4:  for data changed per each object 
+            cbPerFrame_.Get(),                      // slot_5:  for data changed each frame
+            cbRareChanged_.Get(),                   // slot_6:  for rarely changed data
+            cbCamera_.Get(),                        // slot_7:  camera params (matrices, camera position, etc.)
+            cbWeather_.Get(),                       // slot_8:  weather params (wind direction, wind strength, etc.)
+            cbSkinned_.Get(),                       // slot_9:  bones transformations (model skinning)
+            cbSprite_.Get(),                        // slot_10: 2D sprites
+            cbGrass_.Get(),                         // slot_11: grass parameters
+            cbMaterial_.Get(),                      // slot_12: material color props
         };	
 
         // const buffers for geometry shaders
@@ -336,33 +248,33 @@ bool CRender::InitConstBuffers(const InitParams& params)
             nullptr,                                // slot_1:
             nullptr,                                // slot_2:
             nullptr,                                // slot_3:
-            nullptr,                                // slot_4:
-            nullptr,                                // slot_5:
-            nullptr,                                // slot_6:
-            nullptr,                                // slot_7:
-            nullptr,                                // slot_8:
-            cbViewProj_.Get(),                      // slot_9:  view * proj matrix
-            cbTime_.Get(),                          // slot_10: delta time and game time
-            cbCamera_.Get(),                        // slot_11: camera params (matrices, camera position, etc.)
-            cbWeather_.Get()                        // slot_12: weather params (wind direction, wind strength, etc.)
+            cbPerObject_.Get(),                     // slot_4:  for data changed per each object 
+            cbPerFrame_.Get(),                      // slot_5:  for data changed each frame
+            cbRareChanged_.Get(),                   // slot_6:  for rarely changed data
+            cbCamera_.Get(),                        // slot_7:  camera params (matrices, camera position, etc.)
+            nullptr,                                // slot_8:  weather params (wind direction, wind strength, etc.)
+            nullptr,                                // slot_9:
+            nullptr,                                // slot_10:
+            nullptr,                                // slot_11: grass parameters
+            nullptr,                                // slot_12: material color props
         };
 
         // const buffers for pixel shaders
         ID3D11Buffer* psCBs[] =
         {
-            cbpsPerFrame_.Get(),                    // slot_0: params which are changed each frame
-            cbpsRareChanged_.Get(),                 // slot_1: rare changed params
-            cbpsTerrainMaterial_.Get(),             // slot_2: material color data for terrain
-            cbpsFontPixelColor_.Get(),              // slot_3: font (2D text) pixel color
-            nullptr,                                // slot_4:
-            cbpsMaterial_.Get(),                    // slot_5: material color data (common const buffer)
-            cbpsSky_.Get(),                         // slot_6: sky data
-            cbpsPostFx_.Get(),                      // slot_7: post effects params
-            nullptr,                                // slot_8:
-            nullptr,                                // slot_9: 
-            cbTime_.Get(),                          // slot_10: delta time and game time
-            cbCamera_.Get(),                        // slot_11: camera params (matrices, camera position, etc.)
-            cbWeather_.Get()                        // slot_12: weather params (wind direction, wind strength, etc.)
+            cbPostFx_.Get(),                        // slot_0:  post effects params
+            cbFont_.Get(),                          // slot_1: font (2D text) pixel color
+            cbTerrainMaterial_.Get(),               // slot_2: material color data for terrain
+            nullptr,                                // slot_3:
+            cbPerObject_.Get(),                     // slot_4:  for data changed per each object 
+            cbPerFrame_.Get(),                      // slot_5:  for data changed each frame
+            cbRareChanged_.Get(),                   // slot_6:  for rarely changed data
+            cbCamera_.Get(),                        // slot_7:  camera params (matrices, camera position, etc.)
+            cbWeather_.Get(),                       // slot_8:  weather params (wind direction, wind strength, etc.)
+            cbSkinned_.Get(),                       // slot_9:  bones transformations (model skinning)
+            cbSprite_.Get(),                        // slot_10: 2D sprites
+            cbGrass_.Get(),                         // slot_11: grass parameters
+            cbMaterial_.Get(),                      // slot_12: material color props
         };
 
         const UINT numBuffersVS = sizeof(vsCBs) / sizeof(ID3D11Buffer*);
@@ -387,30 +299,161 @@ bool CRender::InitConstBuffers(const InitParams& params)
 }
 
 //---------------------------------------------------------
+// Desc:  setup initial parameters for post effects
+//---------------------------------------------------------
+void CRender::InitPostFxParams(float wndWidth, float wndHeight)
+{
+     // setup post effects with initial params
+    cbPostFx_.data.data[PFX_PARAM_SCREEN_WIDTH]  = wndWidth;
+    cbPostFx_.data.data[PFX_PARAM_SCREEN_HEIGHT] = wndHeight;
+
+    cbPostFx_.data.data[PFX_PARAM_TEXEL_SIZE_X] = 1.0f / wndWidth;
+    cbPostFx_.data.data[PFX_PARAM_TEXEL_SIZE_Y] = 1.0f / wndHeight;
+
+    // shockwave distortion
+    cbPostFx_.data.data[PFX_PARAM_SHOCKWAVE_DISTORT_CX]        = 0.5f;
+    cbPostFx_.data.data[PFX_PARAM_SHOCKWAVE_DISTORT_CY]        = 0.5f;
+    cbPostFx_.data.data[PFX_PARAM_SHOCKWAVE_DISTORT_SPEED]     = 3.0f;
+    cbPostFx_.data.data[PFX_PARAM_SHOCKWAVE_DISTORT_THICKNESS] = 0.3f;
+    cbPostFx_.data.data[PFX_PARAM_SHOCKWAVE_DISTORT_AMPLITUDE] = 0.06f;
+    cbPostFx_.data.data[PFX_PARAM_SHOCKWAVE_DISTORT_SHARPNESS] = 6.0f;
+
+    // glitch
+    cbPostFx_.data.data[PFX_PARAM_GLITCH_INTENSITY]     = 0.5f;
+    cbPostFx_.data.data[PFX_PARAM_GLITCH_COLOR_SPLIT]   = 2.0f;
+    cbPostFx_.data.data[PFX_PARAM_GLITCH_BLOCK_SIZE]    = 0.05f;
+    cbPostFx_.data.data[PFX_PARAM_GLITCH_SPEED]         = 2.0f;
+    cbPostFx_.data.data[PFX_PARAM_GLITCH_SCANLINE]      = 0.5f;
+    cbPostFx_.data.data[PFX_PARAM_GLITCH_NOISE_AMOUNT]  = 0.5f;
+
+    cbPostFx_.data.data[PFX_PARAM_POSTERIZATION_LEVELS] = 6;
+    cbPostFx_.data.data[PFX_PARAM_BLOOM_THRESHOLD]      = 0.5f;
+
+    // brightness/contrast adjust
+    cbPostFx_.data.data[PFX_PARAM_BRIGHTNESS] = 0.2f;
+    cbPostFx_.data.data[PFX_PARAM_CONTRAST] = 1.5f;
+
+    cbPostFx_.data.data[PFX_PARAM_CHROMATIC_ABERRATION_STRENGTH] = 0.1f;
+    cbPostFx_.data.data[PFX_PARAM_COLOR_SHIFT_HUE]               = 1.3f;
+
+    cbPostFx_.data.data[PFX_PARAM_COLOR_SPLIT_CX]           = 0.5f;
+    cbPostFx_.data.data[PFX_PARAM_COLOR_SPLIT_CY]           = 0.5f;
+    cbPostFx_.data.data[PFX_PARAM_COLOR_SPLIT_INTENSITY]    = 0.1f;
+    cbPostFx_.data.data[PFX_PARAM_COLOR_SPLIT_RADIAL_POWER] = 1.0f;
+    cbPostFx_.data.data[PFX_PARAM_COLOR_SPLIT_CHROMA_MUL_R] = 1.0f;
+    cbPostFx_.data.data[PFX_PARAM_COLOR_SPLIT_CHROMA_MUL_G] = 1.0f;
+    cbPostFx_.data.data[PFX_PARAM_COLOR_SPLIT_CHROMA_MUL_B] = 1.0f;
+    cbPostFx_.data.data[PFX_PARAM_COLOR_SPLIT_SAMPLES]      = 5.0f;
+
+    cbPostFx_.data.data[PFX_PARAM_COLOR_TINT_R] = 1.0f;
+    cbPostFx_.data.data[PFX_PARAM_COLOR_TINT_G] = 0.5f;
+    cbPostFx_.data.data[PFX_PARAM_COLOR_TINT_B] = 0.5f;
+    cbPostFx_.data.data[PFX_PARAM_COLOR_TINT_INTENSITY] = 1.0f;
+
+    cbPostFx_.data.data[PFX_PARAM_CRT_CURVATURE]             = 0.2f;
+    cbPostFx_.data.data[PFX_PARAM_FILM_GRAIN_STRENGTH]       = 0.2f;
+    cbPostFx_.data.data[PFX_PARAM_FROST_GLASS_BLUR_STRENGTH] = 5.0f;
+    cbPostFx_.data.data[PFX_PARAM_HEAT_DISTORT_STRENGTH]     = 0.01f;
+    cbPostFx_.data.data[PFX_PARAM_NEGATIVE_GLOW_STRENGTH]    = 0.5f;
+    cbPostFx_.data.data[PFX_PARAM_NEGATIVE_GLOW_THRESHOLD]   = 0.7f;
+
+    cbPostFx_.data.data[PFX_PARAM_PIXELATION_PIXEL_SIZE]  = 4.0f;
+    cbPostFx_.data.data[PFX_PARAM_RADIAL_BLUR_CX]         = 0.5f;
+    cbPostFx_.data.data[PFX_PARAM_RADIAL_BLUR_CY]         = 0.5f;
+    cbPostFx_.data.data[PFX_PARAM_RADIAL_BLUR_SAMPLES]    = 10.0f;
+    cbPostFx_.data.data[PFX_PARAM_RADIAL_BLUR_STRENGTH]   = 0.02f;
+
+    cbPostFx_.data.data[PFX_PARAM_SWIRL_DISTORT_CX]       = 0.5f;
+    cbPostFx_.data.data[PFX_PARAM_SWIRL_DISTORT_CY]       = 0.5f;
+    cbPostFx_.data.data[PFX_PARAM_SWIRL_DISTORT_RADIUS]   = 1.0f;
+    cbPostFx_.data.data[PFX_PARAM_SWIRL_DISTORT_ANGLE]    = 1.3f;
+
+    cbPostFx_.data.data[PFX_PARAM_OLD_TV_DISTORT_STRENGTH] = 0.005f;
+    cbPostFx_.data.data[PFX_PARAM_VIGNETTE_STRENGTH]       = 0.75f;
+
+    cbPostFx_.data.data[PFX_PARAMS_GRAYSCALE_INTENSITY] = 0.0f;
+    cbPostFx_.data.data[PFX_PARAM_FILM_GRAIN_STRENGTH] = 0.0f;
+
+    cbPostFx_.data.data[PFX_RADIATION_STRENGTH] = 0.82f;
+    cbPostFx_.data.data[PFX_RADIATION_EXPOSURE] = 1.11f;
+    cbPostFx_.data.data[PFX_RADIATION_CONTRAST] = 1.05f;
+    cbPostFx_.data.data[PFX_RADIATION_SATURATION] = 0.02f;
+    cbPostFx_.data.data[PFX_RADIATION_FOG_AMOUNT] = 0.2f;
+    cbPostFx_.data.data[PFX_RADIATION_GRAIN_STRENGTH] = 0.05f;
+    cbPostFx_.data.data[PFX_RADIATION_COLOR_TINT_R] = 197.0f / 255.0f;
+    cbPostFx_.data.data[PFX_RADIATION_COLOR_TINT_G] = 155.0f / 255.0f;
+    cbPostFx_.data.data[PFX_RADIATION_COLOR_TINT_B] = 136.0f / 255.0f;
+    cbPostFx_.data.data[PFX_RADIATION_GRAIN_SCALE] = 1.0f;
+}
+
+//---------------------------------------------------------
 // Desc:   setup and create instances buffer
 //---------------------------------------------------------
-bool CRender::InitInstancesBuffer()
+bool CRender::InitInstancesBuffers()
 {
-    constexpr UINT maxInstancesNum = 9000;
+    UINT numElems = 0;
+    UINT elemSize = 0;
     D3D11_BUFFER_DESC vbd;
-    memset(&vbd, 0, sizeof(vbd));
+    constexpr UINT MAX_ENTT_INSTANCES = 9000;
 
-    // setup buffer's description
+    //
+    // setup an instance buffer for world matrices (entities rendering)
+    //
+    numElems = MAX_ENTT_INSTANCES;
+    elemSize = sizeof(ConstBufType::InstancedWorld);
+
+    vbd.ByteWidth           = elemSize * numElems;
     vbd.Usage               = D3D11_USAGE_DYNAMIC;
-    vbd.ByteWidth           = (UINT)(sizeof(ConstBufType::InstancedData) * maxInstancesNum);
     vbd.BindFlags           = D3D11_BIND_VERTEX_BUFFER;
     vbd.CPUAccessFlags      = D3D11_CPU_ACCESS_WRITE;
     vbd.MiscFlags           = 0;
     vbd.StructureByteStride = 0;
 
-    HRESULT hr = GetDevice()->CreateBuffer(&vbd, nullptr, &pInstancedBuffer_);
-    if (FAILED(hr))
+    if (!instBufWorlds_.Init(GetDevice(), vbd, elemSize, numElems))
     {
-        LogErr(LOG, "can't create an instanced buffer");
+        LogErr(LOG, "can't init an instance buffer (entts worlds)");
         return false;
     }
 
-    LogMsg(LOG, "instances buffer for entities is initialized successfully!");
+    //
+    // setup an instance buffer for materials (entities rendering)
+    //
+    numElems = MAX_ENTT_INSTANCES;
+    elemSize = sizeof(ConstBufType::InstancedMatColors);
+
+    vbd.ByteWidth           = elemSize * numElems;
+    vbd.Usage               = D3D11_USAGE_DYNAMIC;
+    vbd.BindFlags           = D3D11_BIND_VERTEX_BUFFER;
+    vbd.CPUAccessFlags      = D3D11_CPU_ACCESS_WRITE;
+    vbd.MiscFlags           = 0;
+    vbd.StructureByteStride = 0;
+
+    if (!instBufMaterials_.Init(GetDevice(), vbd, elemSize, numElems))
+    {
+        LogErr(LOG, "can't init an instance buffer (entts materials)");
+        return false;
+    }
+
+    //
+    // setup an instance buffer for debug geometry
+    //
+    numElems = NUM_DBG_GEOM_INSTANCES;
+    elemSize = sizeof(ConstBufType::InstancedDbgGeom);
+
+    vbd.ByteWidth           = elemSize * numElems;
+    vbd.Usage               = D3D11_USAGE_DYNAMIC;
+    vbd.BindFlags           = D3D11_BIND_VERTEX_BUFFER;
+    vbd.CPUAccessFlags      = D3D11_CPU_ACCESS_WRITE;
+    vbd.MiscFlags           = 0;
+    vbd.StructureByteStride = 0;
+
+    if (!instBufDbgGeom_.Init(GetDevice(), vbd, elemSize, numElems))
+    {
+        LogErr(LOG, "can't init an instance buffer (debug geometry)");
+        return false;
+    }
+
+    LogMsg(LOG, "instances buffers for entities are initialized!");
     return true;
 }
 
@@ -489,6 +532,21 @@ bool CRender::InitSamplers()
     linearWrapDesc.MaxAnisotropy    = 1;
     linearWrapDesc.MipLODBias       = 0.0f;
 
+    D3D11_SAMPLER_DESC samShadowDesc = {};
+    samShadowDesc.Filter         = D3D11_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
+    samShadowDesc.AddressU       = D3D11_TEXTURE_ADDRESS_BORDER;
+    samShadowDesc.AddressV       = D3D11_TEXTURE_ADDRESS_BORDER;
+    samShadowDesc.AddressW       = D3D11_TEXTURE_ADDRESS_BORDER;
+    samShadowDesc.BorderColor[0] = 0.0f;
+    samShadowDesc.BorderColor[1] = 0.0f;
+    samShadowDesc.BorderColor[2] = 0.0f;
+    samShadowDesc.BorderColor[3] = 1.0f;
+    samShadowDesc.ComparisonFunc = D3D11_COMPARISON_LESS;
+    samShadowDesc.MinLOD         = 0.0f;
+    samShadowDesc.MaxLOD         = 0.0f;
+    samShadowDesc.MaxAnisotropy  = 1;
+    samShadowDesc.MipLODBias     = 0.0f;
+    
     //
     // init samplers
     //
@@ -516,6 +574,11 @@ bool CRender::InitSamplers()
         return false;
     }
 
+    if (!samplerShadowMap_.Init(pDevice, &samShadowDesc))
+    {
+        LogErr(LOG, "can't init a sampler for shadow maps");
+        return false;
+    }
 
     //
     // bind samplers
@@ -526,6 +589,7 @@ bool CRender::InitSamplers()
     pCtx->VSSetSamplers(2, 1, samplerLinearClamp_.GetAddressOf());
     pCtx->VSSetSamplers(3, 1, samplerLinearWrap_.GetAddressOf());
     pCtx->VSSetSamplers(4, 1, samplerAnisotrop_.GetAddressOf());
+    pCtx->VSSetSamplers(5, 1, samplerShadowMap_.GetAddressOf());
 
 
     // set basic sampler (is used as default for pixel shaders)
@@ -537,7 +601,7 @@ bool CRender::InitSamplers()
     pCtx->PSSetSamplers(2, 1, samplerLinearClamp_.GetAddressOf());
     pCtx->PSSetSamplers(3, 1, samplerLinearWrap_.GetAddressOf());
     pCtx->PSSetSamplers(4, 1, samplerAnisotrop_.GetAddressOf());   // duplicate anisotropic at this slot
-
+    pCtx->PSSetSamplers(5, 1, samplerShadowMap_.GetAddressOf());
 
     LogMsg(LOG, "all the sampler states are initialized");
     return true;
@@ -560,7 +624,7 @@ void CRender::PrintHRESULT(HRESULT hr)
     char errMsg[512];
 
     memset(errMsg, 0, sizeof(errMsg));
-    StrHelper::ToStr(err.ErrorMessage(), errMsg);
+    ConvToStr(err.ErrorMessage(), errMsg);
 
     LogErr(LOG, "HRESULT: 0x%08X - %s\n\n", hr, errMsg);
 }
@@ -577,12 +641,16 @@ void CRender::Update()
 {
     if (isChangedPostFxs_)
     {
-        cbpsPostFx_.ApplyChanges(Render::g_pContext);
+        cbPostFx_.ApplyChanges(GetContext());
         isChangedPostFxs_ = false;
     }
 
     // reset the sprites render list before the next frame
     numSpritesToRender_ = 0;
+
+    // clear rendering caches
+    renderCacheDepthPass_.Clear();
+    renderCacheColorPass_.Clear();
 }
 
 //---------------------------------------------------------
@@ -592,6 +660,12 @@ void CRender::UpdatePerFrame(const PerFrameData& data)
 {
     try 
     {
+        // transform NDC space [-1,+1]^2 to texture space [0,1]^2
+        cbPerFrame_.data.toTexSpace = data.toTexSpace;
+
+        // transform from world space into shadow map texture space
+        cbPerFrame_.data.shadowTransform = data.shadowTransform;
+
         // update light sources data
         UpdateLights(
             data.dirLights,
@@ -602,7 +676,7 @@ void CRender::UpdatePerFrame(const PerFrameData& data)
             data.numSpotLights);
 
         // after all we apply updates
-        cbpsPerFrame_.ApplyChanges(GetContext());
+        cbPerFrame_.ApplyChanges(GetContext());
     }
     catch (EngineException& e)
     {
@@ -615,57 +689,157 @@ void CRender::UpdatePerFrame(const PerFrameData& data)
 }
 
 //---------------------------------------------------------
-// Desc:   fill in the instanced buffer with data from input transient buffer
+// Desc:  fill in the instanced buffer with world matrices
 //---------------------------------------------------------
-void CRender::UpdateInstancedBuffer(const InstancesBuf& buf)
-{
-    UpdateInstancedBuffer(
-        buf.worlds_,
-        buf.materials_,
-        buf.GetSize());     // get the number of elements to render
-}
-
-//---------------------------------------------------------
-// Desc:   fill in the instanced buffer with input data
-//---------------------------------------------------------
-void CRender::UpdateInstancedBuffer(
-    const DirectX::XMMATRIX* worlds,
-    const MaterialColors* matColors,
-    const int count)
+void CRender::UpdateInstanceBufWorlds(const DirectX::XMMATRIX* worlds, const vsize count)
 {
     assert(worlds);
-    assert(matColors);
     assert(count > 0);
-  
+
+    HRESULT hr = S_OK;
+    ConstBufType::InstancedWorld* data = nullptr;
     ID3D11DeviceContext* pCtx = GetContext();
     D3D11_MAPPED_SUBRESOURCE mappedData;
 
+
     // map the instanced buffer to write into it
-    HRESULT hr = pCtx->Map(pInstancedBuffer_, 0, D3D11_MAP_WRITE_DISCARD, 0, &mappedData);
+    hr = pCtx->Map(instBufWorlds_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mappedData);
     if (FAILED(hr))
     {
         LogErr(LOG, "can't map the instanced buffer");
         return;
     }
 
-    ConstBufType::InstancedData* data = (ConstBufType::InstancedData*)mappedData.pData;
+    data = (ConstBufType::InstancedWorld*)mappedData.pData;
 
     // write data into the subresource
     for (int i = 0; i < count; ++i)
-    {
         data[i].world = worlds[i];
+
+    // unmap the buffer
+    pCtx->Unmap(instBufWorlds_.Get(), 0);
+}
+
+//---------------------------------------------------------
+// Desc:  fill in the instanced buffer with material/color data
+//---------------------------------------------------------
+void CRender::UpdateInstanceBufMatColors(const MaterialColors* matColors, const vsize count)
+{
+    assert(matColors);
+    assert(count > 0);
+
+    HRESULT hr = S_OK;
+    ConstBufType::InstancedMatColors* data = nullptr;
+    ID3D11DeviceContext* pCtx = GetContext();
+    D3D11_MAPPED_SUBRESOURCE mappedData;
+
+
+    // map the instanced buffer to write into it
+    hr = pCtx->Map(instBufMaterials_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mappedData);
+    if (FAILED(hr))
+    {
+        LogErr(LOG, "can't map the instanced buffer");
+        return;
     }
 
+    data = (ConstBufType::InstancedMatColors*)mappedData.pData;
+
+    // write data into the subresource
     for (int i = 0; i < count; ++i)
         data[i].matColors = matColors[i];
 
     // unmap the buffer
-    pCtx->Unmap(pInstancedBuffer_, 0);
+    pCtx->Unmap(instBufMaterials_.Get(), 0);
 }
 
+//---------------------------------------------------------
+// Desc:  update the instance buffer with debug geometry instances data
+//---------------------------------------------------------
+void CRender::UpdateInstanceBufDbgGeom(const ConstBufType::InstancedDbgGeom* data,
+                                       const vsize count)
+{
+    assert(data);
+    assert(count > 0);
+    assert(count <= instBufDbgGeom_.GetNumElems());
 
-// =================================================================================
-// =================================================================================
+    D3D11_MAPPED_SUBRESOURCE mappedData;
+    HRESULT hr = GetContext()->Map(instBufDbgGeom_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mappedData);
+    if (FAILED(hr))
+    {
+        LogErr(LOG, "can't map the instance buffer (dbg geom)");
+        return;
+    }
+
+    memcpy(mappedData.pData, (const void*)data, sizeof(ConstBufType::InstancedDbgGeom) * count);
+
+    GetContext()->Unmap(instBufDbgGeom_.Get(), 0);
+}
+
+//=================================================================================
+//                                 SETTERS
+//=================================================================================
+
+//-----------------------------------------------------
+// Desc:  resize swap chain and recreate all the related
+//        stuff according to new resolution
+//-----------------------------------------------------
+bool CRender::ResizeSwapChain(HWND hwnd, const UINT width, const UINT height)
+{
+    // maybe we got an WM_SIZE event after CreateWindowEx and currently our
+    // swap chain isn't created yet so just go out
+    if (d3d_.pSwapChain_ == nullptr)
+        return true;
+
+    // flush all the render targets and viewports on the stack
+    renderTargetsStack_.clear();
+    viewportsStack_.clear();
+
+    if (!d3d_.ResizeSwapChain(hwnd, width, height))
+    {
+        LogErr(LOG, "can't resize the swap chain");
+        return false;
+    }
+
+    assert(d3d_.pSwapChainRTV_);
+    assert(d3d_.pDepthStencilView_);
+
+    // push and apply a new render target view, depth-stencil view and viewport
+    PushRenderTargets(1, &d3d_.pSwapChainRTV_, d3d_.pDepthStencilView_);
+    PushViewport(&d3d_.viewport_);
+
+    return true;
+}
+
+//---------------------------------------------------------
+// switch anti-aliasing: NONE, FXAA, 4xMSAA
+//---------------------------------------------------------
+void CRender::SetAntiAliasingType(const uint8 aaTypeCode)
+{
+    const AntiAliasingType aaType = (AntiAliasingType)aaTypeCode;
+
+    if (aaType >= NUM_AA_TYPES)
+    {
+        LogErr(LOG, "can't set anti-aliasing type: wrong type (%d)", (int)aaTypeCode);
+        return;
+    }
+
+    if (aaType == d3d_.GetAntiAliasingType())
+        return;
+
+
+    // flush all the render targets and viewports on the stack
+    renderTargetsStack_.clear();
+    viewportsStack_.clear();
+
+    d3d_.SetAntiAliasingType(aaType);
+
+    assert(d3d_.pSwapChainRTV_);
+    assert(d3d_.pDepthStencilView_);
+
+    // push and apply a new render target, depth-stencil view, and viewport
+    PushRenderTargets(1, &d3d_.pSwapChainRTV_, d3d_.pDepthStencilView_);
+    PushViewport(&d3d_.viewport_);
+}
 
 //---------------------------------------------------------
 // bind render targets and depth-stencil view to the output-merger stage
@@ -675,38 +849,27 @@ void CRender::SetRenderTargets(
     ID3D11RenderTargetView* const* ppRTVs,
     ID3D11DepthStencilView* pDSV)
 {
-    static ID3D11RenderTargetView* pRTV = nullptr;
-    if (numViews == 1)
-    {
-        // avoid calling GAPI and binding the same render target
-        if (pRTV == ppRTVs[0])
-            return;
-
-        pRTV = ppRTVs[0];
-    }
-
     GetContext()->OMSetRenderTargets(numViews, ppRTVs, pDSV);
+
+    if (numViews == 1)
+        pCurrRTV_ = ppRTVs[0];
+    else if (numViews == 0)
+        pCurrRTV_ = nullptr;
 }
 
 //---------------------------------------------------------
-// clear input render targets
+// setup current viewports
 //---------------------------------------------------------
-void CRender::ClearRenderTargets(const UINT numViews, ID3D11RenderTargetView* const* ppRTVs)
+void CRender::SetViewports(UINT numViewports, const D3D11_VIEWPORT* pViewports)
 {
-    assert(ppRTVs);
-
-    ID3D11DeviceContext* pCtx = GetContext();
-    const float clearColor[4] = { 0,0,0,1 };
-
-    for (UINT i = 0; i < numViews; ++i)
-        pCtx->ClearRenderTargetView(ppRTVs[i], clearColor);
+    GetContext()->RSSetViewports(numViewports, pViewports);
 }
 
 //---------------------------------------------------------
 // if we will do any postFX stuff we have to call this func before
 // the color/lights pass to bind the proper render target view
 //---------------------------------------------------------
-void CRender::SetRenderTargetsForPostFX()
+void CRender::PushRenderTargetsForPostFX()
 {
     Render::D3DClass& d3d = GetD3D();
     ID3D11RenderTargetView* pRTV = nullptr;
@@ -721,8 +884,8 @@ void CRender::SetRenderTargetsForPostFX()
 
     assert(pRTV && "for post process: RTV tex == NULL");
 
-    SetRenderTargets(1, &pRTV, d3d.pDepthStencilView_);
-    ClearRenderTargets(1, &pRTV);
+    PushRenderTargets(1, &pRTV, d3d.pDepthStencilView_);
+    ClearRenderTargets();
 }
 
 //---------------------------------------------------------
@@ -732,22 +895,13 @@ void CRender::SetRenderTargetsForPostFX()
 //        - dssId:  id of depth-stencil state
 //---------------------------------------------------------
 void CRender::SetRenderStates(
-    const bool alphaClip,
     const RsID rsId,
     const BsID bsId,
     const DssID dssId)
 {
-    static bool  prevAlphaClip = 0;
     static RsID  prevRsId = 0;
     static BsID  prevBsId = 0;
     static DssID prevDssId = 0;
-
-    // switch alpha clipping if need...
-    if (prevAlphaClip != alphaClip)
-    {
-        SwitchAlphaClipping(alphaClip);
-        prevAlphaClip = alphaClip;
-    }
 
     // switch raster state (fill mode, cull mode, etc.) if need...
     if (prevRsId != rsId)
@@ -800,9 +954,7 @@ void CRender::SetTexturesPS(
 void CRender::RenderInstances(
     ID3D11Buffer* pVB,
     ID3D11Buffer* pIB,
-    ID3D11Buffer* pInstancedBuf,
     const UINT vertexStride,
-    const UINT instanceStride,
     const DXGI_FORMAT ibFormat,
     const UINT indexCount,
     const UINT numInstances,
@@ -812,16 +964,28 @@ void CRender::RenderInstances(
 {
     assert(pVB);
     assert(pIB);
-    assert(pInstancedBuf);
+    assert(instBufWorlds_.Get());
+    assert(instBufMaterials_.Get());
     assert(vertexStride > 0);
-    assert(instanceStride > 0);
 
-    ID3D11Buffer* const vbs[2] = { pVB, pInstancedBuf };
-    const UINT strides[2] = { vertexStride, instanceStride };
-    const UINT offsets[2] = { 0, 0 };
+    constexpr UINT numBuffers = 3;
+
+    ID3D11Buffer* const vbs[numBuffers] = {
+        pVB,
+        instBufWorlds_.Get(),
+        instBufMaterials_.Get(),
+    };
+
+    const UINT strides[numBuffers] = {
+        vertexStride,
+        sizeof(ConstBufType::InstancedWorld),
+        sizeof(ConstBufType::InstancedMatColors)
+    };
+
+    const UINT offsets[numBuffers] = { 0, 0, 0 };
 
     ID3D11DeviceContext* pCtx = GetContext();
-    pCtx->IASetVertexBuffers(0, 2, vbs, strides, offsets);
+    pCtx->IASetVertexBuffers(0, numBuffers, vbs, strides, offsets);
     pCtx->IASetIndexBuffer(pIB, ibFormat, 0);
 
     pCtx->DrawIndexedInstanced(
@@ -842,32 +1006,17 @@ void CRender::RenderInstances(
     const InstanceBatch& instances,
     const UINT startInstanceLocation)
 {
-    SetPrimTopology(instances.primTopology);
-    BindShaderById(instances.shaderId);
-
     RenderInstances(
         instances.pVB,                          // vertex buffer
         instances.pIB,                          // index buffer
-        pInstancedBuffer_,
         instances.vertexStride,
-        sizeof(ConstBufType::InstancedData),    // instanceStride
-        DXGI_FORMAT_R32_UINT,                   // index buffer DXGI format
+       
+        DXGI_FORMAT_R32_UINT,                     // index buffer DXGI format
         instances.subset.indexCount,
         instances.numInstances,
         instances.subset.indexStart,
         instances.subset.vertexStart,
         startInstanceLocation);
-}
-
-//---------------------------------------------------------
-// Desc:    depth pre-pass rendering of input instances batch
-//---------------------------------------------------------
-void CRender::DepthPrepassInstances(
-    const InstanceBatch& instances,
-    const UINT startInstanceLocation)
-{
-    pShaderMgr_->DepthPrePassBindShaderById(GetContext(), instances.shaderId);
-    RenderInstances(instances, startInstanceLocation);
 }
 
 //---------------------------------------------------------
@@ -898,14 +1047,15 @@ void CRender::Render2dSprites()
         const Sprite2D& sprite = spritesRenderList_[i];
 
         // update params which we will use to generate a 2D sprite (in geometry shader)
-        cbvsSprite_.data.left   = sprite.left;
-        cbvsSprite_.data.top    = sprite.top;
-        cbvsSprite_.data.width  = sprite.width;
-        cbvsSprite_.data.height = sprite.height;
-        cbvsSprite_.ApplyChanges(pCtx);
+        cbSprite_.data.translucency = sprite.translucency;
+        cbSprite_.data.left         = sprite.left;
+        cbSprite_.data.top          = sprite.top;
+        cbSprite_.data.width        = sprite.width;
+        cbSprite_.data.height       = sprite.height;
+        cbSprite_.ApplyChanges(pCtx);
 
-        pCtx->PSSetShaderResources(101U, 1, &sprite.pSRV);  // bind texture
-        pCtx->Draw(1, 0);                                   // render
+        SetTexturesPS(TEX_SLOT_DIFFUSE, 1, &sprite.pSRV);  // bind texture
+        Draw(1, 0);                                        // render
     }
 }
 
@@ -913,57 +1063,22 @@ void CRender::Render2dSprites()
 // Desc:   render 2D text onto the screen
 //---------------------------------------------------------
 void CRender::RenderFont(
-    ID3D11Buffer* const* vertexBuffers,
-    ID3D11Buffer* pIndexBuf,
-    const uint32* indexCounts,
-    const size numVertexBuffers,
+    ID3D11Buffer* const* vb,        // vertex buffer with prepared vertices of text
+    ID3D11Buffer* ib,               // index buffer
+    const uint32 indexCount,
+    const uint32 startIndexLocation,
+    const uint32 baseVertexLocation,
     const UINT fontVertexStride)
 {
-    try
-    {
-        CAssert::True(vertexBuffers,        "input ptr to vertex buffers arr == nullptr");
-        CAssert::True(pIndexBuf,            "input ptr to index buffer == nullptr");
-        CAssert::True(indexCounts,          "input ptr to index counts arr == nullptr");
-        CAssert::True(numVertexBuffers > 0, "input number of vertex buffers must be > 0");
+    assert(vb);
+    assert(ib);
+    assert(indexCount > 0);
+    assert(fontVertexStride > 0);
 
-        BindShaderByName("FontShader");
-        BindIB(pIndexBuf, DXGI_FORMAT_R32_UINT);
-
-        // render each set of text
-        for (index idx = 0; idx < numVertexBuffers; ++idx)
-        {
-            BindVB(&vertexBuffers[idx], fontVertexStride, 0);
-            DrawIndexed(indexCounts[idx], 0, 0);
-        }
-    }
-    catch (EngineException& e)
-    {
-        LogErr(LOG, e.what());
-        LogErr(LOG, "can't render font");
-    }
-}
-
-//---------------------------------------------------------
-// Desc:  if we have only one post effect in the post process passes queue we
-//        can render it directly into the swap chain's RTV
-//---------------------------------------------------------
-void CRender::RenderPostFxOnePass(const ePostFxType pfxType)
-{
-    Render::D3DClass&    d3d = GetD3D();
-    ID3D11DeviceContext* pCtx = GetContext();
-
-    // bind dst render target and src shader resource view
-    assert(d3d.pSwapChainRTV_     && "swap chain RTV is wrong");
-    assert(d3d.postFxsPassSRV_[0] && "resolved SRV is wrong");
-
-    pCtx->OMSetRenderTargets(1, &d3d.pSwapChainRTV_, nullptr);
-    pCtx->PSSetShaderResources(TEX_SLOT_POST_FX_SRC, 1, &d3d.postFxsPassSRV_[0]);
-
-    BindPostFxShader(pfxType);
-    pCtx->Draw(3, 0);
-
-    // bind a depth stencil view back
-    pCtx->OMSetRenderTargets(1, &d3d.pSwapChainRTV_, d3d.pDepthStencilView_);
+    BindShaderByName("FontShader");
+    BindVB(vb, fontVertexStride, 0);
+    BindIB(ib, DXGI_FORMAT_R32_UINT);
+    DrawIndexed(indexCount, startIndexLocation, baseVertexLocation);
 }
 
 //---------------------------------------------------------
@@ -971,36 +1086,43 @@ void CRender::RenderPostFxOnePass(const ePostFxType pfxType)
 //        two render targets each time when render a pass;
 //        for the final pass we do rendering into the swap chain't RTV
 //---------------------------------------------------------
-void CRender::RenderPostFxs(const ePostFxType* pfxTypes, const uint8 numPfxsToRender)
+void CRender::RenderPostFxs()
 {
-    assert(pfxTypes);
-    assert(numPfxsToRender > 0);
-
+    const ePostFx* pfxTypes = postFxsQueue_;
+    const uint8    numPfxs  = numPostFxsInQueue_;
     const Render::D3DClass& d3d = GetD3D();
 
-    if (numPfxsToRender == 1)
+    if (numPfxs <= 0)
+        return;
+
+    if (numPfxs == 1)
     {
         // final pass we render directly into swap chain's RTV
         BindPostFxShader(pfxTypes[0]);
-        SetRenderTargets(1, &d3d.pSwapChainRTV_, nullptr);
+
+        // disable depth writing
+        PushRenderTargets(1, &d3d.pSwapChainRTV_, nullptr);
+
         SetTexturesPS(TEX_SLOT_POST_FX_SRC, 1, &d3d.postFxsPassSRV_[0]);
         Draw(3, 0);
 
         // bind depth stencil back
-        SetRenderTargets(1, &d3d.pSwapChainRTV_, d3d.pDepthStencilView_);
+        PopRenderTargets();
     }
 
     // we have multiple post FXs in queue
     else
     {
-        SetRenderTargets(1, &d3d.postFxsPassRTV_[1], nullptr);
+        // disable depth writing, set RTV for rendering
+        PushRenderTargets(1, &d3d.postFxsPassRTV_[1], nullptr);
+
+        // set SRV for sampling (this SRV has the original image of the scene)
         SetTexturesPS(TEX_SLOT_POST_FX_SRC, 1, &d3d.postFxsPassSRV_[0]);
 
         int i = 0;
         int lastDstIdx = 0;
 
-
-        for (i = 0; i < numPfxsToRender - 1; ++i)
+        for (i = 0; i < numPfxs - 1; ++i)
         {
             // by this index we will get a source SRV for the last post process pass
             lastDstIdx = (i % 2 == 0);
@@ -1013,18 +1135,18 @@ void CRender::RenderPostFxs(const ePostFxType* pfxTypes, const uint8 numPfxsToRe
             const int nextTargetIdx = (i % 2 != 0);
             const int nextSrcIdx    = (i % 2 == 0);
 
-            SetRenderTargets(1, &d3d.postFxsPassRTV_[nextTargetIdx], nullptr);
+            PushRenderTargets(1, &d3d.postFxsPassRTV_[nextTargetIdx], nullptr);
             SetTexturesPS(TEX_SLOT_POST_FX_SRC, 1, &d3d.postFxsPassSRV_[nextSrcIdx]);
         }
 
         // final pass we render directly into swap chain's RTV
         BindPostFxShader(pfxTypes[i]);
-        SetRenderTargets(1, &d3d.pSwapChainRTV_, nullptr);
+        PushRenderTargets(1, &d3d.pSwapChainRTV_, nullptr);
         SetTexturesPS(TEX_SLOT_POST_FX_SRC, 1, &d3d.postFxsPassSRV_[lastDstIdx]);
         Draw(3, 0);
 
-        // bind depth stencil back
-        SetRenderTargets(1, &d3d.pSwapChainRTV_, d3d.pDepthStencilView_);
+        // pop all the render targets used for post fx rendering, so reset to initial state
+        PopRenderTargets(numPfxs + 1);
     }
 }
 
@@ -1060,8 +1182,8 @@ void CRender::RenderFXAA()
 //---------------------------------------------------------
 void CRender::SwitchFlashLight(const bool state)
 {
-    cbpsRareChanged_.data.turnOnFlashLight = state;
-    cbpsRareChanged_.ApplyChanges(GetContext());
+    cbRareChanged_.data.turnOnFlashLight = state;
+    cbRareChanged_.ApplyChanges(GetContext());
 }
 
 //---------------------------------------------------------
@@ -1069,8 +1191,8 @@ void CRender::SwitchFlashLight(const bool state)
 //---------------------------------------------------------
 void CRender::SwitchAlphaClipping(const bool state)
 {
-    cbpsRareChanged_.data.alphaClipping = state;
-    cbpsRareChanged_.ApplyChanges(GetContext());
+    cbRareChanged_.data.alphaClipping = state;
+    cbRareChanged_.ApplyChanges(GetContext());
 }
 
 //---------------------------------------------------------
@@ -1086,8 +1208,8 @@ void CRender::UpdateCbDirLightsCount(const uint numOfLights)
         return;
     }
 
-    cbpsPerFrame_.data.currNumDirLights = numOfLights;
-    cbpsPerFrame_.ApplyChanges(GetContext());
+    cbPerFrame_.data.numDirLights = numOfLights;
+    cbPerFrame_.ApplyChanges(GetContext());
 }
 
 // =================================================================================
@@ -1101,7 +1223,7 @@ bool CRender::SetGrassDistFullSize(const float dist)
 {
     if ((dist < 0) || (dist > cbGrass_.data.distGrassVisible))
     {
-        LogErr(LOG, "can't set distance for full sized grass (input dist == %f; must be <= %f)", dist, cbGrass_.data.distGrassVisible);
+        LogErr(LOG, "can't set distance for full sized grass (input dist == %.2f; must be <= %.2f)", dist, cbGrass_.data.distGrassVisible);
         return false;
     }
 
@@ -1117,7 +1239,7 @@ bool CRender::SetGrassDistVisible(const float dist)
 {
     if ((dist < 0) || (dist < cbGrass_.data.distGrassFullSize))
     {
-        LogErr(LOG, "can't set grass visibility distance (input dist == %f; must be >= %f)", dist, cbGrass_.data.distGrassFullSize);
+        LogErr(LOG, "can't set grass vis distance (input dist == %.2f; must be >= %.2f)", dist, cbGrass_.data.distGrassFullSize);
         return false;
     }
 
@@ -1131,9 +1253,9 @@ bool CRender::SetGrassDistVisible(const float dist)
 //---------------------------------------------------------
 void CRender::SetGrassTexRowsCols(const uint cols, const uint rows)
 {
-    if (rows == 0 || rows > 4 || cols == 0 || rows > 4)
+    if (rows == 0 || rows > 4 || cols == 0 || cols > 4)
     {
-        LogErr(LOG, "invalid grass texture atlas params (rows: %u,  columns: %u)", rows, cols);
+        LogErr(LOG, "invalid grass tex atlas params (rows: %u,  columns: %u)", rows, cols);
         return;
     }
 
@@ -1250,14 +1372,13 @@ float CRender::GetWeatherParam(const eWeatherParam param) const
     return NAN;
 }
 
-
 //---------------------------------------------------------
 // Desc:   setup a const buffer with another color for debug text
 //---------------------------------------------------------
 void CRender::SetDebugFontColor(const DirectX::XMFLOAT3& color)
 {
-    cbpsFontPixelColor_.data.pixelColor = color;
-    cbpsFontPixelColor_.ApplyChanges(GetContext());
+    cbFont_.data.fontColor = color;
+    cbFont_.ApplyChanges(GetContext());
 }
 
 //---------------------------------------------------------
@@ -1298,18 +1419,9 @@ void CRender::UpdateCbBoneTransforms(const cvector<DirectX::XMMATRIX>& boneTrans
     assert(boneTransforms.size() <= MAX_NUM_BONES_PER_CHARACTER);
 
     for (index i = 0; i < boneTransforms.size(); ++i)
-        cbvsSkinned_.data.boneTransforms[i] = DirectX::XMMatrixTranspose(boneTransforms[i]);
+        cbSkinned_.data.boneTransforms[i] = DirectX::XMMatrixTranspose(boneTransforms[i]);
 
-    cbvsSkinned_.ApplyChanges(GetContext());
-}
-
-//---------------------------------------------------------
-// Desc:  update a const buffer with debug data
-//---------------------------------------------------------
-void CRender::UpdateCbDebug(const uint currBoneId)
-{
-    cbDebug_.data.currBoneId = currBoneId;
-    cbDebug_.ApplyChanges(GetContext());
+    cbSkinned_.ApplyChanges(GetContext());
 }
 
 //---------------------------------------------------------
@@ -1321,7 +1433,7 @@ void CRender::UpdateCbMaterialColors(
     const Vec4& specular,
     const Vec4& reflect)
 {
-    cbpsMaterial_.data =
+    cbMaterial_.data =
     {
         XMFLOAT4(&ambient.x),
         XMFLOAT4(&diffuse.x),
@@ -1329,7 +1441,7 @@ void CRender::UpdateCbMaterialColors(
         XMFLOAT4(&reflect.x)
     };
 
-    cbpsMaterial_.ApplyChanges(GetContext());
+    cbMaterial_.ApplyChanges(GetContext());
 }
 
 //---------------------------------------------------------
@@ -1341,7 +1453,7 @@ void CRender::UpdateCbTerrainMaterial(
     const Vec4& specular,
     const Vec4& reflect)
 {
-    cbpsTerrainMaterial_.data =
+    cbTerrainMaterial_.data =
     {
         XMFLOAT4(&ambient.x),
         XMFLOAT4(&diffuse.x),
@@ -1349,7 +1461,7 @@ void CRender::UpdateCbTerrainMaterial(
         XMFLOAT4(&reflect.x)
     };
 
-    cbpsTerrainMaterial_.ApplyChanges(GetContext());
+    cbTerrainMaterial_.ApplyChanges(GetContext());
 }
 
 //---------------------------------------------------------
@@ -1363,29 +1475,37 @@ void CRender::UpdateLights(
     uint numPointLights,
     uint numSpotlights)
 {
-    // we want to copy the proper number of point lights
-    constexpr uint maxNumDirLights   = 3;
-    constexpr uint maxNumPointLights = ARRAYSIZE(cbpsPerFrame_.data.pointLights);
-    constexpr uint maxNumSpotlights  = ARRAYSIZE(cbpsPerFrame_.data.spotLights);
+    //assert(dirLights);
+    //assert(pointLights);
+    //assert(spotLights);
 
-    Clamp(numDirLights,   0U, maxNumDirLights);
-    Clamp(numPointLights, 0U, maxNumPointLights);
-    Clamp(numSpotlights,  0U, maxNumSpotlights);
+    assert(numDirLights   <= MAX_NUM_DIRECTED_LIGHTS);
+    assert(numPointLights <= MAX_NUM_POINT_LIGHTS);
+    assert(numSpotlights  <= MAX_NUM_SPOT_LIGHTS);
 
-    cbpsPerFrame_.data.currNumDirLights   = numDirLights;
-    cbpsPerFrame_.data.currNumPointLights = numPointLights;
-    cbpsPerFrame_.data.currNumSpotLights  = numSpotlights;
-
+    cbPerFrame_.data.numDirLights   = numDirLights;
+    cbPerFrame_.data.numPointLights = numPointLights;
+    cbPerFrame_.data.numSpotLights  = numSpotlights;
 
     // update light sources data
     for (uint i = 0; i < numDirLights; ++i)
-        cbpsPerFrame_.data.dirLights[i] = dirLights[i];
+        cbPerFrame_.data.dirLights[i] = dirLights[i];
 
     for (uint i = 0; i < numPointLights; ++i)
-        cbpsPerFrame_.data.pointLights[i] = pointLights[i];
+        cbPerFrame_.data.pointLights[i] = pointLights[i];
 
     for (uint i = 0; i < numSpotlights; ++i)
-        cbpsPerFrame_.data.spotLights[i] = spotLights[i];
+        cbPerFrame_.data.spotLights[i] = spotLights[i];
+}
+
+//---------------------------------------------------------
+// setup view*proj matrix of main directed light (SUN):
+// (to transform vertices into light space)
+//---------------------------------------------------------
+void CRender::UpdateCbSunViewProj(const DirectX::XMMATRIX& sunViewProj)
+{
+    cbPerFrame_.data.sunViewProj = sunViewProj;
+    cbPerFrame_.ApplyChanges(GetContext());
 }
 
 //---------------------------------------------------------
@@ -1394,8 +1514,8 @@ void CRender::UpdateLights(
 //---------------------------------------------------------
 void CRender::UpdateCbViewProj(const DirectX::XMMATRIX& viewProj)
 {
-    cbViewProj_.data.viewProj = viewProj;
-    cbViewProj_.ApplyChanges(GetContext());
+    cbCamera_.data.viewProj = viewProj;
+    cbCamera_.ApplyChanges(GetContext());
 }
 
 //---------------------------------------------------------
@@ -1405,9 +1525,11 @@ void CRender::UpdateCbWorldAndViewProj(
     const DirectX::XMMATRIX& world,
     const DirectX::XMMATRIX& viewProj)
 {
-    cbvsWorldAndViewProj_.data.world = world;
-    cbvsWorldAndViewProj_.data.viewProj = viewProj;
-    cbvsWorldAndViewProj_.ApplyChanges(GetContext());
+    cbPerObject_.data.world = world;
+    cbPerObject_.ApplyChanges(GetContext());
+
+    cbCamera_.data.viewProj = viewProj;
+    cbCamera_.ApplyChanges(GetContext());
 }
 
 //---------------------------------------------------------
@@ -1415,8 +1537,17 @@ void CRender::UpdateCbWorldAndViewProj(
 //---------------------------------------------------------
 void CRender::UpdateCbWorld(const DirectX::XMMATRIX& world)
 {
-    cbvsWorldAndViewProj_.data.world = world;
-    cbvsWorldAndViewProj_.ApplyChanges(GetContext());
+    cbPerObject_.data.world = world;
+    cbPerObject_.ApplyChanges(GetContext());
+}
+
+//---------------------------------------------------------
+// Desc:  update model*view*proj matrix for the material/model icon in the editor
+//---------------------------------------------------------
+void CRender::UpdateCbEditorIconMVP(const DirectX::XMMATRIX& MVP)
+{
+    cbPerFrame_.data.editorIconMVP = MVP;
+    cbPerFrame_.ApplyChanges(GetContext());
 }
 
 //---------------------------------------------------------
@@ -1424,8 +1555,17 @@ void CRender::UpdateCbWorld(const DirectX::XMMATRIX& world)
 //---------------------------------------------------------
 void CRender::UpdateCbWorldViewProj(const DirectX::XMMATRIX& wvp)
 {
-    cbvsWorldViewProj_.data.worldViewProj = wvp;
-    cbvsWorldViewProj_.ApplyChanges(GetContext());
+    cbPerObject_.data.worldViewProj = wvp;
+    cbPerObject_.ApplyChanges(GetContext());
+}
+
+//---------------------------------------------------------
+// Desc:  update a const buffer with world inverse transposed matrix
+//---------------------------------------------------------
+void CRender::UpdateCbWorldInvTranspose(const DirectX::XMMATRIX& m)
+{
+    cbPerObject_.data.worldInvTranspose = m;
+    cbPerObject_.ApplyChanges(GetContext());
 }
 
 //---------------------------------------------------------
@@ -1434,17 +1574,38 @@ void CRender::UpdateCbWorldViewProj(const DirectX::XMMATRIX& wvp)
 //---------------------------------------------------------
 void CRender::UpdateCbWorldViewOrtho(const DirectX::XMMATRIX& WVO)
 {
-    cbvsWorldViewOrtho_.data.worldViewOrtho = WVO;
-    cbvsWorldViewOrtho_.ApplyChanges(GetContext());
+    cbRareChanged_.data.worldViewOrtho = WVO;
+    cbRareChanged_.ApplyChanges(GetContext());
 }
 
 //---------------------------------------------------------
-// Desc:  update a const buffer with world inverse transposed matrix
+// Desc:  update a const buffer with new window's size
 //---------------------------------------------------------
-void CRender::UpdateCbWorldInvTranspose(const DirectX::XMMATRIX& m)
+void CRender::UpdateCbWindowSize(const float wndWidth, const float wndHeight)
 {
-    cbvsWorldInvTranspose_.data.worldInvTranspose = m;
-    cbvsWorldInvTranspose_.ApplyChanges(GetContext());
+    // this func can be called before init of DirectX so just skip it
+    if (GetContext() == nullptr)
+        return;
+
+    if (wndWidth <= 0 || wndHeight <= 0)
+    {
+        LogErr(LOG, "invalid wnd size (%d_x_%d)", (int)wndWidth, (int)wndHeight);
+        return;
+    }
+
+    cbRareChanged_.data.windowWidth = wndWidth;
+    cbRareChanged_.data.windowHeight = wndHeight;
+    cbRareChanged_.data.texelSizeX = 1.0f / wndWidth;
+    cbRareChanged_.data.texelSizeY = 1.0f / wndHeight;
+    cbRareChanged_.ApplyChanges(GetContext());
+
+    // also we have to update pfx const buffer since some pfx
+    // shaders use the window dimensions
+    isChangedPostFxs_ = true;
+    cbPostFx_.data.data[PFX_PARAM_SCREEN_WIDTH] = wndWidth;
+    cbPostFx_.data.data[PFX_PARAM_SCREEN_HEIGHT] = wndHeight;
+    cbPostFx_.data.data[PFX_PARAM_TEXEL_SIZE_X] = 1.0f / wndWidth;
+    cbPostFx_.data.data[PFX_PARAM_TEXEL_SIZE_Y] = 1.0f / wndHeight;
 }
 
 //---------------------------------------------------------
@@ -1452,14 +1613,14 @@ void CRender::UpdateCbWorldInvTranspose(const DirectX::XMMATRIX& m)
 //---------------------------------------------------------
 void CRender::UpdateCbDebugType(const eRndDbgType type)
 {
-    if (type >= NUM_RENDER_DEBUG_TYPES)
+    if (type < 0 || type >= NUM_RENDER_DEBUG_TYPES)
     {
         LogErr(LOG, "invalid debug type: %d", (int)type);
         return;
     }
 
-    cbpsRareChanged_.data.debugType = (int)type;
-    cbpsRareChanged_.ApplyChanges(GetContext());
+    cbRareChanged_.data.debugType = (int)type;
+    cbRareChanged_.ApplyChanges(GetContext());
 }
 
 //---------------------------------------------------------
@@ -1467,13 +1628,22 @@ void CRender::UpdateCbDebugType(const eRndDbgType type)
 //---------------------------------------------------------
 void CRender::UpdateCbTime(const float deltaTime, const float gameTime)
 {
-    cbTime_.data.deltaTime = deltaTime;
-    cbTime_.data.gameTime  += deltaTime;
-    cbTime_.ApplyChanges(GetContext());
+    cbPerFrame_.data.deltaTime = deltaTime;
+    cbPerFrame_.data.gameTime  += deltaTime;
+    cbPerFrame_.ApplyChanges(GetContext());
 }
 
 //---------------------------------------------------------
-// Desc:   update sky params (sky gradient, sky clouds, etc.)
+// Desc:  update offset of the skybox relatively to the camera
+//---------------------------------------------------------
+void CRender::UpdateCbSkyboxOffset(float px, float py, float pz)
+{
+    cbRareChanged_.data.skyboxOffset = { px, py, pz };
+    cbRareChanged_.ApplyChanges(GetContext());
+}
+
+//---------------------------------------------------------
+// Desc:   update sky related params (sky gradient, sky clouds, etc.)
 //---------------------------------------------------------
 void CRender::UpdateCbSky(
     const float cloud1TranslationX,
@@ -1482,12 +1652,12 @@ void CRender::UpdateCbSky(
     const float cloud2TranslationZ,
     const float cloudBrightness)
 {
-    cbpsSky_.data.cloud1TranslationX = cloud1TranslationX;
-    cbpsSky_.data.cloud1TranslationZ = cloud1TranslationZ;
-    cbpsSky_.data.cloud2TranslationX = cloud2TranslationX;
-    cbpsSky_.data.cloud2TranslationZ = cloud2TranslationZ;
-    cbpsSky_.data.brightness         = cloudBrightness;
-    cbpsSky_.ApplyChanges(GetContext());
+    cbPerFrame_.data.cloud1TranslationX = cloud1TranslationX;
+    cbPerFrame_.data.cloud1TranslationZ = cloud1TranslationZ;
+    cbPerFrame_.data.cloud2TranslationX = cloud2TranslationX;
+    cbPerFrame_.data.cloud2TranslationZ = cloud2TranslationZ;
+    cbPerFrame_.data.cloudBrightness    = cloudBrightness;
+    cbPerFrame_.ApplyChanges(GetContext());
 }
 
 //---------------------------------------------------------
@@ -1541,11 +1711,11 @@ void CRender::SetPostFxParam(const uint16 fxParamIdx, const float value)
 
     if (paramType >= NUM_POST_FX_PARAMS)
     {
-        LogErr(LOG, "input post fx index (%d) is invalid", (int)fxParamIdx);
+        LogErr(LOG, "input pfx index (%d) is invalid", (int)fxParamIdx);
         return;
     }
     
-    cbpsPostFx_.data.data[paramType] = value;
+    cbPostFx_.data.data[paramType] = value;
     isChangedPostFxs_ = true;
 }
 
@@ -1559,11 +1729,11 @@ float CRender::GetPostFxParam(const uint16 fxParamIdx)
 
     if (paramType >= NUM_POST_FX_PARAMS)
     {
-        LogErr(LOG, "input post fx index (%d) is invalid, so return 0.0f", (int)fxParamIdx);
+        LogErr(LOG, "input pfx index (%d) is invalid, so return 0.0f", (int)fxParamIdx);
         return 0.0f;
     }
 
-    return cbpsPostFx_.data.data[paramType];
+    return cbPostFx_.data.data[paramType];
 }
 
 //---------------------------------------------------------
@@ -1612,25 +1782,25 @@ const DirectX::XMFLOAT3& CRender::GetSkyApexColor() const
 //---------------------------------------------------------
 // Desc:  check if there is such a shader by ID
 //---------------------------------------------------------
-bool CRender::ShaderExist(const ShaderID id) const
+bool CRender::IsShaderExist(const ShaderID id) const
 {
-    return (pShaderMgr_->GetShaderById(id) != nullptr);
+    return pShaderMgr_->HasShaderById(id);
 }
 
 //---------------------------------------------------------
-// Desc:  fill in the input arr with ids of all the loaded shaders
+// return an arr of IDs of all the loaded shaders
 //---------------------------------------------------------
-void CRender::GetArrShadersIds(cvector<ShaderID>& outIds) const
+const cvector<ShaderID>& CRender::GetArrShadersIds() const
 {
-    pShaderMgr_->GetArrShadersIds(outIds);
+    return pShaderMgr_->GetArrShadersIds();
 }
 
 //---------------------------------------------------------
-// Desc:  fill in the input arr with names of all the loader shaders
+// return an arr of names of all the loaded shaders
 //---------------------------------------------------------
-void CRender::GetArrShadersNames(cvector<ShaderName>& outNames) const
+const cvector<ShaderName>& CRender::GetArrShadersNames() const
 {
-    pShaderMgr_->GetArrShadersNames(outNames);
+    return pShaderMgr_->GetArrShadersNames();
 }
 
 //---------------------------------------------------------
@@ -1638,7 +1808,7 @@ void CRender::GetArrShadersNames(cvector<ShaderName>& outNames) const
 //---------------------------------------------------------
 ShaderID CRender::GetShaderIdByName(const char* shaderName) const
 {
-    assert(!StrHelper::IsEmpty(shaderName));
+    assert(!IsStrEmpty(shaderName));
     return pShaderMgr_->GetShaderIdByName(shaderName);
 }
 
@@ -1656,16 +1826,12 @@ void CRender::BindShaderById(const ShaderID id)
         return;
 
     Shader* pShader = pShaderMgr_->GetShaderById(id);
-    if (!pShader)
-    {
-        LogErr(LOG, "no shader by id: %d", (int)id);
-        return;
-    }
+    assert(pShader);
 
     pShaderMgr_->BindShader(GetContext(), pShader);
 
     currShaderId_ = id;
-    strcpy(currShaderName_, pShader->GetName());
+    strcpy(currShaderName_, GetShaderNameById(id));
 }
 
 //---------------------------------------------------------
@@ -1673,17 +1839,13 @@ void CRender::BindShaderById(const ShaderID id)
 //---------------------------------------------------------
 void CRender::BindShaderByName(const char* shaderName)
 {
-    assert(!StrHelper::IsEmpty(shaderName));
+    assert(!IsStrEmpty(shaderName));
 
     if (strcmp(currShaderName_, shaderName) == 0)
         return;
 
     Shader* pShader = pShaderMgr_->GetShaderByName(shaderName);
-    if (!pShader)
-    {
-        LogErr(LOG, "no shader by name: %s", shaderName);
-        return;
-    }
+    assert(pShader);
 
     pShaderMgr_->BindShader(GetContext(), pShader);
 
@@ -1691,46 +1853,89 @@ void CRender::BindShaderByName(const char* shaderName)
     strcpy(currShaderName_, shaderName);
 }
 
+//---------------------------------------------------------
+// Desc:  bind a shader by id for depth pre-pass (no pixel shader)
+//---------------------------------------------------------
+void CRender::BindShaderByIdDepthPrepass(const ShaderID id)
+{
+    if (id == currShaderId_)
+        return;
+
+    Shader* pShader = pShaderMgr_->GetShaderById(id);
+    if (!pShader)
+    {
+        LogErr(LOG, "no shader by id: %d", (int)id);
+        return;
+    }
+
+    pShaderMgr_->DepthPrePassBindShader(GetContext(), pShader);
+
+    currShaderId_ = id;
+}
+
+//---------------------------------------------------------
+// Desc:  bind a shader by name for depth pre-pass (no pixel shader)
+//---------------------------------------------------------
+void CRender::BindShaderByNameDepthPrepass(const char* shaderName)
+{
+    assert(!IsStrEmpty(shaderName));
+
+    if (strcmp(currShaderName_, shaderName) == 0)
+        return;
+
+    Shader* pShader = pShaderMgr_->GetShaderByName(shaderName);
+    if (!pShader)
+    {
+        LogErr(LOG, ERR_NO_RESOURCE_BY_NAME, shaderName);
+        return;
+    }
+
+    pShaderMgr_->DepthPrePassBindShader(GetContext(), pShader);
+
+    currShaderId_ = pShader->GetId();
+    strcpy(currShaderName_, shaderName);
+}
 
 //---------------------------------------------------------
 // Desc:  bind a shader according to the input post effect's type
 //---------------------------------------------------------
-void CRender::BindPostFxShader(const ePostFxType fxType)
+void CRender::BindPostFxShader(const ePostFx fxType)
 {
     switch (fxType)
     {
-        case POST_FX_VISUALIZE_DEPTH:
+        case PFX_VISUALIZE_DEPTH:
             BindShaderByName("DepthResolveShader");
             GetContext()->Draw(3, 0);
             BindShaderByName("VisualizeDepthShader");
             break;
 
-        case POST_FX_GRAYSCALE:
-        case POST_FX_INVERT_COLORS:
-        case POST_FX_BRIGHT_CONTRAST_ADJ:
-        case POST_FX_SEPIA:
-        case POST_FX_CHROMATIC_ABERRATION:
-        case POST_FX_COLOR_TINT:
-        case POST_FX_VIGNETTE_EFFECT:
-        case POST_FX_BLOOM_BRIGHT_EXTRACT:
-        case POST_FX_EDGE_DETECTION:
-        case POST_FX_POSTERIZATION:
-        case POST_FX_FILM_GRAIN:
-        case POST_FX_CRT_SCANLINES:
-        case POST_FX_PIXELATION:
-        case POST_FX_COLOR_SHIFT:
-        case POST_FX_NEGATIVE_GLOW:
-        case POST_FX_THERMAL_VISION:
-        case POST_FX_NIGHT_VISION:
-        case POST_FX_HEAT_DISTORTION:
-        case POST_FX_SHOCKWAVE_DISTORTION:
-        case POST_FX_FROST_GLASS_BLUR:
-        case POST_FX_OLD_TV_DISTORTION:
-        case POST_FX_COLOR_SPLIT:
-        case POST_FX_RADIAL_BLUR:
-        case POST_FX_SWIRL_DISTORTION:
-        case POST_FX_GLITCH:
-        case POST_FX_DITHERING_ORDERED:
+        case PFX_GRAYSCALE:
+        case PFX_INVERT_COLORS:
+        case PFX_BRIGHT_CONTRAST_ADJ:
+        case PFX_SEPIA:
+        case PFX_CHROMATIC_ABERRATION:
+        case PFX_COLOR_TINT:
+        case PFX_VIGNETTE_EFFECT:
+        case PFX_BLOOM_BRIGHT_EXTRACT:
+        case PFX_EDGE_DETECTION:
+        case PFX_POSTERIZATION:
+        case PFX_FILM_GRAIN:
+        case PFX_CRT_SCANLINES:
+        case PFX_PIXELATION:
+        case PFX_COLOR_SHIFT:
+        case PFX_NEGATIVE_GLOW:
+        case PFX_THERMAL_VISION:
+        case PFX_NIGHT_VISION:
+        case PFX_HEAT_DISTORTION:
+        case PFX_SHOCKWAVE_DISTORTION:
+        case PFX_FROST_GLASS_BLUR:
+        case PFX_OLD_TV_DISTORTION:
+        case PFX_COLOR_SPLIT:
+        case PFX_RADIAL_BLUR:
+        case PFX_SWIRL_DISTORTION:
+        case PFX_GLITCH:
+        case PFX_DITHERING_ORDERED:
+        case PFX_RADIATION:
         {
             const char* shaderName = g_PostFxShaderName[fxType];
             BindShaderByName(shaderName);
@@ -1738,7 +1943,7 @@ void CRender::BindPostFxShader(const ePostFxType fxType)
         }
 
         // gaussian blur we do in 2 passes
-        case POST_FX_GAUSSIAN_BLUR:
+        case PFX_GAUSSIAN_BLUR:
         {
             const char* shaderName = g_PostFxShaderName[fxType];
             BindShaderByName(shaderName);
@@ -1758,14 +1963,12 @@ void CRender::BindPostFxShader(const ePostFxType fxType)
 //---------------------------------------------------------
 void CRender::VisualizeDepthBuffer()
 {
-    Render::D3DClass& d3d = GetD3D();
-
     // unbind depth before depth visualization
-    d3d.UnbindDepthBuffer();
+    PushRenderTargets(1, &d3d_.pSwapChainRTV_, nullptr);
 
-    if (d3d.IsEnabled4xMSAA())
+    if (d3d_.IsEnabled4xMSAA())
     {
-        ID3D11ShaderResourceView* pSRV_DepthMSAA = d3d.GetDepthSRV();
+        ID3D11ShaderResourceView* pSRV_DepthMSAA = d3d_.GetDepthSRV();
         SetTexturesPS(TEX_SLOT_DEPTH_MSAA, 1, &pSRV_DepthMSAA);
 
         BindShaderByName("DepthResolveShader");
@@ -1774,7 +1977,7 @@ void CRender::VisualizeDepthBuffer()
     else
     {
         // setup depth SRV
-        ID3D11ShaderResourceView* pDepthSRV = d3d.GetDepthSRV();
+        ID3D11ShaderResourceView* pDepthSRV = d3d_.GetDepthSRV();
         SetTexturesPS(TEX_SLOT_DEPTH, 1, &pDepthSRV);
 
         BindShaderByName("VisualizeDepthShader");
@@ -1782,7 +1985,267 @@ void CRender::VisualizeDepthBuffer()
     }
 
     // after rendering we bind depth buffer again
-    d3d.BindDepthBuffer();
+    PopRenderTargets();
+}
+
+
+//==================================================================================
+// RENDER PASSES STUFF
+//==================================================================================
+eRenderPass CRender::GetRenderPassTypeByName(const char* passName) const
+{
+    if (!passName || passName[0] == '\0')
+    {
+        LogErr(LOG, ERR_EMPTY_NAME);
+        return NUM_RENDER_PASSES;
+    }
+
+    for (int i = 0; i < NUM_RENDER_PASSES; ++i)
+    {
+        if (strcmp(s_RenderPassNames[i], passName) == 0)
+            return eRenderPass(i);
+    }
+
+    LogErr(LOG, "no render pass by name: %s", passName);
+    return NUM_RENDER_PASSES;
+}
+
+//---------------------------------------------------------
+
+const char* CRender::GetRenderPassNameByType(const eRenderPass pass) const
+{
+    if (pass < 0 || pass >= NUM_RENDER_PASSES)
+    {
+        LogErr(LOG, "no render pass by index: %d", (int)pass);
+        return "invalid";
+    }
+
+    return s_RenderPassNames[pass];
+}
+
+//==================================================================================
+// STACK: render targets, depth-stencil views, viewports
+//==================================================================================
+
+//-----------------------------------------------------
+// get a current number of stack elements on the render targets stack
+//-----------------------------------------------------
+size CRender::GetNumRenderTargetsOnStack() const
+{
+    return renderTargetsStack_.size();
+}
+
+//-----------------------------------------------------
+// at the beginning of the frame we want to make sure that
+// we start with proper (default) render target
+//-----------------------------------------------------
+void CRender::AssertIsValidRTV()
+{
+    assert(pCurrRTV_ == d3d_.pSwapChainRTV_);
+}
+
+//-----------------------------------------------------
+// Desc:  push render target views / depth-stencil view
+//        onto the stack and apply them
+// Args:  numViews - (can be 0) how many render targets we want to bind 
+//        ppRTVs   - (can be NULL) array of render targets
+//        pDSV     - (can be NULL) depth stencil view
+//-----------------------------------------------------
+void CRender::PushRenderTargets(
+    const UINT numViews,
+    ID3D11RenderTargetView* const* ppRTVs,
+    ID3D11DepthStencilView* pDSV)
+{
+    // push render targets onto the stack
+    renderTargetsStack_.push_back(RenderTargets());
+
+    // init render targets onto stack
+    RenderTargets& targets = renderTargetsStack_.back();
+    memset(&targets, 0, sizeof(targets));
+
+    targets.numViews = numViews;
+
+    for (UINT i = 0; i < numViews; ++i)
+        targets.rtvs[i] = ppRTVs[i];
+
+    targets.dsv = pDSV;
+
+    // bind these render targets to the render pipeline
+    SetRenderTargets(targets.numViews, targets.rtvs, targets.dsv);
+}
+
+//-----------------------------------------------------
+// pop render target views / depth-stencil view from the stack
+// and apply the previous ones
+//-----------------------------------------------------
+void CRender::PopRenderTargets()
+{
+    if (renderTargetsStack_.size() <= 1)
+        return;
+
+    renderTargetsStack_.pop_back();
+    RenderTargets& targets = renderTargetsStack_.back();
+    SetRenderTargets(targets.numViews, targets.rtvs, targets.dsv);
+}
+
+//-----------------------------------------------------
+// pop particular number of render target views / depth-stencil view
+// from the stack and apply that ones which leaves on the top of the stack
+//-----------------------------------------------------
+void CRender::PopRenderTargets(const UINT popNumFromStack)
+{
+    if (renderTargetsStack_.size() <= 1)
+        return;
+
+    if (popNumFromStack == 0)
+        return;
+
+    for (UINT i = 0; i < popNumFromStack; ++i)
+        renderTargetsStack_.pop_back();
+
+    RenderTargets& targets = renderTargetsStack_.back();
+    SetRenderTargets(targets.numViews, targets.rtvs, targets.dsv);
+}
+
+//-----------------------------------------------------
+// clear RTVs which are on a top of the stack
+//-----------------------------------------------------
+void CRender::ClearRenderTargets()
+{
+    // get topmost targets on the stack
+    RenderTargets& targets = renderTargetsStack_.back();
+    ID3D11DeviceContext* pCtx = GetContext();
+    const float clearColor[4] = { 0,0,0,1 };
+
+    for (UINT i = 0; i < targets.numViews; ++i)
+    {
+        ID3D11RenderTargetView* pRTV = targets.rtvs[i];
+        assert(pRTV);
+        pCtx->ClearRenderTargetView(pRTV, clearColor);
+    }
+}
+
+//-----------------------------------------------------
+// clear DSV which are on a top of the stack
+//-----------------------------------------------------
+void CRender::ClearDepthStencilView(UINT clearFlags, float depth, uint8 stencil)
+{
+    ID3D11DepthStencilView* pDSV = renderTargetsStack_.back().dsv;
+    assert(pDSV);
+
+    GetContext()->ClearDepthStencilView(pDSV, clearFlags, depth, stencil);
+}
+
+//-----------------------------------------------------
+// push a viewport on the stack and set an input viewport
+//-----------------------------------------------------
+void CRender::PushViewport(D3D11_VIEWPORT* pViewports)
+{
+    assert(pViewports);
+    viewportsStack_.push_back(pViewports);
+    SetViewports(1, pViewports);
+}
+
+//-----------------------------------------------------
+// pop from the stack a viewport and set the previous one
+//-----------------------------------------------------
+void CRender::PopViewport()
+{
+    if (viewportsStack_.size() <= 1)
+        return;
+
+    viewportsStack_.pop_back();
+    D3D11_VIEWPORT* pViewport = viewportsStack_.back();
+    assert(pViewport);
+    SetViewports(1, pViewport);
+}
+
+
+//==================================================================================
+// POST EFFECTS CONTROL
+//==================================================================================
+
+//---------------------------------------------------------
+// return a ptr to post fxs queue (it's just an array)
+//---------------------------------------------------------
+const ePostFx* CRender::GetPostFxsQueue() const
+{
+    return postFxsQueue_;
+}
+
+//---------------------------------------------------------
+// how many post fxs are currently enabled?
+//---------------------------------------------------------
+uint8 CRender::GetNumUsedPostFxs() const
+{
+    return numPostFxsInQueue_;
+}
+
+//---------------------------------------------------------
+// Desc:  is post fx by input type currently enabled?
+//---------------------------------------------------------
+bool CRender::IsPostFxEnabled(ePostFx type) const
+{
+    assert(type >= 0 && type < NUM_POST_EFFECTS);
+
+    bool bEnabled = false;
+
+    for (uint8 i = 0; i < numPostFxsInQueue_; ++i)
+        bEnabled |= (postFxsQueue_[i] == type);
+
+    return bEnabled;
+}
+
+//---------------------------------------------------------
+// Desc:  push a new post fx at the end of post effects rendering queue
+//---------------------------------------------------------
+void CRender::PushPostFx(const ePostFx type)
+{
+    assert(type >= 0 && type < NUM_POST_EFFECTS);
+
+    // check input args
+    if (numPostFxsInQueue_ >= MAX_NUM_POST_EFFECTS)
+    {
+        LogErr(LOG, "post fxs queue overflow (max: %d)", MAX_NUM_POST_EFFECTS);
+        return;
+    }
+
+    // push back this post fx
+    postFxsQueue_[numPostFxsInQueue_] = type;
+    numPostFxsInQueue_++;
+}
+
+//---------------------------------------------------------
+// Desc:  remove post fx of particular type from the post-effect queue
+//---------------------------------------------------------
+void CRender::RemovePostFx(const ePostFx type)
+{
+    assert(type >= 0 && type < NUM_POST_EFFECTS);
+
+    for (uint8 i = 0; i < numPostFxsInQueue_; ++i)
+    {
+        if (postFxsQueue_[i] == type)
+            RemovePostFx(i);
+    }
+}
+
+//---------------------------------------------------------
+// Desc:  remove post fx by input order number from the post-effects queue
+//---------------------------------------------------------
+void CRender::RemovePostFx(const uint8 orderNum)
+{
+    if (orderNum >= numPostFxsInQueue_)
+    {
+        LogErr(LOG, "wrong order num (%d)", (int)orderNum);
+        return;
+    }
+
+    // shirt left
+    for (int i = (int)orderNum; i < numPostFxsInQueue_; ++i)
+        postFxsQueue_[i] = postFxsQueue_[i + 1];
+
+    // decrease the counter
+    numPostFxsInQueue_--;     
 }
 
 }; // namespace

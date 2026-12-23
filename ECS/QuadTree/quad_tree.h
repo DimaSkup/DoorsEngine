@@ -19,7 +19,7 @@
 \**********************************************************************************/
 #pragma once
 #include "quad_tree_node.h"
-#include <geometry/rect3d.h>
+#include <math/rect3d.h>
 #include <bit_flags.h>
 #include <memory.h>
 #include <assert.h>

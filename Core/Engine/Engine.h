@@ -8,7 +8,7 @@
 #pragma once
 
 
-#include <CoreCommon/system_state.h>
+#include "../CoreCommon/sys_state.h"
 #include "event_listener.h"
 
 // input
@@ -18,7 +18,7 @@
 
 // cpu/times
 //#include "../Timers/cpuclass.h"
-#include "../Timers/game_timer.h"
+#include <timer.h>
 
 // graphics stuff
 #include "../Mesh/material_mgr.h"
@@ -26,14 +26,15 @@
 
 // ui
 #include "../ImGui/imgui_layer.h"
-#include "../UI/user_interface.h"
+#include "../UI/Editor/ui_editor.h"
 
 // from the Render module
 #include "Render/CRender.h"
 
 // from the ECS module: Entity-Component-System
-#include "Entity/EntityMgr.h"
+#include <ECS/Entity/entity_mgr.h>
 
+#include <Core/Collision/collisions.h>
 
 
 namespace Core
@@ -51,24 +52,19 @@ public:
 
 
     // initializes the private members for the Engine class
-    void Init(
-        HINSTANCE hInstance,
-        HWND hwnd,
-        const EngineConfigs& cfg,
-        const std::string& windowTitle);
+    void Init(HINSTANCE hInstance, HWND hwnd);
 
     void BindRender(Render::CRender* pRender);
     void BindECS(ECS::EntityMgr* pEnttMgr);
-    void BindUI(UI::UserInterface* pUI);
     bool BindBindlessTextures(const char* configPath);
 
-    inline ECS::EntityMgr*  GetECS()    { return pEnttMgr_; }
-    inline Render::CRender* GetRender() { return pRender_; }
 
+    void ProcessInput();
+    
     // update the state of the engine/game for the current frame
     void Update(const float deltaTime, const float gameTime);
 
-    void UpdateRenderTimingStat(SystemState& sysState);
+    void UpdateRenderTimingStat(SysState& sysState);
 
     void CalculateFrameStats();            // measure the number of frames being rendered per second (FPS)
     void RenderFrame();                    // do all the rendering onto the screen
@@ -79,30 +75,40 @@ public:
     void SwitchGpuMetricsCollection(const bool onOff);
 
     // switch game/editor mode (we will use this flag to define if we need to switch)
-    inline void                 SwitchEngineMode()       { switchEngineMode_ = true; }
+    bool                    IsGameMode()     const { return !g_SysState.isEditorMode; }
+    bool                    IsPaused()       const { return isPaused_; }
+    bool                    IsExit()         const { return isExit_; }
+    void                    DoExit()               { isExit_ = true; }
 
-    inline bool                 IsGameMode()       const { return systemState_.isGameMode; }
-    inline bool                 IsPaused()         const { return isPaused_; }
-    inline bool                 IsExit()           const { return isExit_; }
-    inline void                 DoExit()                 { isExit_ = true; }
 
-    // inline getters
-    inline HWND                 GetHWND()          const { return hwnd_; }
-    inline HINSTANCE            GetInstance()      const { return hInstance_; }
-    inline CGraphics&           GetGraphics()            { return graphics_; }
-    inline Render::D3DClass&    GetD3D()                 { return pRender_->GetD3D(); }
+                            
+    // inline getters       
+    ECS::EntityMgr*         GetECS()               { return pEnttMgr_; }
+    Render::CRender*        GetRender()            { return pRender_; }
+                            
+    HWND                    GetHWND()        const { return hwnd_; }
+    HINSTANCE               GetInstance()    const { return hInstance_; }
+    CGraphics&              GetGraphics()          { return graphics_; }
+    Render::D3DClass&       GetD3D()               { return pRender_->GetD3D(); }
+    const Render::D3DClass& GetD3D()         const { return pRender_->GetD3D(); }
+    Vec2i                   GetWndSize()     const { return GetD3D().GetWndSize(); }
 
-    inline GameTimer&           GetTimer()               { return timer_; }
-    inline SystemState&         GetSystemState()         { return systemState_; }
-    inline Keyboard&            GetKeyboard()            { return keyboard_; }
-    inline Mouse&               GetMouse()               { return mouse_; }
+    SysState&               GetSysState()          { return g_SysState; }
+    Keyboard&               GetKeyboard()          { return keyboard_; }
+    Mouse&                  GetMouse()             { return mouse_; }
+    Collisions*             GetCollision()         { return &collisions_; }
+    const EngineConfigs&    GetConfigs()     const { return engineCfg_; }
+    Editor::UI_Editor*      GetEditor()            { return pEditor_; }
 
+    void ShowSysCursor(const bool state);
 
     void SetFullscreenInGameMode(const bool state);
     bool IsFullscreenInGameMode(void) const;
 
     void LockFrustumCulling(const bool onOff);
     bool IsLockedFrustumCulling(void) const;
+
+    void EnableRenderingDebugStuff(const bool onOff);
 
     // event listener methods implementation
     virtual void EventActivate            (const APP_STATE state) override;
@@ -112,19 +118,13 @@ public:
     virtual void EventKeyboard            (HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) override;
     virtual void EventMouse               (HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) override;
 
-
-    //
-    // temp!!!
-    //
-    inline void SwitchQuadTree() { graphics_.SwitchQuadTree(); }
-
+    void SwitchToEditorMode();
+    void SwitchToGameMode();
 
 private:
     void HandleEditorEventKeyboard();
     void HandleEditorEventMouse();
-
-    void TurnOnEditorMode();
-    void TurnOnGameMode();
+    void TurnOnClipCursorMode(HWND hwnd);
 
 private:
     HWND      hwnd_         = NULL;             // main window handle
@@ -136,27 +136,31 @@ private:
     uint32    isMinimized_            : 1 = false;    // is the window minimized?
     uint32    isMaximized_            : 1 = true;     // is the window maximized?
     uint32    isResizing_             : 1 = false;    // are we resizing the window?
-    uint32    switchEngineMode_       : 1 = false;    // a flag to define if we want to switch btw game/editor mode
 
     float deltaTime_ = 0.0f;         // the time since the previous frame
 
     std::string windowTitle_{ "" };             // window title/caption
 
-    SystemState         systemState_;           // contains different info about the state of the engine
     //CpuClass            cpu_;                 // cpu usage counter
-    GameTimer           timer_;                 // used to keep track of the "delta-time" and game time
 
     InputManager        inputMgr_;
     Keyboard            keyboard_;              // represents a keyboard device
     Mouse               mouse_;                 // represents a mouse device
     CGraphics           graphics_;              // rendering system
 
-    ImGuiLayer          imGuiLayer_;
     MouseEvent          mouseEvent_;            // the current mouse event
+    ImGuiLayer          imGuiLayer_;
+    Collisions          collisions_;
 
-    ECS::EntityMgr*     pEnttMgr_       = nullptr;
-    UI::UserInterface*  pUserInterface_ = nullptr;
-    Render::CRender*    pRender_        = nullptr;
+    EngineConfigs       engineCfg_;     // configs are loaded by itself (look at its constructor)
+
+    ECS::EntityMgr* pEnttMgr_ = nullptr;
+    ECS::IECSFacade* pIECSFacade_ = nullptr;
+    Render::CRender* pRender_ = nullptr;
+
+    Editor::IFacadeEngineToUI* pFacadeEngineToEditor_ = nullptr;   // a facade to use engine's stuff in the editor
+    Editor::UI_Editor* pEditor_ = nullptr;
+
 
     // window's zone width/height
     UINT windowWidth_   = 0;
@@ -191,4 +195,4 @@ inline bool Engine::IsLockedFrustumCulling(void) const
     return graphics_.IsLockedFrustumCulling();
 }
 
-} // namespace Core
+} // namespace

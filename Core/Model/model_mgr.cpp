@@ -6,24 +6,22 @@
 #include "model_mgr.h"
 
 #include "model_creator.h"
-#include "model_exporter.h"
+#include "model_loader.h"
+//#include "model_exporter.h"
 #include <Render/d3dclass.h>
-
 
 namespace Core
 {
 
 // some constants
-#define NUM_BILLBOARDS         5000       // size of billboards/particles VB
-#define NUM_VERTS_DBG_LINES_VB 30000
-#define NUM_INDEX_DBG_LINES_IB 256
+#define NUM_BILLBOARDS 5000       // size of billboards/particles VB
 
 
 // static arrays for internal purposes
 static cvector<index>         s_Idxs;
 static cvector<VertexDecal3D> s_VertsDecals;
 
-// init a global instance of the model manager
+// a global instance of the model manager
 ModelMgr g_ModelMgr;
 
 // value is used to get an ID for a new model
@@ -50,27 +48,29 @@ ModelMgr::~ModelMgr()
 }
 
 //---------------------------------------------------------
-// Desc:   initialize some stuff 
+// Desc:   1. create a default "dummy/invalid" model
+//         2. load model assets reading their declarations from file
+//         3. init some specific buffers (for particles, billboards, decals, etc.)
 //---------------------------------------------------------
-bool ModelMgr::Init()
+bool ModelMgr::Init(const char* filepath)
 {
+    assert(filepath && filepath[0] != '\0');
+    assert(ids_.size() == 0 && models_.size() == 0 && "on init the ModelMgr must be empty!");
+
     // create and setup "invalid" model
     ModelsCreator creator;
     const ModelID cubeId = creator.CreateCube();
 
-    // currently we expect "invalid" model to be only one and have ID == 0
-    if ((cubeId != INVALID_MODEL_ID) ||
-        (ids_.size() != 1) ||
-        (models_.size() != 1))
-    {
-        LogErr(LOG, "there is already some other models");
-        return false;
-    }
-
-    Model& invalidModel = g_ModelMgr.GetModelById(cubeId);
-    
-    g_ModelMgr.SetModelName(invalidModel.GetId(), "invalid_model");
+    Model& invalidModel = GetModelById(cubeId);
+    SetModelName(invalidModel.GetId(), "invalid_model");
     invalidModel.SetMaterialForSubset(0, INVALID_MAT_ID);
+
+    //---------------------------------
+
+    if (!LoadModelAssets(filepath))
+    {
+        LogFatal(LOG, "can't load models assets from file: %s", filepath);
+    }
 
     //---------------------------------
 
@@ -86,7 +86,44 @@ bool ModelMgr::Init()
         return false;
     }
 
+    // manually generate some basic primitives
+    GeneratePrimitives();
+
     return true;
+}
+
+//---------------------------------------------------------
+// generate some primitives
+//---------------------------------------------------------
+void ModelMgr::GeneratePrimitives()
+{
+    ModelsCreator creator;
+
+    const MeshSphereParams    boundSphereParams(1, 8, 8);
+    const MeshGeosphereParams boundGeoSphereParams(1, 1);
+    const MeshSphereParams    sphereParams(0.5f, 20, 20);
+    const MeshCylinderParams  cylParams(1, 0.8f, 5, 15, 1);
+
+    const ModelID cubeID     = creator.CreateCube();
+    const ModelID sphereID   = creator.CreateSphere(sphereParams);
+    const ModelID cylinderID = creator.CreateCylinder(cylParams);
+
+    // get actual model by its ID
+    Model& cube = g_ModelMgr.GetModelById(cubeID);
+    Model& sphere = g_ModelMgr.GetModelById(sphereID);
+    Model& cylinder = g_ModelMgr.GetModelById(cylinderID);
+
+    // set names for some models
+    g_ModelMgr.SetModelName(cube.GetId(), "basic_cube");
+    g_ModelMgr.SetModelName(sphere.GetId(), "basic_sphere");
+    g_ModelMgr.SetModelName(cylinder.GetId(), "basic_cylinder");
+
+    // setup LODs for some models
+    sphere.SetLod(LOD_1, cube.GetId());
+    sphere.SetLod(LOD_2, cylinder.GetId());
+
+    sphere.SetLodDistance(LOD_1, 10);
+    sphere.SetLodDistance(LOD_2, 20);
 }
 
 //---------------------------------------------------------
@@ -137,19 +174,17 @@ bool ModelMgr::InitBillboardsVB()
 bool ModelMgr::InitDebugLinesBuffers()
 {
     constexpr bool bDynamicBuf = true;
+    Vec3   vertices[NUM_VERTS_DBG_LINES_VB];
+    uint16 indices[NUM_INDEX_DBG_LINES_IB];
 
-    // TODO: I hate todo but fix it to prevent eating so much memory
-    cvector<VertexPosColor> vertices(NUM_VERTS_DBG_LINES_VB);
-    cvector<uint16>         indices(NUM_INDEX_DBG_LINES_IB, 0);
-
-    if (!debugLinesVB_.Init(vertices.data(), NUM_VERTS_DBG_LINES_VB, bDynamicBuf))
+    if (!debugLinesVB_.Init(vertices, NUM_VERTS_DBG_LINES_VB, bDynamicBuf))
     {
         ShutdownDebugLinesBuffers();
         LogErr(LOG, "can't create a VB for debug lines");
         return false;
     }
 
-    if (!debugLinesIB_.Init(indices.data(), NUM_INDEX_DBG_LINES_IB, bDynamicBuf))
+    if (!debugLinesIB_.Init(indices, NUM_INDEX_DBG_LINES_IB, bDynamicBuf))
     {
         ShutdownDebugLinesBuffers();
         LogErr(LOG, "can't create an IB for debug lines");
@@ -220,7 +255,6 @@ ModelID ModelMgr::AddModel(Model&& model)
     if (!isUnique)
     {
         PrintDump();
-
         LogErr(LOG, "there is already a model by ID: %" PRIu32, id);
         return INVALID_MODEL_ID;
     }
@@ -269,16 +303,8 @@ void ModelMgr::GetModelsByIds(
     const size numModels,
     cvector<const Model*>& outModels)
 {
-    if (!ids)
-    {
-        LogErr(LOG, "ptr to IDs input arr == NULL");
-        return;
-    }
-    if (numModels <= 0)
-    {
-        LogErr(LOG, "invalid num of models: %d", (int)numModels);
-        return;
-    }
+    assert(ids);
+    assert(numModels > 0);
 
     // get idxs by IDs
     ids_.get_idxs(ids, numModels, s_Idxs);
@@ -303,7 +329,7 @@ Model& ModelMgr::GetModelById(const ModelID id)
 {
     const index idx = ids_.get_idx(id);
 
-    if (models_.is_valid_index(idx))
+    if (models_.is_valid_index(idx) && ids_[idx] == id)
         return models_[idx];
 
     return models_[INVALID_MODEL_ID];
@@ -314,9 +340,9 @@ Model& ModelMgr::GetModelById(const ModelID id)
 //---------------------------------------------------------
 Model& ModelMgr::GetModelByName(const char* name)
 {
-    if (StrHelper::IsEmpty(name))
+    if (IsStrEmpty(name))
     {
-        LogErr(LOG, "input name is empty");
+        LogErr(LOG, ERR_EMPTY_NAME);
         return models_[INVALID_MODEL_ID];
     }
 
@@ -327,7 +353,7 @@ Model& ModelMgr::GetModelByName(const char* name)
     }
 
     // return an empty model if we didn't find any
-    LogErr(LOG, "no model by name: %s", name);
+    LogErr(LOG, ERR_NO_RESOURCE_BY_NAME, name);
     PrintDump();
     return models_[INVALID_MODEL_ID];
 }
@@ -336,9 +362,9 @@ Model& ModelMgr::GetModelByName(const char* name)
 //---------------------------------------------------------
 ModelID ModelMgr::GetModelIdByName(const char* name)
 {
-    if (StrHelper::IsEmpty(name))
+    if (IsStrEmpty(name))
     {
-        LogErr(LOG, "empty name");
+        LogErr(LOG, ERR_EMPTY_NAME);
         return ids_[0];                     // return empty model (actually cube)
     }
 
@@ -349,7 +375,7 @@ ModelID ModelMgr::GetModelIdByName(const char* name)
     }
 
     // return an empty model ID if we didn't find any
-    LogErr(LOG, "no model by name: %s", name);
+    LogErr(LOG, ERR_NO_RESOURCE_BY_NAME, name);
     return ids_[0];
 }
 
@@ -358,9 +384,9 @@ ModelID ModelMgr::GetModelIdByName(const char* name)
 //---------------------------------------------------------
 bool ModelMgr::HasModelByName(const char* name)
 {
-    if (StrHelper::IsEmpty(name))
+    if (IsStrEmpty(name))
     {
-        LogErr(LOG, "empty name");
+        LogErr(LOG, ERR_EMPTY_NAME);
         return false;
     }
 
@@ -391,9 +417,9 @@ void ModelMgr::GetModelsNamesList(cvector<ModelName>& names)
 //---------------------------------------------------------
 void ModelMgr::SetModelName(const ModelID id, const char* name)
 {
-    if (StrHelper::IsEmpty(name))
+    if (IsStrEmpty(name))
     {
-        LogErr(LOG, "empty name");
+        LogErr(LOG, ERR_EMPTY_NAME);
         return;
     }
 
@@ -459,8 +485,8 @@ void ModelMgr::AddDecal3D(
     // v (no need to normalize the v vector because n and u is already normalized)
     Vec3 v = Vec3Cross(u, n);
 
-    u *= (height * 0.5f);
-    v *= (width  * 0.5f);
+    Vec3Scale(u, 0.5f * height);
+    Vec3Scale(v, 0.5f * width);
 
     /*
       1 *---------------* 0
@@ -574,6 +600,77 @@ void ModelMgr::UpdateDynamicDecals(const float dt)
             --numDecals_;
         }
     }
+}
+
+//---------------------------------------------------------
+// Desc:   read in a list of models from file and create them
+//---------------------------------------------------------
+bool ModelMgr::LoadModelAssets(const char* filepath)
+{
+    assert(filepath && filepath[0] != '\0');
+
+    // calc the duration of the whole process of loading
+    const TimePoint start = g_Timer.GetTimePoint();
+
+    char buf[256]{ '\0' };
+    char modelPath[128]{ '\0' };
+    char modelName[MAX_LEN_MODEL_NAME]{ '\0' };
+    ModelID modelId = 0;
+    ModelLoader loader;
+
+    // open a file for models reading
+    FILE* fp = fopen(filepath, "r");
+    if (!fp)
+    {
+        LogErr(LOG, ERR_OPEN_FILE, filepath);
+        return false;
+    }
+
+
+    // read and init each model
+    while (fgets(buf, sizeof(buf), fp))
+    {
+        // skip new lines and comments
+        if (buf[0] == '\n' || buf[0] == ';')
+            continue;
+
+        int count = sscanf(buf, "%s", modelPath);
+        if (count != 1)
+        {
+            LogErr(LOG, "skip model, because can't extract a model path from: %s", buf);
+            continue;
+        }
+
+        // add empty model into the manager and setup its name
+        Model& model = g_ModelMgr.AddEmptyModel();
+        FileSys::GetFileStem(modelPath, modelName);
+        g_ModelMgr.SetModelName(model.GetId(), modelName);
+
+        // try to load a model by path...
+        if (!loader.Load(modelPath, &model))
+        {
+            LogErr(LOG, "can't load model from a file: %s", modelPath);
+            LogMsg("%s Set model (%s) to default (cube)%s", YELLOW, modelName, RESET);
+
+            const Model& invalidModel = g_ModelMgr.GetModelById(0);
+            model.Copy(invalidModel);
+
+            g_ModelMgr.SetModelName(model.GetId(), modelName);
+        }
+
+        // init vb/ib buffers
+        model.InitBuffers();
+    }
+
+    fclose(fp);
+
+    SetConsoleColor(MAGENTA);
+    LogMsg("-------------------------------------");
+    LogMsg("Models loading duration: %.3f ms", g_Timer.GetMillisecondsSince(start));
+    LogMsg("-------------------------------------\n");
+    SetConsoleColor(RESET);
+
+    return true;
 }
 
 //---------------------------------------------------------

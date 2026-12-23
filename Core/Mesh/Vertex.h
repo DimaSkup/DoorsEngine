@@ -23,14 +23,15 @@ struct VertexFont
 
     VertexFont() {}
 
-    VertexFont(const DirectX::XMFLOAT2& pos, DirectX::XMFLOAT2& tex)
-        : position(pos), texture(tex) {}
+    VertexFont(const DirectX::XMFLOAT2& pos_, DirectX::XMFLOAT2& tex_)
+        : pos(pos_), tex(tex_) {}
 
-    VertexFont(DirectX::XMFLOAT2&& pos, DirectX::XMFLOAT2&& tex)
-        : position(pos), texture(tex) {}
+    VertexFont(DirectX::XMFLOAT2&& pos_, DirectX::XMFLOAT2&& tex_)
+        : pos(pos_), tex(tex_) {}
 
-    DirectX::XMFLOAT2 position;
-    DirectX::XMFLOAT2 texture;
+    DirectX::XMFLOAT2 pos;        // position
+    DirectX::XMFLOAT2 tex;        // texture coords
+    uint32_t          color;      // RGB color + translucency
 };
 
 
@@ -59,11 +60,7 @@ struct VertexGrass
 struct Vertex3DPos
 {
     // a 3D vertex which contains only position data
-
-    Vertex3DPos() : position({ 0,0,0 }) {}
-    Vertex3DPos(const DirectX::XMFLOAT3& pos) : position(pos) {}
-
-    DirectX::XMFLOAT3 position;
+    DirectX::XMFLOAT3 pos = { 0,0,0 };
 };
 
 // =================================================================================

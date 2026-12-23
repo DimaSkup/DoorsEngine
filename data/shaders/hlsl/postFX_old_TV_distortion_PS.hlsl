@@ -1,10 +1,11 @@
 //==================================================================================
 // Desc:  a pixel shader for an old TV distortion (wobble + noise) post effect
 //==================================================================================
-#include "const_buffers/cbps_post_fx2.hlsli"
-#include "const_buffers/cb_time.hlsli"
-#include "helpers/noise_rand.hlsli"
+#include "const_buffers/cb_post_fx2.hlsli"
+#include "const_buffers/cb_per_frame.hlsli"
 #include "const_buffers/post_fx_params_enum.hlsli"
+#include "helpers/noise_rand.hlsli"
+
 
 //---------------------------
 // GLOBALS
@@ -32,7 +33,6 @@ float4 PS(PS_IN pin) : SV_Target
     uv.y += sin(uv.x * gGameTime * 35) * strength;
 
     float4 color = gScreenTex.Sample(gSamLinearClamp, uv);
-    color.rgb += noise(uv * gGameTime);
 
-    return saturate(color);
+    return saturate(color + noise(uv * gGameTime));
 }

@@ -5,17 +5,17 @@
 #ifndef CB_GRASS_HLSLI
 #define CB_GRASS_HLSLI
 
-cbuffer cbGrass : register(b7)
+cbuffer cbGrass : register(b11)
 {
-	 // range from camera where grass is full sized
-	float gDistGrassFullSize;    
+     // range from camera where grass is full sized
+    float gDistGrassFullSize;    
 
-	// grass visibility range
+    // grass visibility range
     float gDistGrassVisible;
 
-	// how many texture columns/rows we have on a grass atlas
-	float gNumTexColumns;        
-	float gNumTexRows;        
+    // how many texture columns/rows we have on a grass atlas
+    float gNumTexColumns;        
+    float gNumTexRows;        
 }
 
 #endif

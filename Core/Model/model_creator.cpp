@@ -62,23 +62,23 @@ ModelID ModelsCreator::CreateFromDE3D(const char* modelPath)
 // Args:    - pDevice:  a ptr to DX11 device
 //          - path:     a path to file with model
 //---------------------------------------------------------
-ModelID ModelsCreator::ImportFromFile(const char* path)
+ModelID ModelsCreator::ImportFromFile(const char* filepath)
 {
-    if (StrHelper::IsEmpty(path))
+    if (IsStrEmpty(filepath))
     {
-        LogErr(LOG, "empty path");
+        LogErr(LOG, ERR_EMPTY_PATH);
         return INVALID_MODEL_ID;
     }
 
     ModelImporter importer;
     Model&   model = g_ModelMgr.AddEmptyModel();
     
-    FileSys::GetFileStem(path, g_String);
+    FileSys::GetFileStem(filepath, g_String);
     g_ModelMgr.SetModelName(model.GetId(), g_String);
 
-    if (!importer.LoadFromFile(&model, path))
+    if (!importer.LoadFromFile(&model, filepath))
     {
-        LogErr(LOG, "can't import a model from file: %s", path);
+        LogErr(LOG, "can't import a model from file: %s", filepath);
         return INVALID_MODEL_ID;
     }
 

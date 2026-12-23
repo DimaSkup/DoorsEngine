@@ -4,9 +4,10 @@
 // 
 // Created:     24.11.24
 //==================================================================================
-#include "const_buffers/cbvs_world_and_view_proj.hlsli"
-#include "const_buffers/cbvs_world_inverse_transpose.hlsli"
-#include "const_buffers/cbvs_skinned.hlsli"
+#include "const_buffers/cb_per_object.hlsli"
+#include "const_buffers/cb_skinned.hlsli"
+#include "const_buffers/cb_camera.hlsli"
+#include "const_buffers/cb_per_frame.hlsli"
 
 
 //---------------------------
@@ -20,20 +21,16 @@ struct VS_IN
     float3 normalL          : NORMAL;       // vertex normal in local space
     float4 tangentL         : TANGENT;      // tangent in local space
     float4 weights          : WEIGHTS;
-    uint4 boneIds           : BONEINDICES;
+    uint4  boneIds          : BONEINDICES;
 };
 
 struct VS_OUT
 {
-    float4   posH           : SV_POSITION;  // homogeneous position
-    float3   posW           : POSITION;     // position in world
-    float    texU           : TEXCOORD0;
-    float3   normalW        : NORMAL;       // normal in world
-    float    texV           : TEXCOORD1;
-    float4   tangentW       : TANGENT;      // tangent in world
-    float4   weights        : WEIGHTS;
-    uint4    boneIds        : BONEINDICES;
-    uint     currBoneId     : TEXCOORD2;
+    float4 posH           : SV_POSITION;  // homogeneous position
+    float4 posW_texU      : TEXCOORD0;    // xyz = posW, w = texU
+    float4 normalW_texV   : TEXCOORD1;    // xyz = normalW, w = texV 
+    float4 tangentW       : TANGENT;      // tangent in world
+	float4 projTex        : TEXCOORD2;    // coordinate onto shadow map
 };
 
 //---------------------------
@@ -56,7 +53,6 @@ VS_OUT VS(VS_IN vin)
 		gBoneTransforms[vin.boneIds.z] * vin.weights.z +
 		gBoneTransforms[vin.boneIds.w] * vin.weights.w;
 	
-	
 	// assume no nonuniform scaling when transforming normals, so
 	// that we don't have to use the inverse-transpose	
 	const float4 posL  = mul(float4(vin.posL, 1.0), boneTransform);
@@ -64,23 +60,27 @@ VS_OUT VS(VS_IN vin)
 	const float3 tangL = mul(vin.tangentL.xyz,      (float3x3)boneTransform); 
 	
 	
-    // transform position to world and homogeneous clip space
-    vout.posW = mul(posL, gWorld).xyz;
-    vout.posH = mul(float4(vout.posW, 1.0f), gViewProj);
+    // transform to world space
+    const float4 posW = mul(posL, gWorld);
+	
+	vout.posW_texU = posW;
+	
+	// transform to homogeneous clip space
+    vout.posH = mul(posW, gViewProj);
 
     // transform normal and tangent to world space
-    vout.normalW      = mul(normL, (float3x3)gWorldInvTranspose).xyz;
-    vout.tangentW.xyz = mul(tangL, (float3x3)gWorld);
+    vout.normalW_texV.xyz = mul(normL, (float3x3)gWorld);
+    vout.tangentW.xyz     = mul(tangL, (float3x3)gWorld);
 	
 	// pass tangent handedness
 	vout.tangentW.w = vin.tangentL.w;
 
-    vout.texU = vin.tex.x;
-    vout.texV = vin.tex.y;
-
-    vout.weights = vin.weights;
-    vout.boneIds = vin.boneIds;
-    vout.currBoneId = gCurrBoneId;
+	// texture coords
+    vout.posW_texU.w    = vin.tex.x;
+    vout.normalW_texV.w = vin.tex.y;
+	
+	// transform to light's projective space
+	vout.projTex = mul(posW, gShadowTransform);
 
     return vout;
 }

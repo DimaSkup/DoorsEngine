@@ -1,8 +1,9 @@
 //==================================================================================
 // Desc:  a vertex shader which is used as default (texturing + lighting)
 //==================================================================================
-#include "const_buffers/cb_view_proj.hlsli"
-#include "const_buffers/cb_time.hlsli"
+#include "const_buffers/cb_camera.hlsli"
+#include "const_buffers/cb_rare_changed.hlsli"
+
 #include "types/vs_in_basic_inst.hlsli"
 #include "types/vs_out_basic_inst.hlsli"
 

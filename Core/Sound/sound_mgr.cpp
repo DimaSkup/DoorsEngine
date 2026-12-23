@@ -18,7 +18,6 @@
 #include "sound_mgr.h"
 #include "sound.h"
 #include "direct_sound.h"
-#include <Timers/game_timer.h>
 #pragma warning (disable : 4996)
 
 
@@ -70,46 +69,43 @@ bool SoundMgr::Init(const char* filename, const HWND& hwnd)
     LogMsg("---------------------------------------------------------");
 
 
-    const TimePoint start = GetTimePoint();
+    const TimePoint start = g_Timer.GetTimePoint();
     char buf[512];
     char soundName[MAX_LEN_SOUND_NAME];
     char soundPath[256];
     int  volume = 0;
     int  count = 0;
-    FILE* pFile = nullptr;
 
     InitDirectSound(hwnd);
     InitDummySound();
 
-    pFile = fopen(filename, "r");
-    if (!pFile)
+    FILE* fp = fopen(filename, "r");
+    if (!fp)
     {
-        LogErr(LOG, "can't open file: %s", filename);
+        LogErr(LOG, ERR_OPEN_FILE, filename);
         return false;
     }
 
     // skip comments section
-    do
-    {
-        fgets(buf, sizeof(buf), pFile);
-    }
-    while (buf[0] == ';');
+    do {
+        fgets(buf, sizeof(buf), fp);
+    } while (buf[0] == ';');
 
 
     // check if we read a correct file
     if (strncmp(buf, "sounds", 6) != 0)
     {
-        LogErr(LOG, "read wrong file for sounds: %s", filename);
-        fclose(pFile);
+        LogErr(LOG, "invalid file: %s", filename);
+        fclose(fp);
         return false;
     }
 
     // read in sounds definitions one by one [sound_name, sound_path, sound_volume]
     LogMsg(LOG, "load sounds from file: %s", filename);
 
-    while (!feof(pFile) || buf[0] != '}')
+    while (!feof(fp) || buf[0] != '}')
     {
-        fgets(buf, sizeof(buf), pFile);
+        fgets(buf, sizeof(buf), fp);
 
         if (buf[0] != '\t')
             continue;
@@ -125,15 +121,13 @@ bool SoundMgr::Init(const char* filename, const HWND& hwnd)
         LogMsg("\tsound is loaded: %s", soundName);
     }
 
-    const TimeDurationMs dur = GetTimePoint() - start;
-
     SetConsoleColor(MAGENTA);
     LogMsg("--------------------------------------");
-    LogMsg("Init of sounds took: %.3f sec", dur.count() * 0.001f);
+    LogMsg("Init of sounds took: %.3f ms", g_Timer.GetMillisecondsSince(start));
     LogMsg("--------------------------------------\n");
     SetConsoleColor(RESET);
 
-    fclose(pFile);
+    fclose(fp);
     return true;
 }
 
@@ -150,14 +144,16 @@ bool SoundMgr::AddSound(const char* name, const char* path, const long volume)
     assert(path && path[0] != '\0');
 
 
-    // init a sound object
     Sound* pSound = NEW Sound();
-    assert(pSound && "can't alloc memory for a sound object");
+    if (!pSound)
+    {
+        LogErr(LOG, ERR_ALLOC_MEM_FOR, "sound");
+        return false;
+    }
 
     // make a full path to the sound file
     char soundPath[128]{ '\0' };
-    strcat(soundPath, soundsDirectory_);
-    strcat(soundPath, path);
+    snprintf(soundPath, sizeof(soundPath), "%s%s", g_RelPathSoundsDir, path);
 
     if (!pSound->LoadTrack(pDirectSound_->GetDirectSound(), soundPath, volume))
     {
@@ -171,14 +167,14 @@ bool SoundMgr::AddSound(const char* name, const char* path, const long volume)
 
 
     // we managed to load a sound track so register it in the manager
-    SoundID id = lastSoundId_++;
+    const SoundID id = lastSoundId_++;
 
     ids_.push_back(id);
-    names_.push_back(SoundName());
     sounds_.push_back(pSound);
 
     // setup a name
-    strncpy(names_.back().name, name, MAX_LEN_SOUND_NAME);
+    names_.push_back(SoundName());
+    snprintf(names_.back().name, MAX_LEN_SOUND_NAME, "%s", name);
 
     return true;
 }
@@ -200,19 +196,40 @@ void SoundMgr::Shutdown()
 }
 
 //---------------------------------------------------------
-// Desc:  return a ptr to sounds object by input id
+// Desc:  return a ptr to sound object by input id
 //---------------------------------------------------------
 Sound* SoundMgr::GetSound(const SoundID id)
 {
     const index idx = ids_.get_idx(id);
 
-    if ((idx > 0) && (idx < ids_.size()) && (ids_[idx] == id))
+    if (ids_.is_valid_index(idx) && ids_[idx] == id)
     {
         return sounds_[idx];
     }
 
-    // return a ptr to "dummy" sound
-    return sounds_[0];
+    LogErr(LOG, ERR_NO_RESOURCE_BY_ID, id);     
+    return sounds_[0];                          // return a ptr to "dummy" sound
+}
+
+//---------------------------------------------------------
+// Desc:  return a ptr to sound object by input name
+//---------------------------------------------------------
+Sound* SoundMgr::GetSound(const char* name)
+{
+    if (IsStrEmpty(name))
+    {
+        LogErr(LOG, ERR_EMPTY_NAME);
+        return sounds_[0];
+    }
+
+    for (index i = 0; i < sounds_.size(); ++i)
+    {
+        if (strcmp(names_[i].name, name) == 0)
+            return sounds_[i];
+    }
+
+    LogErr(LOG, ERR_NO_RESOURCE_BY_NAME, name);
+    return sounds_[0];                          // return a ptr to "dummy" sound
 }
 
 //---------------------------------------------------------
@@ -221,9 +238,9 @@ Sound* SoundMgr::GetSound(const SoundID id)
 //---------------------------------------------------------
 SoundID SoundMgr::GetSoundIdByName(const char* name)
 {
-    if (StrHelper::IsEmpty(name))
+    if (IsStrEmpty(name))
     {
-        LogErr(LOG, "empty name");
+        LogErr(LOG, ERR_EMPTY_NAME);
         return INVALID_SOUND_ID;
     }
 
@@ -233,7 +250,7 @@ SoundID SoundMgr::GetSoundIdByName(const char* name)
             return ids_[i];
     }
 
-    LogErr(LOG, "there is no sound by name: %s", name);
+    LogErr(LOG, ERR_NO_RESOURCE_BY_NAME, name);
     return INVALID_SOUND_ID;
 }
 
@@ -242,11 +259,11 @@ SoundID SoundMgr::GetSoundIdByName(const char* name)
 //---------------------------------------------------------
 void SoundMgr::InitDirectSound(const HWND& hwnd)
 {
-    pDirectSound_ = new DirectSound();
+    pDirectSound_ = NEW DirectSound();
     assert(pDirectSound_);
 
-    bool result = pDirectSound_->Init(hwnd);
-    assert(result && "can't init direct sound");
+    const bool res = pDirectSound_->Init(hwnd);
+    assert(res && "can't init direct sound");
 }
 
 //---------------------------------------------------------
@@ -262,11 +279,7 @@ void SoundMgr::InitDummySound()
     const char* filename = "dummy.wav";
 
     if (!AddSound("invalid_sound", filename, volume))
-    {
-        LogErr(LOG, "can't load a file for dummy sound: %s", filename);
-        exit(0);
-    }
+        LogFatal(LOG, "can't load a file for dummy sound: %s", filename);
 }
-
 
 } // namespace

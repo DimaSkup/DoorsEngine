@@ -57,11 +57,10 @@ void ModelMath::CalcTangents(
     const uint numVertices,
     const uint numIndices)
 {
-    if (!vertices || !indices)
-    {
-        LogErr(LOG, "vertices or indices arr == nullptr");
-        return;
-    }
+    assert(vertices);
+    assert(indices);
+    assert(numVertices > 0);
+    assert(numIndices > 0);
 
     // reset all tangents to zero
     Vec3* tangs   = new Vec3[numVertices * 2];
@@ -108,16 +107,15 @@ void ModelMath::CalcTangents(
         float r = 1.0f / (s1 * t2 - s2 * t1);
 
         const Vec3 tangent  = Vec3((t2*x1 - t1*x2), (t2*y1 - t1*y2), (t2*z1 - t1*z2)) * r;
-
         const Vec3 binormal = Vec3((s1*x2 - s2*x1), (s1*y2 - s2*y1), (s1*z2 - s2*z1)) * r;
 
-        tangs[i1]   += tangent;
-        tangs[i2]   += tangent;
-        tangs[i3]   += tangent;
+        Vec3Add(tangs[i1], tangent, tangs[i1]);
+        Vec3Add(tangs[i2], tangent, tangs[i2]);
+        Vec3Add(tangs[i3], tangent, tangs[i3]);
 
-        bitangs[i1] += binormal;
-        bitangs[i2] += binormal;
-        bitangs[i3] += binormal;
+        Vec3Add(bitangs[i1], binormal, bitangs[i1]);
+        Vec3Add(bitangs[i2], binormal, bitangs[i2]);
+        Vec3Add(bitangs[i3], binormal, bitangs[i3]);
     }
 
 
@@ -131,7 +129,7 @@ void ModelMath::CalcTangents(
         // Gram-Schmidt orthogonalize
         const Vec3 T = Vec3Normalize(t - n * Vec3Dot(n,t));
 
-        v.tang= { T.x, T.y, T.z, 1.0f };
+        v.tang = { T.x, T.y, T.z, 1.0f };
 
         // calc handedness
         if (Vec3Dot(Vec3Cross(n, t), bitangs[i]) < 0.0f)

@@ -1,7 +1,8 @@
 //==================================================================================
 // Desc:  a vertex shader for rendering of metallic surfaces
 //==================================================================================
-#include "const_buffers/cb_view_proj.hlsli"
+#include "const_buffers/cb_camera.hlsli"
+#include "const_buffers/cb_per_frame.hlsli"
 #include "types/vs_in_basic_inst.hlsli"
 #include "types/vs_out_basic_inst.hlsli"
 
@@ -27,8 +28,11 @@ VS_OUT VS(VS_IN vin)
     // calculate the tangent and normalize it
     vout.tangentW = mul(vin.tangentL, vin.world);
 
-    vout.texU = vin.tex.x;
-    vout.texV = vin.tex.y;
+    // texture coords
+    vout.tex = vin.tex;
+
+    // transform to light's projective space
+    vout.projTex = mul(float4(vout.posW, 1.0), gShadowTransform);
 
     return vout;
 }

@@ -28,7 +28,7 @@ struct Material
     ShaderID   shaderId = INVALID_SHADER_ID;                          // default "Invalid" shader with id == 0
     char       name[MAX_LEN_MAT_NAME] = { "invalid" };
     
-    TexID      texIds[NUM_TEXTURE_TYPES]{ INVALID_TEX_ID };
+    TexID      texIds[NUM_TEX_TYPES]{ INVALID_TEX_ID };
 
     // render states
     RsID       rsId = 0;
@@ -67,33 +67,61 @@ struct Material
         name[len] = '\0';
     }
 
-    inline bool HasAlphaClip() const { return alphaClip; }
+    bool HasAlphaClip() const
+    {
+        return alphaClip;
+    }
 
     //-----------------------------------------------------
 
-    inline void SetTexture(const eTexType type, const TexID id)                           { texIds[type] = id; }
+    void SetTexture(const eTexType type, const TexID id)
+    {
+        texIds[type] = id;
+    }
 
-    inline void SetAmbient (const float r, const float g, const float b, const float a)   { ambient = Vec4(r,g,b,a); }
-    inline void SetDiffuse (const float r, const float g, const float b, const float a)   { diffuse = Vec4(r,g,b,a); }
+    void SetAmbient (float r, float g, float b, float a)
+    {
+        ambient = {r,g,b,a};
+    }
+
+    void SetDiffuse (float r, float g, float b, float a)
+    {
+        diffuse = Vec4(r,g,b,a);
+    }
 
     //-----------------------------------------------------
     // Desc:  setup specular RGB color (NOTE: specular power(glossiness remains the same)
     //-----------------------------------------------------
-    inline void SetSpecular(const float r, const float g, const float b)                  { specular = Vec4(r,g,b,specular.w); }   
+    void SetSpecular(float r, float g, float b)
+    {
+        specular = Vec4(r,g,b,specular.w);
+    }   
 
     //-----------------------------------------------------
     // Desc:  setup specular power (glossiness)
     //-----------------------------------------------------
-    inline void SetSpecularPower(const float power)                                       { specular.w = power; }
-    inline void SetGlossiness(const float gloss)                                          { specular.w = gloss; }
+    void SetSpecularPower(const float power)
+    {
+        specular.w = power;
+    }
+
+    void SetGlossiness(const float gloss)
+    {
+        specular.w = gloss;
+    }
 
     //-----------------------------------------------------
-   // Desc:  setup reflection RGB color
-   //-----------------------------------------------------
-    inline void SetReflection(const float r, const float g, const float b, const float a) { reflect = Vec4(r,g,b,a); }
+    // Desc:  setup reflection RGB color
+    //-----------------------------------------------------
+    void SetReflection(float r, float g, float b, float a)
+    {
+        reflect = Vec4(r,g,b,a);
+    }
 
-
-    inline void SetAlphaClip(const bool state) { alphaClip = true; }
+    void SetAlphaClip(bool state)
+    {
+        alphaClip = state;
+    }
 };
 
 } // namespace Core

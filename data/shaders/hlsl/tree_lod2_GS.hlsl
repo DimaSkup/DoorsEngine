@@ -3,7 +3,6 @@
 // Desc:      geometry shader for generation a billboard 
 //            which will serve us as a lod of some plant
 //==================================================================================
-#include "const_buffers/cb_view_proj.hlsli"
 #include "const_buffers/cb_camera.hlsli"
 
 // how many different billboard images we have for this lod
@@ -49,7 +48,7 @@ void GS(
     // we expand each point into a quad (4 vertices), so the maximum number
     // of vertices we output per geometry shader invocation is 4
 
-	const float du = 1.0 / NUM_BILLBOARD_VIEWS;
+	static const float du = 1.0 / NUM_BILLBOARD_VIEWS;
 	
 	// index billboard image 
 	const float stage = gin[0].texIdx;

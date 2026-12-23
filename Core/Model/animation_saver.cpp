@@ -19,7 +19,6 @@
 #include <CoreCommon/pch.h>
 #include "animation_saver.h"
 #include "animation_helper.h"
-
 #pragma warning (disable : 4996)
 
 using namespace DirectX;
@@ -43,47 +42,47 @@ void WriteAnimations     (FILE* pFile, const AnimSkeleton* pSkeleton);
 //---------------------------------------------------------
 // Desc:  save input skeleton, its bones, and animations into file by filename
 //---------------------------------------------------------
-bool AnimationSaver::Save(const AnimSkeleton* pSkeleton, const char* filename)
+bool AnimationSaver::Save(const AnimSkeleton* pSkeleton, const char* filepath)
 {
     if (!pSkeleton)
     {
-        LogErr(LOG, "ptr to skeleton == nullptr");
+        LogErr(LOG, "ptr == NULL");
         return false;
     }
-    if (StrHelper::IsEmpty(filename))
+    if (IsStrEmpty(filepath))
     {
-        LogErr(LOG, "can't save skeleton '%s' into file: path is empty", pSkeleton->GetName());
+        LogErr(LOG, ERR_EMPTY_PATH);
         return false;
     }
 
 
-    FILE* pFile = fopen(filename, "w");
-    if (!pFile)
+    FILE* fp = fopen(filepath, "w");
+    if (!fp)
     {
-        LogErr(LOG, "can't open file for writing: %s", filename);
+        LogErr(LOG, ERR_OPEN_FILE, filepath);
         return false;
     }
 
-    WriteCommonInfo     (pFile, pSkeleton);
-    WriteAnimationsNames(pFile, pSkeleton);
-    WriteBonesHierarchy (pFile, pSkeleton);
-    WriteBaseframe      (pFile, pSkeleton);
-    WriteOffsets        (pFile, pSkeleton);
-    WriteWeights        (pFile, pSkeleton);
-    WriteAnimations     (pFile, pSkeleton);
+    WriteCommonInfo     (fp, pSkeleton);
+    WriteAnimationsNames(fp, pSkeleton);
+    WriteBonesHierarchy (fp, pSkeleton);
+    WriteBaseframe      (fp, pSkeleton);
+    WriteOffsets        (fp, pSkeleton);
+    WriteWeights        (fp, pSkeleton);
+    WriteAnimations     (fp, pSkeleton);
 
-    fclose(pFile);
+    fclose(fp);
 
-    LogMsg(LOG, "skeleton '%s' is saved into file: %s", pSkeleton->GetName(), filename);
+    LogMsg(LOG, "skeleton '%s' is saved into file: %s", pSkeleton->GetName(), filepath);
     return true;
 }
 
 //---------------------------------------------------------
+// write a common info about the skeleton into a file
 //---------------------------------------------------------
 void WriteCommonInfo(FILE* pFile, const AnimSkeleton* pSkeleton)
 {
-    assert(pFile);
-    assert(pSkeleton);
+    assert(pFile && pSkeleton);
 
     fprintf(pFile, "numAnimations %d\n", (int)pSkeleton->GetNumAnimations());
     fprintf(pFile, "numJoints %d\n",     (int)pSkeleton->GetNumBones());

@@ -12,8 +12,8 @@
     Desc:     different helpers to make works with DirectXMath a bit easier
 \**********************************************************************************/
 #pragma once
+#include "math_helpers.h"
 #include <DirectXMath.h>
-#include "random.h"
 
 
 namespace DirectX
@@ -154,32 +154,16 @@ namespace DirectX
 
     static XMFLOAT3 XMFloat3Normalize(const XMFLOAT3& n)
     {
-        const float invLen = 1.0f / sqrtf(n.x*n.x + n.y*n.y + n.z*n.z);
+        const float invLen = 1.0f / sqrtf(SQR(n.x)+ SQR(n.y)+ SQR(n.z));
         return XMFLOAT3(n.x * invLen, n.y * invLen, n.z * invLen);
     }
 
-#if 0
-    class CompareXMVECTOR
-    {
-    public:
-        CompareXMVECTOR() {}
+} // namespace DirectX
 
-        bool operator()(const XMVECTOR& lhs, const XMVECTOR& rhs) const
-        {
-            const float* vec = XMVectorEqual(lhs, rhs).m128_f32;
-            return (vec[0] && vec[1] && vec[2] && vec[3]);
-        }
-    };
-#endif
-};
-
-
-class MathHelper
+namespace Math
 {
-public:
-    static float AngleFromXY(const float x, const float y);
+    float             AngleFromXY(const float x, const float y);
+    DirectX::XMFLOAT3 QuatToRollPitchYaw(const DirectX::XMVECTOR quaternion);
+    DirectX::XMMATRIX InverseTranspose(const DirectX::CXMMATRIX& M);
 
-    static DirectX::XMFLOAT3 QuatToRollPitchYaw(const DirectX::XMVECTOR quaternion);
-
-    static DirectX::XMMATRIX InverseTranspose(const DirectX::CXMMATRIX& M);
-};
+} // namespace Math

@@ -15,8 +15,8 @@ namespace ECS
 
 struct Model
 {
-    cvector<EntityID> enttsIDs_;   // primary keys (can have only unique values)
-    cvector<ModelID>  modelIDs_;   // there can be multiple the same values
+    cvector<EntityID> enttsIds;   // primary keys (can have only unique values)
+    cvector<ModelID>  modelIds;   // there can be multiple the same values
 };
 
 }

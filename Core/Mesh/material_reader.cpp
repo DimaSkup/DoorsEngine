@@ -27,6 +27,7 @@ namespace Core
 //---------------------------------------------------------
 void CreateNewMat           (const char* buf, Material** ppMat, FILE* pFile);
 void ReadCommon             (FILE* pFile,     Material* pMat);
+void ReadAlphaClip          (const char* buf, Material* pMat);
 void ReadColor              (const char* buf, Material* pMat);
 void ReadTexture            (const char* buf, Material* pMat, const char* targetDir);
 void ReadRasterState        (const char* buf, Material* pMat);
@@ -42,10 +43,9 @@ bool MaterialReader::Read(const char* filePath)
     // check input args
     if (!filePath || (filePath[0] == '\0'))
     {
-        LogErr(LOG, "empty filepath");
+        LogErr(LOG, ERR_EMPTY_PATH);
         return false;
     }
-
 
     char buf[128]{ '\0' };
     char targetDir[256]{ '\0' };
@@ -54,33 +54,25 @@ bool MaterialReader::Read(const char* filePath)
 
 
     // open file for reading
-    FILE* pFile = fopen(filePath, "r");
-    if (!pFile)
+    FILE* fp = fopen(filePath, "r");
+    if (!fp)
     {
-        LogErr(LOG, "can't open file: %s", filePath);
+        LogErr(LOG, ERR_OPEN_FILE, filePath);
         return false;
     }
 
     // read in line by line all the materials declarations
-    while (fgets(buf, sizeof(buf), pFile))
+    while (fgets(buf, sizeof(buf), fp))
     {
         switch (buf[0])
         {
-            // alpha clip
             case 'a':
-                if (pMat)
-                {
-                    int alphaClip = 0;
-                    int count = sscanf(buf, "alpha_clip %d", &alphaClip);
-                    assert(count == 1);
-
-                    pMat->SetAlphaClip((bool)alphaClip);
-                }
+                ReadAlphaClip(buf, pMat);
                 break;
 
             // newmtl
             case 'n':
-                CreateNewMat(buf, &pMat, pFile);
+                CreateNewMat(buf, &pMat, fp);
                 break;
 
             case 'b':
@@ -105,40 +97,54 @@ bool MaterialReader::Read(const char* filePath)
         }
     }
 
-    fclose(pFile);
+    fclose(fp);
     return true;
 }
 
 //---------------------------------------------------------
 // Desc:   create and setup a material with basic params
 //---------------------------------------------------------
-void CreateNewMat(const char* buf, Material** ppMat, FILE* pFile)
+void CreateNewMat(const char* buf, Material** ppMat, FILE* fp)
 {
     assert(buf && buf[0] != '\0');
     assert(ppMat);
-    assert(pFile);
+    assert(fp);
 
     char matName[MAX_LEN_MAT_NAME]{ '\0' };
     int count = sscanf(buf, "newmtl %s\n", matName);
     assert(count == 1);
 
     *ppMat = &g_MaterialMgr.AddMaterial(matName);
-    ReadCommon(pFile, *ppMat);
+    ReadCommon(fp, *ppMat);
+}
+
+//---------------------------------------------------------
+// Desc:  enable/disable alpha clipping for this material
+//---------------------------------------------------------
+void ReadAlphaClip(const char* buf, Material* pMat)
+{
+    assert(buf && buf[0] != '\0');
+    assert(pMat);
+
+    int alphaClip = 0;
+    int count = sscanf(buf, "alpha_clip %d", &alphaClip);
+    assert(count == 1);
+
+    pMat->SetAlphaClip((bool)alphaClip);
 }
 
 //---------------------------------------------------------
 // Desc:   read basic info: material id, shader id, render states, etc
 //---------------------------------------------------------
-void ReadCommon(FILE* pFile, Material* pMat)
+void ReadCommon(FILE* fp, Material* pMat)
 {
-    assert(pFile);
-    assert(pMat);
+    assert(fp && pMat);
 
     char shaderName[MAX_LEN_SHADER_NAME];
-    int count = fscanf(pFile, "\nshader %s\n", shaderName);
+    int count = fscanf(fp, "\nshader %s\n", shaderName);
     assert(count == 1);
 
-    fscanf(pFile, "\n");
+    fscanf(fp, "\n");
 
     pMat->shaderId = Render::g_Render.GetShaderIdByName(shaderName);
 }
@@ -197,6 +203,8 @@ void ReadColor(const char* buf, Material* pMat)
 //---------------------------------------------------------
 eTexType GetTexType(const char* texType)
 {
+    assert(texType && texType[0] != '\0');
+
     if (strcmp(texType, "diff") == 0)
         return TEX_TYPE_DIFFUSE;
 
@@ -271,10 +279,12 @@ void ReadTexture(const char* buf, Material* pMat, const char* targetDir)
 
     char texType[16]{'\0'};
     char texName[MAX_LEN_TEX_NAME]{'\0'};
-    
+
+    // read in texture_type and texture_name
     int count = sscanf(buf, "tex_%s %s\n", texType, texName);
     assert(count == 2);
 
+    // get a texture
     const TexID texId = g_TextureMgr.GetTexIdByName(texName);
     if (texId == INVALID_TEX_ID)
         LogErr(LOG, "no texture by name: %s", texName);

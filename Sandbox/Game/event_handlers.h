@@ -1,11 +1,15 @@
 // 12.04.2026 by DimaSkup
 #pragma once
-#include <Engine/engine.h>
-#include <Render/debug_draw_manager.h>
+#include <Core/Engine/engine.h>
 #include "event_mgr.h"
 
 namespace Game
 {
+
+void OnEnterTrigger  (Core::Engine* pEngine, const EventData* pData);
+void OnCollideTrigger(Core::Engine* pEngine, const EventData* pData);
+void OnLeaveTrigger  (Core::Engine* pEngine, const EventData* pData);
+
 
 // helpers
 void PlayerPlayFootstepSound    (ECS::PlayerData& player, const float dt);
@@ -36,5 +40,9 @@ void PlayerMultipleShots        (Core::Engine* pEngine, const EventData* pData);
 // scene events
 void HandleFireAnomaly          (Core::Engine* pEngine, const EventData* pData);
 void HandleHouseRadiation       (Core::Engine* pEngine, const EventData* pData);
+
+void OnEnterRadiationZone       (Core::Engine* pEngine, const EventData* pData);
+void OnCollideRadiationZone     (Core::Engine* pEngine, const EventData* pData);
+void OnLeaveRadiationZone       (Core::Engine* pEngine, const EventData* pData);
 
 } // namespace

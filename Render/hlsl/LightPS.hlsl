@@ -1,20 +1,27 @@
 //==================================================================================
 // Desc:  a pixel shader which is used as default (texturing + lighting)
 //==================================================================================
-#include "LightHelper.hlsli"
-#include "const_buffers/cbps_per_frame.hlsli"     // lights data
-#include "const_buffers/cbps_rare_changed.hlsli"
+#include "const_buffers/cb_per_frame.hlsli"     // lights data
+#include "const_buffers/cb_rare_changed.hlsli"
 #include "const_buffers/cb_camera.hlsli"
 #include "const_buffers/cb_weather.hlsli"
+
 #include "types/ps_in_basic_inst.hlsli"
+
+#include "helpers/light.hlsli"
 #include "helpers/fog.hlsli"                      // to get a fog color
+#include "helpers/color.hlsli"
 
 
 //---------------------------
 // GLOBALS
 //---------------------------
-Texture2D    gTextures[22]  : register(t100);
-SamplerState gBasicSampler  : register(s0);
+Texture2D               gShadowMap     : register(t7);
+Texture2D               gTextures[22]  : register(t100);
+
+SamplerState            gBasicSampler  : register(s0);
+SamplerComparisonState  gSamShadow     : register(s5);
+
 
 //---------------------------
 // TYPEDEFS
@@ -30,15 +37,21 @@ struct PS_OUT
 //---------------------------
 float4 PS(PS_IN pin) : SV_Target
 {
-    const float2 uv = float2(pin.texU, pin.texV);
+	const float4 diffTex = gTextures[1].Sample(gBasicSampler, pin.tex);
+	
+	// alpha test
+	clip(diffTex.a - 0.1);
+	
+	// only the first light (sun) casts a shadow
+	float shadow = CalcShadowFactor(gSamShadow, gShadowMap, pin.projTex);
 
     const float3 fogColor     = GetFogColor();
-    const float4 diffTex      = gTextures[1].Sample(gBasicSampler, uv);
-    const float3 normalMap    = gTextures[6].Sample(gBasicSampler, uv).rgb;
-	const float  specStrength = gTextures[7].Sample(gBasicSampler, uv).r;
+    const float3 normalMap    = gTextures[6].Sample(gBasicSampler, pin.tex).rgb;
+    const float  specStrength = RGBtoBW(diffTex.rgb);
+
     
     // --------------------  NORMAL  --------------------
-
+    
     // a vector in the world space from vertex to eye pos
     float3 toEyeW = gCamPosW - pin.posW;
 
@@ -46,7 +59,7 @@ float4 PS(PS_IN pin) : SV_Target
     float distToEye = length(toEyeW);
 
     // normalize
-    toEyeW /= distToEye;
+    toEyeW *= rcp(distToEye);
 
 
     // normalize the normal vector after interpolation
@@ -54,7 +67,8 @@ float4 PS(PS_IN pin) : SV_Target
 
     // compute the bumped normal in the world space
     float3 normal = NormalSampleToWorldSpace(normalMap, normalW, pin.tangentW);
-	
+
+    
     // --------------------  LIGHT   --------------------
 
     // start with a sum of zero
@@ -80,13 +94,16 @@ float4 PS(PS_IN pin) : SV_Target
 
         ambient += A;
         diffuse += D;
-        spec += S;
+        spec    += S;
+
+        //diffuse += (D * shadow);
+        //spec    += (S * shadow);
     }
 
     // sum the light contribution from each point light source
     for (i = 0; i < gCurrNumPointLights; ++i)
     {
-        ComputePointLight2(
+        ComputePointLight(
             (Material)pin.material,
             gPointLights[i],
             pin.posW,
@@ -143,11 +160,11 @@ float4 PS(PS_IN pin) : SV_Target
     // calc how much this pixel is fogged
     if (gFogEnabled)
     {
-        const float fogLerp = saturate((distToEye - gFogStart) / gFogRange);
+        const float fogLerp = saturate((distToEye - gFogStart) * rcp(gFogRange));
 
         // blend the fog color and the lit color
         litColor = lerp(litColor, float4(fogColor, 1.0), fogLerp);
     }
 
-    return litColor;
+    return saturate(litColor);
 }

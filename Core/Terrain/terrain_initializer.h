@@ -24,7 +24,7 @@ class TerrainInitializer
 public:
     TerrainInitializer() {}
 
-    bool Init(const char* configFilename);
+    bool Init(const char* configFilename, const float cameraFarZ);
 };
 
 } // namespace

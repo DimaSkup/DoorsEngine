@@ -7,19 +7,10 @@
 #pragma once
 
 // core stuff
-#include "Engine/event_handler.h"
-#include "Engine/engine.h"
-#include "Engine/engine_configs.h"
-#include "Window/window_container.h"
-#include <engine_exception.h>
-
-// shared stuff
-#include <FileSystemPaths.h>
-
-// UI (also from Core)
-#include "../UI/UICommon/IFacadeEngineToUI.h"
-#include "../UI/UICommon/FacadeEngineToUI.h"
-#include "../UI/user_interface.h"
+#include <Core/Engine/event_handler.h>
+#include <Core/Engine/engine.h>
+#include <Core/Window/window_container.h>
+//#include "Engine/engine_configs.h"
 
 #include "Game.h"
 
@@ -36,11 +27,12 @@ public:
     void Init();
     void Run();
     void Update(const float deltaTime, const float gameTime);
+    void Render();
     void Close();
 
     bool InitWindow();
     void InitEngine();
-    bool InitRender(const Core::EngineConfigs& cfg);
+    bool InitRender();
     bool InitGUI   (ID3D11Device* pDevice, const int wndWidth, const int wndHeight);
 
 private:
@@ -49,12 +41,9 @@ private:
     Game                   game_;
     Core::Engine           engine_;
     ECS::EntityMgr         entityMgr_;
-    UI::UserInterface      userInterface_;       // UI/GUI: for work with the graphics user interface (GUI)
-
-    UI::IFacadeEngineToUI* pFacadeEngineToUI_ = nullptr;  // a facade interface which are used by UI to contact with some engine's parts
 
     HWND                   mainHWND_;
-    Core::EngineConfigs    engineConfigs_;
+   
     Core::EventHandler     eventHandler_;
     Core::WindowContainer  wndContainer_;
 };

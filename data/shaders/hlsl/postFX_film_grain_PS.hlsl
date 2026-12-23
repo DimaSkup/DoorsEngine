@@ -2,10 +2,10 @@
 // Desc:  a pixel shader for a film grain post effect
 //        (adds subtle noise for a cinematic feel)
 //==================================================================================
-#include "const_buffers/cb_time.hlsli"
-#include "const_buffers/cbps_post_fx2.hlsli"
-#include "helpers/noise_rand.hlsli"
+#include "const_buffers/cb_per_frame.hlsli"
+#include "const_buffers/cb_post_fx2.hlsli"
 #include "const_buffers/post_fx_params_enum.hlsli"
+#include "helpers/noise_rand.hlsli"
 
 //---------------------------
 // GLOBALS
@@ -32,5 +32,5 @@ float4 PS(PS_IN pin) : SV_Target
     const float grain    = rand(pin.tex * gGameTime) * 2.0 - 1.0;
     const float strength = GetPostFxParam(POST_FX_PARAM_FILM_GRAIN_STRENGTH);
 
-    return saturate(color + grain * strength);
+    return saturate(color + (grain * strength));
 }

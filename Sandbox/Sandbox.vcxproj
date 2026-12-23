@@ -88,14 +88,14 @@
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
-    <IncludePath>$(WindowsSDK_IncludePath);$(DXSDK_DIR)Include\;$(VC_IncludePath);$(SolutionDir)Core;$(SolutionDir)Core\UI;$(SolutionDir)ImGui\;$(SolutionDir)ECS;$(SolutionDir)ImageReader;$(SolutionDir)Render;$(SolutionDir)DirectXTex\;$(SolutionDir)Linking\include;$(SolutionDir)Core\Texture\;$(SolutionDir)Core\Model\;$(SolutionDir)Core\Mesh\;$(SolutionDir)Shared\;$(IncludePath)</IncludePath>
+    <IncludePath>$(WindowsSDK_IncludePath);$(DXSDK_DIR)Include\;$(VC_IncludePath);$(SolutionDir);$(SolutionDir)external\include;$(SolutionDir)Core\UI;$(SolutionDir)ImGui\;$(SolutionDir)ImageReader;$(SolutionDir)Render;$(SolutionDir)DirectXTex\;$(SolutionDir)Shared\;$(IncludePath)</IncludePath>
     <OutDir>$(SolutionDir)build\$(Platform)\$(Configuration)\</OutDir>
-    <LibraryPath>$(DXSDK_DIR)Lib\x64;$(VC_LibraryPath_x64);$(WindowsSDK_LibraryPath_x64);$(NETFXKitsDir)Lib\um\x64;$(SolutionDir)Lib\$(Platform)\$(Configuration);$(SolutionDir)Linking\lib;$(LibraryPath)</LibraryPath>
+    <LibraryPath>$(DXSDK_DIR)Lib\x64;$(VC_LibraryPath_x64);$(WindowsSDK_LibraryPath_x64);$(NETFXKitsDir)Lib\um\x64;$(SolutionDir)lib\$(Platform)\$(Configuration);$(SolutionDir)external\lib\;$(LibraryPath)</LibraryPath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <OutDir>$(SolutionDir)build\$(Platform)\$(Configuration)\</OutDir>
-    <IncludePath>$(WindowsSDK_IncludePath);$(DXSDK_DIR)Include\;$(VC_IncludePath);$(SolutionDir)Core;$(SolutionDir)Core\UI;$(SolutionDir)ImGui\;$(SolutionDir)ECS;$(SolutionDir)ImageReader;$(SolutionDir)Render;$(SolutionDir)DirectXTex\;$(SolutionDir)Linking\include;$(SolutionDir)Core\Texture\;$(SolutionDir)Core\Model\;$(SolutionDir)Core\Mesh\;$(SolutionDir)Shared\;$(IncludePath)</IncludePath>
-    <LibraryPath>$(DXSDK_DIR)Lib\x64;$(VC_LibraryPath_x64);$(WindowsSDK_LibraryPath_x64);$(NETFXKitsDir)Lib\um\x64;$(SolutionDir)Lib\$(Platform)\$(Configuration);$(SolutionDir)Linking\lib;$(LibraryPath)</LibraryPath>
+    <IncludePath>$(WindowsSDK_IncludePath);$(DXSDK_DIR)Include\;$(VC_IncludePath);$(SolutionDir);$(SolutionDir)Core\UI;$(SolutionDir)ImGui\;$(SolutionDir)ImageReader;$(SolutionDir)Render;$(SolutionDir)DirectXTex\;$(SolutionDir)Shared\;$(SolutionDir)external\include\;$(IncludePath)</IncludePath>
+    <LibraryPath>$(DXSDK_DIR)Lib\x64;$(VC_LibraryPath_x64);$(WindowsSDK_LibraryPath_x64);$(NETFXKitsDir)Lib\um\x64;$(SolutionDir)lib\$(Platform)\$(Configuration);$(SolutionDir)external\lib\;$(LibraryPath)</LibraryPath>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <ClCompile>
@@ -170,15 +170,21 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="Game\Application.cpp" />
-    <ClCompile Include="Game\event_handlers.cpp" />
-    <ClCompile Include="Game\Game.cpp" />
+    <ClCompile Include="Game\event_mgr.cpp">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Use</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="Game\game.cpp" />
+    <ClCompile Include="Game\game_level_new.cpp" />
+    <ClCompile Include="Game\game_level_stalker.cpp" />
+    <ClCompile Include="Game\game_level_test.cpp" />
     <ClCompile Include="Initializers\grass_initializer.cpp" />
-    <ClCompile Include="Initializers\light_initializer.cpp" />
-    <ClCompile Include="Initializers\particles_initializer.cpp" />
-    <ClCompile Include="Initializers\player_intiailizer.cpp" />
     <ClCompile Include="Initializers\sky_initializer.cpp" />
-    <ClCompile Include="Initializers\sprite2d_initializer.cpp" />
-    <ClCompile Include="Initializers\weapons_initializer.cpp" />
+    <ClCompile Include="Lua\lua_lib_player.cpp">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Use</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Use</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='ASAN|x64'">Use</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="Lua\lua_stuff.cpp" />
     <ClCompile Include="main.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
       <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
@@ -201,19 +207,18 @@
   <ItemGroup>
     <ClInclude Include="Game\Application.h" />
     <ClInclude Include="Common\ConsoleColorMacro.h" />
-    <ClInclude Include="Game\event_handlers.h" />
     <ClInclude Include="Game\event_mgr.h" />
-    <ClInclude Include="Game\Game.h" />
+    <ClInclude Include="Game\game.h" />
+    <ClInclude Include="Game\game_level_base.h" />
+    <ClInclude Include="Game\game_level_new.h" />
+    <ClInclude Include="Game\game_level_stalker.h" />
+    <ClInclude Include="Game\game_level_test.h" />
     <ClInclude Include="Initializers\grass_initializer.h" />
-    <ClInclude Include="Initializers\light_initializer.h" />
-    <ClInclude Include="Initializers\particles_initializer.h" />
-    <ClInclude Include="Initializers\player_initializer.h" />
-    <ClInclude Include="Initializers\quad_tree_attach_control.h" />
     <ClInclude Include="Initializers\sky_initializer.h" />
-    <ClInclude Include="Initializers\sprite2d_initializer.h" />
-    <ClInclude Include="Initializers\weapons_initializer.h" />
     <ClInclude Include="Common\pch.h" />
     <ClInclude Include="Initializers\game_initializer.h" />
+    <ClInclude Include="Lua\lua_lib_player.h" />
+    <ClInclude Include="Lua\lua_stuff.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

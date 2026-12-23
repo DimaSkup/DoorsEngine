@@ -21,106 +21,103 @@
     <ClInclude Include="Common\pch.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Components\Bounding.h">
+    <ClInclude Include="Components\collider.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Components\Camera.h">
+    <ClInclude Include="Components\camera.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Components\Hierarchy.h">
+    <ClInclude Include="Components\hierarchy.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Components\Light.h">
+    <ClInclude Include="Components\light.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Components\Material.h">
+    <ClInclude Include="Components\material.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Components\Model.h">
+    <ClInclude Include="Components\model.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Components\Movement.h">
+    <ClInclude Include="Components\movement.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Components\Name.h">
+    <ClInclude Include="Components\name.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Components\Player.h">
+    <ClInclude Include="Components\player.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Components\Rendered.h">
+    <ClInclude Include="Components\rendered.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Components\TextureTransform.h">
+    <ClInclude Include="Components\texture_transform.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Components\Transform.h">
+    <ClInclude Include="Components\transform.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Components\Helpers\TextureTransformHelpers.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Systems\BoundingSystem.h">
+    <ClInclude Include="Systems\collider_system.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Systems\CameraSystem.h">
+    <ClInclude Include="Systems\camera_system.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Systems\HierarchySystem.h">
+    <ClInclude Include="Systems\hierarchy_system.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Systems\LightSystem.h">
+    <ClInclude Include="Systems\light_system.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Systems\MaterialSystem.h">
+    <ClInclude Include="Systems\material_system.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Systems\ModelSystem.h">
+    <ClInclude Include="Systems\model_system.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Systems\MoveSystem.h">
+    <ClInclude Include="Systems\move_system.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Systems\NameSystem.h">
+    <ClInclude Include="Systems\name_system.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Systems\PlayerSystem.h">
+    <ClInclude Include="Systems\player_system.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Systems\RenderSystem.h">
+    <ClInclude Include="Systems\render_system.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Systems\TransformSystem.h">
+    <ClInclude Include="Systems\transform_system.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Entity\EntityMgr.h">
+    <ClInclude Include="Entity\entity_mgr.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Events\IEvent.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Components\ParticleEmitter.h">
+    <ClInclude Include="Components\particle_emitter.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Systems\ParticleSystem.h">
+    <ClInclude Include="Systems\particle_system.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Components\Inventory.h">
+    <ClInclude Include="Components\inventory.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Systems\InventorySystem.h">
+    <ClInclude Include="Systems\inventory_system.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Components\animation.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Systems\AnimationSystem.h">
+    <ClInclude Include="Systems\animation_system.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Components\Sprite.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Systems\SpriteSystem.h">
+    <ClInclude Include="Systems\sprite_system.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="QuadTree\quad_tree.h">
@@ -132,16 +129,55 @@
     <ClInclude Include="QuadTree\scene_object.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Components\Weapon.h">
+    <ClInclude Include="Components\weapon.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Systems\WeaponSystem.h">
+    <ClInclude Include="Systems\weapon_system.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Components\Trigger.h">
+    <ClInclude Include="Components\trigger.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Systems\TriggerSystem.h">
+    <ClInclude Include="Systems\trigger_system.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Entity\entity_load.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Load\comp_loader_light.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Load\comp_loader_particle_emitter.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Load\comp_loader_player.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Load\comp_loader_sprite.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Load\comp_loader_weapon.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="QuadTree\quad_tree_attach_control.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Load\comp_loader_camera.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Load\comp_loader_model.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Components\sprite.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Common\i_ecs_facade.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Load\comp_loader_hierarchy.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Load\comp_loader_collider.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
@@ -149,52 +185,49 @@
     <ClCompile Include="Common\pch.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Systems\BoundingSystem.cpp">
+    <ClCompile Include="Systems\collider_system.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Systems\CameraSystem.cpp">
+    <ClCompile Include="Systems\camera_system.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Systems\HierarchySystem.cpp">
+    <ClCompile Include="Systems\hierarchy_system.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Systems\LightSystem.cpp">
+    <ClCompile Include="Systems\light_system.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Systems\MaterialSystem.cpp">
+    <ClCompile Include="Systems\material_system.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Systems\ModelSystem.cpp">
+    <ClCompile Include="Systems\model_system.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Systems\MoveSystem.cpp">
+    <ClCompile Include="Systems\move_system.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Systems\NameSystem.cpp">
+    <ClCompile Include="Systems\name_system.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Systems\PlayerSystem.cpp">
+    <ClCompile Include="Systems\player_system.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Systems\RenderSystem.cpp">
+    <ClCompile Include="Systems\render_system.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Systems\TransformSystem.cpp">
+    <ClCompile Include="Systems\transform_system.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Entity\EntityMgr.cpp">
+    <ClCompile Include="Entity\entity_mgr.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Systems\ParticleSystem.cpp">
+    <ClCompile Include="Systems\particle_system.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Systems\InventorySystem.cpp">
+    <ClCompile Include="Systems\animation_system.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Systems\AnimationSystem.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="Systems\SpriteSystem.cpp">
+    <ClCompile Include="Systems\sprite_system.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="QuadTree\quad_tree.cpp">
@@ -206,10 +239,43 @@
     <ClCompile Include="QuadTree\scene_object.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Systems\WeaponSystem.cpp">
+    <ClCompile Include="Systems\weapon_system.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Systems\TriggerSystem.cpp">
+    <ClCompile Include="Systems\trigger_system.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Entity\entity_load.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Load\comp_loader_light.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Load\comp_loader_particle_emitter.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Load\comp_loader_player.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Load\comp_loader_sprite.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Load\comp_loader_weapon.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Load\comp_loader_camera.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Load\comp_loader_model.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Systems\inventory_system.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Load\comp_loader_hierarchy.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Load\comp_loader_collider.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>

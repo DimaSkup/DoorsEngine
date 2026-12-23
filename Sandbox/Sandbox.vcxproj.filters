@@ -27,31 +27,31 @@
     <ClCompile Include="Game\Application.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Game\Game.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="Initializers\weapons_initializer.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="Initializers\particles_initializer.cpp">
+    <ClCompile Include="Game\game.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Initializers\grass_initializer.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Initializers\light_initializer.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="Initializers\sky_initializer.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Initializers\sprite2d_initializer.cpp">
+    <ClCompile Include="Game\event_mgr.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Initializers\player_intiailizer.cpp">
+    <ClCompile Include="Game\game_level_stalker.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Game\event_handlers.cpp">
+    <ClCompile Include="Game\game_level_test.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Game\game_level_new.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Lua\lua_lib_player.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Lua\lua_stuff.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
@@ -68,37 +68,34 @@
     <ClInclude Include="Common\pch.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Game\Game.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Initializers\weapons_initializer.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Initializers\particles_initializer.h">
+    <ClInclude Include="Game\game.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Initializers\grass_initializer.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Initializers\light_initializer.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Initializers\quad_tree_attach_control.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="Initializers\sky_initializer.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Initializers\sprite2d_initializer.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Initializers\player_initializer.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Game\event_mgr.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Game\event_handlers.h">
+    <ClInclude Include="Game\game_level_stalker.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Game\game_level_test.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Game\game_level_base.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Game\game_level_new.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Lua\lua_lib_player.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Lua\lua_stuff.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

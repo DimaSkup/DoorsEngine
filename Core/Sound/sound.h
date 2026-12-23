@@ -58,6 +58,8 @@ public:
 
     void CreateDoneEvent();
 
+    void SetVolume(const long volumeDb);
+
     bool PlayTrack(ULONG flags = 0);
     bool StopTrack();
 

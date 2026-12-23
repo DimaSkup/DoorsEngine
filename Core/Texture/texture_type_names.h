@@ -1,9 +1,8 @@
 // =================================================================================
 #pragma once
+#include <types.h>
 
-
-
-static const std::string namesOfTexTypes[NUM_TEXTURE_TYPES] =
+static const char* namesOfTexTypes[NUM_TEX_TYPES+1] =
 {
     // to understand wtf you need to look at the enum aiTextureType 
     // inside of material.h of the ASSIMP
@@ -33,7 +32,7 @@ static const std::string namesOfTexTypes[NUM_TEXTURE_TYPES] =
 
 ///////////////////////////////////////////////////////////
 
-static const std::string namesOfTexTypes2[NUM_TEXTURE_TYPES] =
+static const char* namesOfTexTypes2[NUM_TEX_TYPES + 1] =
 {
     // to understand wtf you need to look at the enum aiTextureType 
     // inside of material.h of the ASSIMP

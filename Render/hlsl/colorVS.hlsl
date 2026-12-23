@@ -2,7 +2,7 @@
 // Filename:  colorVS.hlsl
 // Desc:      vertex shader to render model with solid color
 //==================================================================================
-#include "const_buffers/cb_view_proj.hlsli"
+#include "const_buffers/cb_camera.hlsli"
 
 
 //---------------------------

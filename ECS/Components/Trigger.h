@@ -26,62 +26,79 @@ enum eTriggerShape : uint8
     NUM_TRIGGER_SHAPE_TYPES
 };
 
-//---------------------------------------------------------
-// common-purpose trigger: can be called ONLY once
-//---------------------------------------------------------
-struct TriggerOnce
+enum eTriggerState : uint8
 {
-    EventID         onEnterTrigger;  // exec only once when enter into trigger
-    eTriggerShape   shapeType;
+    TRIGGER_INACTIVE,
+    TRIGGER_ON_ENTER,
+    TRIGGER_ON_COLLIDE,
+    TRIGGER_ON_LEAVE,
+};
+
+enum eTriggerType : uint8
+{
+    TRIGGER_INVALID,
+    TRIGGER_ONCE,
+    TRIGGER_MULTIPLE,
+
+    NUM_TRIGGER_TYPES
+};
+
+//---------------------------------------------------------
+
+struct TriggerInitData
+{
+    EventID         onEnter;
+    EventID         onCollide;
+    EventID         onLeave;
+    eTriggerShape   shape;
+    Vec3            pos;
+    Vec3            ext;
+};
+
+//---------------------------------------------------------
+// data used when trigger is activated
+//---------------------------------------------------------
+struct Triggered
+{
+    EntityID triggerId;
+    EventID  eventId;
+};
+
+//---------------------------------------------------------
+// a single trigger
+//---------------------------------------------------------
+struct Trigger
+{
+    EventID         onEnter;         // exec only once when entering into trigger
+    EventID         onCollide;       // exec each time when entity in the trigger
+    EventID         onLeave;         // exec only once when leaving the trigger
+    eTriggerType    type;
+    eTriggerState   state;
+    eTriggerShape   shape;
     Vec3            pos;             // in world space
-    Vec3            ext;             // if shapeType == SPHERE then x,y,z stores radius
+    Vec3            ext;             // if shapeType == SPHERE then x-component stores radius
 };
-
-struct TriggersOnce
-{
-    cvector<EntityID>    ids;
-    cvector<TriggerOnce> triggers;
-};
-
-//---------------------------------------------------------
-// common-purpose trigger: can be called multiple times
-//---------------------------------------------------------
-struct TriggerMultiple
-{
-    EventID         onEnterTrigger;  // exec only once when enter into trigger
-    EventID         onCollide;       // exec each frame when in trigger (can be empty)
-    EventID         onLeaveTrigger;  // exec only once when leave trigger
-    eTriggerShape   shapeType;
-    Vec3            pos;             // in world space
-    Vec3            ext;             // if shapeType == SPHERE then x,y,z stores radius
-};
-
-struct TriggersMultiple
-{
-    cvector<EntityID>        ids;
-    cvector<TriggerMultiple> triggers;
-};
-
-#if 0
-//---------------------------------------------------------
-// gives damage
-//---------------------------------------------------------
-struct TriggerHurt
-{
-    EventID onEnterTrigger;  // exec only once when enter into trigger
-    EventID onCollide;       // exec each frame when in trigger
-    EventID onLeaveTrigger;  // exec only once when leave trigger
-};
-
-#endif
 
 // =================================================================================
 // ECS COMPONENT
 // =================================================================================
-struct Trigger
+struct TriggerComp
 {
-    TriggersOnce     triggersOnce;
-    TriggersMultiple triggersMultiple;
+    TriggerComp()
+    {
+        // create a "dummy" trigger
+        Trigger dummy;
+        memset(&dummy, 0, sizeof(dummy));
+
+        ids.push_back(INVALID_ENTT_ID);
+        triggers.push_back(dummy);
+    }
+
+    cvector<EntityID> ids;
+    cvector<Trigger>  triggers;
+
+    // currently active triggers
+    cvector<Triggered> triggered;
 };
 
 } // namespace

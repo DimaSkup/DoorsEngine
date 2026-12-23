@@ -30,7 +30,8 @@ void QuadTree::Init(const Rect3d& worldAABB, const int depth)
 
     depth_ = depth;
     worldExtents_ = worldAABB.Size();
-    worldOffset_ = -worldAABB.MinPoint();
+    const Vec3 min = worldAABB.MinPoint();
+    worldOffset_ = { -min.x, -min.y, -min.z };
 
     worldScale_.x = 256.0f / worldExtents_.x;
     worldScale_.y = 32.0f  / worldExtents_.y;

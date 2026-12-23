@@ -38,9 +38,9 @@ bool Sound::LoadTrack(
     const char* filename,
     const long volume)
 {
-    if (StrHelper::IsEmpty(filename))
+    if (IsStrEmpty(filename))
     {
-        LogErr(LOG, "input filename is empty!");
+        LogErr(LOG, ERR_EMPTY_PATH);
         return false;
     }
 
@@ -87,6 +87,23 @@ void Sound::CreateDoneEvent()
 
     pNotifyDone_->SetNotificationPositions(1, &notify);
     pNotifyDone_->Release();
+}
+
+//---------------------------------------------------------
+// Desc:  change volume of the sound
+//        0       is an initial volume
+//        -1000   is -10 db
+//        -3000   is -30 db
+//---------------------------------------------------------
+void Sound::SetVolume(const long volumeDb)
+{
+    if (!pSecondaryBuffer_)
+    {
+        LogErr(LOG, "can't set volume! init this sound object first!!!");
+        return;
+    }
+
+    pSecondaryBuffer_->SetVolume(volumeDb);
 }
 
 //---------------------------------------------------------
@@ -194,15 +211,15 @@ bool Sound::LoadStereoWaveFile(
 
 
     // open file for reading in binary
-    FILE* pFile = fopen(filename, "rb");
-    if (!pFile)
+    FILE* fp = fopen(filename, "rb");
+    if (!fp)
     {
-        LogErr(LOG, "can't open audio file");
+        LogErr(LOG, ERR_OPEN_FILE, filename);
         return false;
     }
 
     // read in the file header
-    count = fread(&riffWaveHeader, sizeof(riffWaveHeader), 1, pFile);
+    count = fread(&riffWaveHeader, sizeof(riffWaveHeader), 1, fp);
     if (count != 1)
     {
         LogErr(LOG, "can't read in file header");
@@ -225,7 +242,7 @@ bool Sound::LoadStereoWaveFile(
     // in the file is the fmt sub chunk. We parse through the file until it is found
     while (foundFormat == false)
     {
-        count = fread(&subChunkHeader, sizeof(subChunkHeader), 1, pFile);
+        count = fread(&subChunkHeader, sizeof(subChunkHeader), 1, fp);
         if (count != 1)
         {
             LogErr(LOG, "can't read in the sub chunk header");
@@ -239,12 +256,12 @@ bool Sound::LoadStereoWaveFile(
         }
         else
         {
-            fseek(pFile, subChunkHeader.subChunkSize, SEEK_CUR);
+            fseek(fp, subChunkHeader.subChunkSize, SEEK_CUR);
         }
     }
 
     // verify that the format of the audio file is correct
-    count = fread(&fmtData, sizeof(fmtData), 1, pFile);
+    count = fread(&fmtData, sizeof(fmtData), 1, fp);
     if (count != 1)
     {
         LogErr(LOG, "can't read in the format data");
@@ -278,12 +295,12 @@ bool Sound::LoadStereoWaveFile(
 
     // find the actual data sub chunk
     seekSize = subChunkHeader.subChunkSize - 16;
-    fseek(pFile, seekSize, SEEK_CUR);
+    fseek(fp, seekSize, SEEK_CUR);
 
     while (foundData == false)
     {
         // read in the sub chunk header
-        count = fread(&subChunkHeader, sizeof(subChunkHeader), 1, pFile);
+        count = fread(&subChunkHeader, sizeof(subChunkHeader), 1, fp);
         if (count != 1)
         {
             LogErr(LOG, "can't read in the sub chunk header");
@@ -297,7 +314,7 @@ bool Sound::LoadStereoWaveFile(
         }
         else
         {
-            fseek(pFile, subChunkHeader.subChunkSize, SEEK_CUR);
+            fseek(fp, subChunkHeader.subChunkSize, SEEK_CUR);
         }
     }
 
@@ -370,7 +387,7 @@ bool Sound::LoadStereoWaveFile(
         return false;
     }
 
-    count = fread(waveData, 1, dataSize, pFile);
+    count = fread(waveData, 1, dataSize, fp);
     if (count != dataSize)
     {
         LogErr(LOG, "can't read in the wave file data into the temp buffer");
@@ -378,7 +395,7 @@ bool Sound::LoadStereoWaveFile(
         return false;
     }
 
-    error = fclose(pFile);
+    error = fclose(fp);
     if (error != 0)
     {
         LogErr(LOG, "can't close the audio file");

@@ -4,11 +4,11 @@
 // 
 // Created:     24.11.24
 // *********************************************************************************
-#include "LightHelper.hlsli"
-#include "const_buffers/cbps_per_frame.hlsli"
-#include "const_buffers/cbps_rare_changed.hlsli"
+#include "helpers/light.hlsli"
+#include "const_buffers/cb_per_frame.hlsli"
+#include "const_buffers/cb_rare_changed.hlsli"
 #include "const_buffers/cb_camera.hlsli"
-#include "const_buffers/cbps_material_colors.hlsli"
+#include "const_buffers/cb_material_colors.hlsli"
 
 //---------------------------
 // GLOBALS

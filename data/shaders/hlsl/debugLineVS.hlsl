@@ -2,7 +2,7 @@
 // Filename:  debugLineVS.hlsl
 // Desc:      vertex shader for rendering debug shapes (AABB, OBB, spheres, etc.)
 // =================================================================================
-#include "const_buffers/cb_view_proj.hlsli"
+#include "const_buffers/cb_camera.hlsli"
 
 
 //---------------------------

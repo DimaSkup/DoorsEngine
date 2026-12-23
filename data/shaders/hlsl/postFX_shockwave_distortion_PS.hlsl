@@ -1,8 +1,8 @@
 //==================================================================================
 // Desc:  a pixel shader for a shockwave distortion post effect
 //==================================================================================
-#include "const_buffers/cb_time.hlsli"
-#include "const_buffers/cbps_post_fx2.hlsli"
+#include "const_buffers/cb_per_frame.hlsli"
+#include "const_buffers/cb_post_fx2.hlsli"
 #include "const_buffers/post_fx_params_enum.hlsli"
 
 //---------------------------
@@ -44,7 +44,7 @@ float4 PS(PS_IN pin) : SV_Target
 	float delta = dist - radius;
 	
 	// Gaussian-style falloff for ring profile
-	float wave = exp(-pow(abs(delta / thickness), sharpness));
+    float wave = exp(-pow(abs(delta * rcp(thickness)), sharpness));
 	
 	// optional fade (multiply amplitude down over time)
 	float amp = amplitude * (1.0 - fade);
@@ -64,10 +64,9 @@ float4 PS(PS_IN pin) : SV_Target
 	col.r = gScreenTex.Sample(gSamLinearClamp, uvR).r;
 	col.g = gScreenTex.Sample(gSamLinearClamp, uvG).g;
 	col.b = gScreenTex.Sample(gSamLinearClamp, uvB).b;
-	float4 color = float4(col, 1.0);
 	
-	return color;
+    return saturate(float4(col, 1.0));
 	
 	// sample distorted color (without refraction + chromatic edge)
-	return gScreenTex.Sample(gSamLinearClamp, uv + offset);
+	//return gScreenTex.Sample(gSamLinearClamp, uv + offset);
 }

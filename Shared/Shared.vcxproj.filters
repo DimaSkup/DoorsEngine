@@ -27,9 +27,6 @@
     <ClInclude Include="file_system.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="FileSystemPaths.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="log.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -39,16 +36,10 @@
     <ClInclude Include="mem_helpers.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="StrHelper.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="SystemState.h">
+    <ClInclude Include="str_helper.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="types.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="UtilsFilesystem.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="raw_file.h">
@@ -75,40 +66,37 @@
     <ClInclude Include="math\vec4.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="geometry\rect3d.h">
+    <ClInclude Include="math\rect3d.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="geometry\rect3d_functions.h">
+    <ClInclude Include="math\rect3d_functions.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="bit_flags.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="bit_flags_functions.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="math\random.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="geometry\intersection_tests.h">
+    <ClInclude Include="math\intersection_tests.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="geometry\plane3d.h">
+    <ClInclude Include="math\plane3d.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="geometry\plane3d_functions.h">
+    <ClInclude Include="math\plane3d_functions.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="geometry\frustum.h">
+    <ClInclude Include="math\frustum.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="math\matrix.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="geometry\sphere.h">
+    <ClInclude Include="math\sphere.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="geometry\sphere_functions.h">
+    <ClInclude Include="math\sphere_functions.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="numeric_tools.h">
@@ -117,10 +105,7 @@
     <ClInclude Include="camera_params.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="post_fx_enum.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="post_fx_params_enum.h">
+    <ClInclude Include="enum_pfx.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="enum_weather_params.h">
@@ -132,13 +117,31 @@
     <ClInclude Include="enum_rnd_debug_type.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="pack_color.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="math\vec2.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="parse_helpers.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="math_dx_converters.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="colors.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="enum_dbg_shapes.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="consts.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="color.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="timer.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui_ed_color.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
@@ -155,7 +158,7 @@
     <ClCompile Include="image.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="geometry\frustum.cpp">
+    <ClCompile Include="math\frustum.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="math\matrix.cpp">
@@ -168,6 +171,18 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="math\math_helpers.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="timer.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="math\intersection_tests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="str_helper.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="parse_helpers.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>

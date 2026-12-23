@@ -1,9 +1,10 @@
 #include "vertex3d_terrain.h"
 #include <xutility>
-#include <pack_color.h>
+#include <color.h>
 
 namespace Core
 {
+
 
 //---------------------------------------------------------
 // default constructor
@@ -75,6 +76,7 @@ Vertex3dTerrain::Vertex3dTerrain(
 {
 }
 
+#if 0
 ///////////////////////////////////////////////////////////
 
 Vertex3dTerrain::Vertex3dTerrain(
@@ -103,5 +105,6 @@ Vertex3dTerrain::Vertex3dTerrain(
     tangent(tang)
 {
 }
+#endif
 
 } // namespace Core

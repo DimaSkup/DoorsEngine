@@ -14,14 +14,15 @@
 #include "CAssert.h"
 #include "engine_exception.h"
 #include "mem_helpers.h"
-#include "StrHelper.h"
+#include "str_helper.h"
 #include "cvector.h"
 #include "types.h"
-#include "UtilsFilesystem.h"
 #include "ECSTypes.h"
-#include "math/math_helpers.h"
 
-#include <geometry/rect3d_functions.h>
+#include <math/vec_functions.h>
+#include <math/plane3d_functions.h>
+#include <math/rect3d_functions.h>
+#include <math/sphere_functions.h>
 
 #pragma warning (disable : 4996)
 

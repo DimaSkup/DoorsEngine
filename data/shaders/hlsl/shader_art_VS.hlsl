@@ -1,5 +1,4 @@
-//#include "types/vs_in_basic_inst.hlsli"
-#include "const_buffers/cb_view_proj.hlsli"
+#include "const_buffers/cb_camera.hlsli"
 
 
 //---------------------------

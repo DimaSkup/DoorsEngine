@@ -15,6 +15,7 @@
 \**********************************************************************************/
 #include <CoreCommon/pch.h>
 #include "animation_mgr.h"
+#include <Model/animation_loader.h>
 #pragma warning (disable:4996)
 
 
@@ -26,24 +27,65 @@ namespace Core
 //---------------------------------------------------------
 AnimationMgr g_AnimationMgr;
 
-
 //---------------------------------------------------------
-// constructor
+// default constructor
 //---------------------------------------------------------
 AnimationMgr::AnimationMgr()
 {
 }
 
 //---------------------------------------------------------
-// Desc:  do some initialization stuff here
+// Desc:  1. create a "default/invalid" skeleton
+//        2. load animations/skeletons from a file
 //---------------------------------------------------------
-bool AnimationMgr::Init()
+void AnimationMgr::Init(const char* filepath)
 {
+    //
     // add default animation which will be return in cases when
-    // we want to get skeleton by wrong id, or something like it
-    AddSkeleton("invalid");
+    // we want to get skeleton by wrong id or name
+    //
+    const SkeletonID invSkeletonId = AddSkeleton("invalid");
+    assert(invSkeletonId == INVALID_SKELETON_ID);
 
-    return true;
+    SetConsoleColor(YELLOW);
+    LogMsg("\n");
+    LogMsg("-----------------------------------------------------------");
+    LogMsg("                INITIALIZATION: ANIMATIONS                 ");
+    LogMsg("-----------------------------------------------------------");
+    SetConsoleColor(RESET);
+
+    //
+    // load animations/skeletons
+    //
+    if (IsStrEmpty(filepath))
+        LogFatal(LOG, ERR_EMPTY_PATH);
+
+    const TimePoint start = g_Timer.GetTimePoint();
+    AnimationLoader animLoader;
+    char buf[256];
+    int count = 0;
+
+    FILE* fp = fopen(filepath, "r");
+    if (!fp)
+        LogFatal(LOG, ERR_OPEN_FILE, filepath);
+
+    // check if we opened a valid file
+    fgets(buf, sizeof(buf), fp);
+    if (strncmp(buf, "animations", 10) != 0)
+        LogFatal(LOG, "invalid file for animations: %s", filepath);
+
+    // read in each path to animation and load this animation
+    while (!feof(fp))
+    {
+        count = fscanf(fp, "%s", buf);
+        assert(count == 1);
+
+        animLoader.Load(buf);
+    }
+
+    SetConsoleColor(MAGENTA);
+    LogMsg("loading of animations took:  %.3f ms", g_Timer.GetMillisecondsSince(start));
+    SetConsoleColor(RESET);
 }
 
 //---------------------------------------------------------
@@ -51,9 +93,9 @@ bool AnimationMgr::Init()
 //---------------------------------------------------------
 SkeletonID AnimationMgr::AddSkeleton(const char* name)
 {
-    if (StrHelper::IsEmpty(name))
+    if (IsStrEmpty(name))
     {
-        LogErr(LOG, "empty name");
+        LogErr(LOG, ERR_EMPTY_NAME);
         return 0;
     }
 
@@ -61,7 +103,7 @@ SkeletonID AnimationMgr::AddSkeleton(const char* name)
     AnimSkeleton* pSkeleton = NEW AnimSkeleton();
     if (!pSkeleton)
     {
-        LogErr(LOG, "can't alloc memory for skeleton: %s", name);
+        LogErr(LOG, ERR_ALLOC_MEM_FOR, name);
         return 0;
     }
 
@@ -82,23 +124,9 @@ SkeletonID AnimationMgr::AddSkeleton(const char* name)
 //---------------------------------------------------------
 // Desc:  return an ID (idx) of skeleton by input name
 //---------------------------------------------------------
-SkeletonID AnimationMgr::GetSkeletonId(const char* name)
+SkeletonID AnimationMgr::GetSkeletonId(const char* name) const
 {
-    if (StrHelper::IsEmpty(name))
-    {
-        LogErr(LOG, "input name is empty");
-        return 0;
-    }
-
-    for (index i = 0; i < names_.size(); ++i)
-    {
-        if (strcmp(names_[i].name, name) == 0)
-            return skeletons_[i]->id_;
-    }
-
-    LogErr(LOG, "there is no skeleton by name: %s", name);
-    DumpSkeletons();
-    return 0;
+    return ids_[GetIdx(name)];
 }
 
 //---------------------------------------------------------
@@ -106,29 +134,14 @@ SkeletonID AnimationMgr::GetSkeletonId(const char* name)
 //---------------------------------------------------------
 AnimSkeleton& AnimationMgr::GetSkeleton(const SkeletonID id)
 {
-    const index idx = GetIdx(id);
-
-    if (idx == 0)
-        return *skeletons_[0];
-
-    return *skeletons_[idx];
+    return *skeletons_[GetIdx(id)];
 }
 
 //---------------------------------------------------------
 
 AnimSkeleton& AnimationMgr::GetSkeleton(const char* name)
 {
-    assert(!StrHelper::IsEmpty(name));
-
-    for (index i = 0; i < names_.size(); ++i)
-    {
-        if (strcmp(names_[i].name, name) == 0)
-            return *skeletons_[i];
-    }
-
-    LogErr(LOG, "there is no skeleton by name: %s", name);
-    DumpSkeletons();
-    return *skeletons_[0];
+    return *skeletons_[GetIdx(name)];
 }
 
 //---------------------------------------------------------
@@ -136,12 +149,6 @@ AnimSkeleton& AnimationMgr::GetSkeleton(const char* name)
 //---------------------------------------------------------
 bool AnimationMgr::RemoveSkeleton(const SkeletonID id)
 {
-    if (!ids_.binary_search(id))
-    {
-        LogErr(LOG, "there is no skeletons by id: %d", (int)id);
-        return false;
-    }
-
     const index idx = GetIdx(id);
     if (idx == 0)
         return false;
@@ -162,9 +169,9 @@ bool AnimationMgr::RemoveSkeleton(const SkeletonID id)
 //---------------------------------------------------------
 void AnimationMgr::SetSkeletonNameById(const SkeletonID id, const char* name)
 {
-    if (StrHelper::IsEmpty(name))
+    if (IsStrEmpty(name))
     {
-        LogErr(LOG, "empty name: lig bollz");
+        LogErr(LOG, ERR_EMPTY_NAME);
         return;
     }
 
@@ -191,19 +198,41 @@ index AnimationMgr::GetIdx(const SkeletonID id) const
 {
     const index idx = ids_.get_idx(id);
 
-    if (idx < 0 || idx >= ids_.size())
+    if (ids_.is_valid_index(idx) && ids_[idx] == id)
+        return id;
+
+    LogErr(LOG, ERR_NO_RESOURCE_BY_ID, (int)id);
+    DumpSkeletons();
+    return 0;
+}
+
+//---------------------------------------------------------
+// Desc:  get index of skeleton by its name
+//---------------------------------------------------------
+index AnimationMgr::GetIdx(const char* name) const
+{
+    if (IsStrEmpty(name))
     {
-        LogErr(LOG, "there is no skeleton by id: %d", (int)id);
+        LogErr(LOG, ERR_EMPTY_NAME);
         return 0;
     }
 
-    return idx;
+    for (index i = 0; i < names_.size(); ++i)
+    {
+        if (strcmp(names_[i].name, name) == 0)
+            return i;
+    }
+
+    LogErr(LOG, ERR_NO_RESOURCE_BY_NAME, name);
+    DumpSkeletons();
+    return 0;
 }
+
 
 //---------------------------------------------------------
 // for debug
 //---------------------------------------------------------
-void AnimationMgr::DumpSkeletons()
+void AnimationMgr::DumpSkeletons() const
 {
     printf("\n\nDUMP all the skeletons in animation mgr:\n");
     printf(" - num skeletons: %d\n", (int)skeletons_.size());
@@ -218,4 +247,4 @@ void AnimationMgr::DumpSkeletons()
     printf("\n");
 }
 
-}
+} // namespace

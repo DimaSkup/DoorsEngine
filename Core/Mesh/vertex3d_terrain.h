@@ -6,11 +6,57 @@
 // =================================================================================
 #pragma once
 
-#include <DirectXMath.h>
+
 
 
 namespace Core
 {
+#if 1
+
+#include <math/vec2.h>
+#include <math/vec3.h>
+#include <math/vec4.h>
+
+class Vertex3dTerrain
+{
+public:
+    // default constructor
+    Vertex3dTerrain();
+
+    Vertex3dTerrain(Vertex3dTerrain&& rhs) noexcept;
+    Vertex3dTerrain& operator=(Vertex3dTerrain&& rhs) noexcept;
+
+    Vertex3dTerrain(const Vertex3dTerrain& rhs);
+    Vertex3dTerrain& operator=(const Vertex3dTerrain& rhs);
+
+
+    // a constructor with raw input params
+    Vertex3dTerrain(
+        const float posX,
+        const float posY,
+        const float posZ,
+        const float texX = 0,
+        const float texY = 0,
+        const float normalX = 0,
+        const float normalY = 0,
+        const float normalZ = 0,
+        const float tangentX = 0,
+        const float tangentY = 0,
+        const float tangentZ = 0);
+
+
+    // ---------------------------------------------------- //
+
+    Vec3 position;
+    Vec2 texture;
+    Vec3 normal;
+    Vec3 tangent;
+};
+
+
+#else
+
+#include <DirectXMath.h>
 
 class Vertex3dTerrain
 {
@@ -62,5 +108,7 @@ public:
     DirectX::XMFLOAT3 normal;
     DirectX::XMFLOAT3 tangent;
 };
+
+#endif
 
 } // namespace

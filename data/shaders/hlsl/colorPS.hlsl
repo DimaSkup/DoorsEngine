@@ -2,18 +2,17 @@
 // Filename: color.ps
 /////////////////////////////////////////////////////////////////////
 
-
-/////////////////////////////
+//---------------------------
 // TYPEDEFS
-/////////////////////////////
+//---------------------------
 struct PS_INPUT
 {
-	float4 posH : SV_POSITION;    // homogeneous position
+    float4 posH : SV_POSITION;    // homogeneous position
 };
 
-/////////////////////////////
+//---------------------------
 // PIXEL SHADER
-/////////////////////////////
+//---------------------------
 float4 PS(PS_INPUT pin) : SV_TARGET
 {
     return float4(1, 1, 1, 1);

@@ -3,9 +3,7 @@
 // Desc:      vertex shader for rendering a wood material
 //==================================================================================
 #include "helpers/noise_rand.hlsli"
-#include "const_buffers/cb_view_proj.hlsli"
-#include "const_buffers/cb_time.hlsli"
-#include "const_buffers/cb_weather.hlsli"
+#include "const_buffers/cb_camera.hlsli"
 #include "types/vs_in_basic_inst.hlsli"
 #include "types/vs_out_basic_inst.hlsli"
 

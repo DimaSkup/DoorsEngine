@@ -1,11 +1,11 @@
 #include "ImgConverter.h"
-
+#include <consts.h>
 #include <CAssert.h>
 #include <log.h>
 #include <engine_exception.h>
 #include <file_system.h>
 #include <math/math_helpers.h>
-#include <StrHelper.h>
+#include <str_helper.h>
 
 #pragma warning (disable : 4996)
 using namespace DirectX;
@@ -25,9 +25,9 @@ bool ImgConverter::LoadFromFile(const char* filepath, ScratchImage& outImage)
 
 
     // check input args
-    if (StrHelper::IsEmpty(filepath))
+    if (IsStrEmpty(filepath))
     {
-        LogErr(LOG, "there is no image/texture file: %s", filepath);
+        LogErr(LOG, ERR_NO_RESOURCE_BY_NAME, filepath);
         return false;
     }
 
@@ -37,7 +37,7 @@ bool ImgConverter::LoadFromFile(const char* filepath, ScratchImage& outImage)
         return false;
     }
 
-    StrHelper::StrToWide(filepath, wPath);
+    ConvStrToWide(filepath, wPath);
     FileSys::GetFileExt(filepath, ext);
 
     // try to load a dds texture

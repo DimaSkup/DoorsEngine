@@ -22,7 +22,7 @@ FrameBuffer::~FrameBuffer()
 
 FrameBuffer::FrameBuffer(FrameBuffer&& rhs) noexcept
     :
-    pRenderTargetTexture_(std::exchange(rhs.pRenderTargetTexture_, nullptr)),
+    pRenderTargetTex_(std::exchange(rhs.pRenderTargetTex_, nullptr)),
     pRenderTargetView_   (std::exchange(rhs.pRenderTargetView_, nullptr)),
     pShaderResourceView_ (std::exchange(rhs.pShaderResourceView_, nullptr)),
     pDepthStencilBuffer_ (std::exchange(rhs.pDepthStencilBuffer_, nullptr)),
@@ -56,7 +56,7 @@ void FrameBuffer::Shutdown()
     SafeRelease(&pDepthStencilBuffer_);
     SafeRelease(&pShaderResourceView_);
     SafeRelease(&pRenderTargetView_);
-    SafeRelease(&pRenderTargetTexture_);
+    SafeRelease(&pRenderTargetTex_);
     isInit_ = false;
 }
 
@@ -82,11 +82,28 @@ bool FrameBuffer::Init(const FrameBufSpec& spec)
 
     try
     {
-        CAssert::True((spec.width > 0) && (spec.height > 0), "wrong texture dimensions");
-        CAssert::True((spec.screenNear > 0.0f) && (spec.screenNear < spec.screenDepth), "wrong screen near or depth values");
+        CAssert::True(spec.name[0] != '\0',                            "name for frame buffer isn't specified!");
+        CAssert::True((spec.width > 0) && (spec.height > 0),           "wrong texture dimensions");
+        CAssert::True((spec.nearZ > 0.0f) && (spec.nearZ < spec.farZ), "wrong screen near or depth values");
 
         // store the basic params
-        specification_ = spec;
+        spec_ = spec;
+
+        // check if passed formats are valid
+        UINT supportTex = 0;
+        UINT supportRTV = 0;
+        UINT supportSRV = 0;
+        UINT supportDSV = 0;
+
+        Render::GetD3dDevice()->CheckFormatSupport(spec_.texFormat, &supportTex);
+        Render::GetD3dDevice()->CheckFormatSupport(spec_.rtvFormat, &supportRTV);
+        Render::GetD3dDevice()->CheckFormatSupport(spec_.srvFormat, &supportSRV);
+        Render::GetD3dDevice()->CheckFormatSupport(spec_.dsvFormat, &supportDSV);
+
+        CAssert::True(supportTex & D3D11_FORMAT_SUPPORT_TEXTURE2D,     "invalid format: texture");
+        CAssert::True(supportRTV & D3D11_FORMAT_SUPPORT_RENDER_TARGET, "invalid format: Render Target");
+        CAssert::True(supportSRV & D3D11_FORMAT_SUPPORT_SHADER_SAMPLE, "invalid format: Shader Resource");
+        CAssert::True(supportDSV & D3D11_FORMAT_SUPPORT_DEPTH_STENCIL, "invalid format: Depth-Stencil");
 
         // prevent memory leakage
         Shutdown();
@@ -104,7 +121,7 @@ bool FrameBuffer::Init(const FrameBufSpec& spec)
     {
         Shutdown();
         LogErr(LOG, e.what());
-        LogErr(LOG, "can't init a frame buffer");
+        LogErr(LOG, "can't init a frame buffer: %s", spec.name);
         return false;
     }
 
@@ -118,23 +135,24 @@ void FrameBuffer::ResizeBuffers(const int w, const int h)
 {
     try
     {
-        specification_.width = w;
-        specification_.height = h;
+        spec_.width = w;
+        spec_.height = h;
 
-        ID3D11DeviceContext* pCtx = Render::GetD3dContext();
 
         // 1. Clear render targets from device context
         //    crear the previous window size specific context
-        ID3D11RenderTargetView* nullViews[] = { nullptr };
-        pCtx->OMSetRenderTargets(_countof(nullViews), nullViews, nullptr);
+        assert(0 && "FIXME");
+
+        //ID3D11RenderTargetView* nullViews[] = { nullptr };
+        //Render::g_Render.SetRenderTargets(_countof(nullViews), nullViews, nullptr);
 
         // 2. Release rendering target
         SafeRelease(&pDepthStencilBuffer_);
         SafeRelease(&pDepthStencilView_);
         SafeRelease(&pShaderResourceView_);
-        SafeRelease(&pRenderTargetTexture_);
+        SafeRelease(&pRenderTargetTex_);
         SafeRelease(&pRenderTargetView_);
-        pCtx->Flush();
+        Render::GetD3dContext()->Flush();
 
         // 4. recreate the render target view, depth stencil buffer/view, and viewport
         CreateRenderTargetTexture();
@@ -160,35 +178,20 @@ void FrameBuffer::ResizeBuffers(const int w, const int h)
 // the dimensions might be different that the back buffer or wherever we were
 // rendering to before this function was called
 //---------------------------------------------------------
-void FrameBuffer::Bind()
+void FrameBuffer::BindAndClear()
 {
-    ID3D11DeviceContext* pCtx = Render::GetD3dContext();
+    Render::g_Render.PushRenderTargets(1, &pRenderTargetView_, pDepthStencilView_);
+    Render::g_Render.PushViewport(&viewport_);
 
-    // bind the render target view and depth stencil buffer to the output render pipeline
-    pCtx->OMSetRenderTargets(1, &pRenderTargetView_, pDepthStencilView_);
-
-    // set the viewport
-    pCtx->RSSetViewports(1, &viewport_);
+    Render::g_Render.ClearRenderTargets();
+    Render::g_Render.ClearDepthStencilView(D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
 }
 
-//---------------------------------------------------------
-// Desc:   clear the prev content of the frame buffer before rendering
-//---------------------------------------------------------
-void FrameBuffer::ClearBuffers(float r, float g, float b, float a)
+void FrameBuffer::Unbind()
 {
-    ID3D11DeviceContext* pCtx = Render::GetD3dContext();
-
-    float color[4]{ r, g, b, a };
-
-    // clear the back buffer
-    if (pRenderTargetView_)
-        pCtx->ClearRenderTargetView(pRenderTargetView_, color);
-
-    // clear the depth buffer
-    if (pDepthStencilView_)
-        pCtx->ClearDepthStencilView(pDepthStencilView_, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
+    Render::g_Render.PopRenderTargets();
+    Render::g_Render.PopViewport();
 }
-
 
 // ====================================================================================
 //                               private methods
@@ -204,11 +207,11 @@ void FrameBuffer::CreateRenderTargetTexture()
     ZeroMemory(&desc, sizeof(desc));
 
     // setup the render target texture description
-    desc.Width              = specification_.width;
-    desc.Height             = specification_.height;
+    desc.Width              = spec_.width;
+    desc.Height             = spec_.height;
     desc.MipLevels          = 1;
     desc.ArraySize          = 1;
-    desc.Format             = specification_.format;
+    desc.Format             = spec_.texFormat;
     desc.SampleDesc.Count   = 1;
     desc.Usage              = D3D11_USAGE_DEFAULT;
     desc.BindFlags          = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
@@ -216,7 +219,7 @@ void FrameBuffer::CreateRenderTargetTexture()
     desc.MiscFlags          = 0;
 
     // create the render target texture
-    hr = Render::GetD3dDevice()->CreateTexture2D(&desc, nullptr, &pRenderTargetTexture_);
+    hr = Render::GetD3dDevice()->CreateTexture2D(&desc, nullptr, &pRenderTargetTex_);
     CAssert::NotFailed(hr, "can't create the render target texture");
 }
 
@@ -229,12 +232,12 @@ void FrameBuffer::CreateRenderTargetView()
     ZeroMemory(&desc, sizeof(desc));
 
     // setup the description of the render target view
-    desc.Format             = specification_.format;
+    desc.Format             = spec_.rtvFormat;
     desc.ViewDimension      = D3D11_RTV_DIMENSION_TEXTURE2D;
     desc.Texture2D.MipSlice = 0;
 
     // create the render target view
-    hr = Render::GetD3dDevice()->CreateRenderTargetView(pRenderTargetTexture_, &desc, &pRenderTargetView_);
+    hr = Render::GetD3dDevice()->CreateRenderTargetView(pRenderTargetTex_, &desc, &pRenderTargetView_);
     CAssert::NotFailed(hr, "can't create the render target view");
 }
 
@@ -248,13 +251,13 @@ void FrameBuffer::CreateShaderResourceView()
     ZeroMemory(&desc, sizeof(desc));
 
     // setup the description of the shader resource view
-    desc.Format                    = specification_.format;
+    desc.Format                    = spec_.srvFormat;
     desc.ViewDimension             = D3D11_SRV_DIMENSION_TEXTURE2D;
     desc.Texture2D.MostDetailedMip = 0;
     desc.Texture2D.MipLevels       = 1;
 
     // create the shader resource view
-    hr = Render::GetD3dDevice()->CreateShaderResourceView(pRenderTargetTexture_, &desc, &pShaderResourceView_);
+    hr = Render::GetD3dDevice()->CreateShaderResourceView(pRenderTargetTex_, &desc, &pShaderResourceView_);
     CAssert::NotFailed(hr, "can't create the shader resource view");
 }
 
@@ -267,11 +270,11 @@ void FrameBuffer::CreateDepthStencilBuffer()
     ZeroMemory(&desc, sizeof(desc));
 
     // set up the description of the depth buffer
-    desc.Width              = specification_.width;
-    desc.Height             = specification_.height;
+    desc.Width              = spec_.width;
+    desc.Height             = spec_.height;
     desc.MipLevels          = 1;
     desc.ArraySize          = 1;
-    desc.Format             = DXGI_FORMAT_D24_UNORM_S8_UINT;
+    desc.Format             = spec_.dsvFormat;;
     desc.SampleDesc.Count   = 1;
     desc.SampleDesc.Quality = 0;
     desc.Usage              = D3D11_USAGE_DEFAULT;
@@ -293,7 +296,7 @@ void FrameBuffer::CreateDepthStencilView()
     ZeroMemory(&desc, sizeof(desc));
 
     // set up the depth stencil view description
-    desc.Format             = DXGI_FORMAT_D24_UNORM_S8_UINT;
+    desc.Format             = spec_.dsvFormat;
     desc.ViewDimension      = D3D11_DSV_DIMENSION_TEXTURE2D;
     desc.Texture2D.MipSlice = 0;
 
@@ -306,10 +309,10 @@ void FrameBuffer::CreateDepthStencilView()
 
 void FrameBuffer::SetupViewportAndMatrices()
 {
-    const float w  = (float)specification_.width;
-    const float h  = (float)specification_.height;
-    const float zn = specification_.screenNear;
-    const float zf = specification_.screenDepth;
+    const float w  = (float)spec_.width;
+    const float h  = (float)spec_.height;
+    const float zn = spec_.nearZ;
+    const float zf = spec_.farZ;
 
     // Setup the viewport for rendering
     viewport_.TopLeftX = 0;

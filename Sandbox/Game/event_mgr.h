@@ -1,160 +1,133 @@
-// 11.04.2026
-#pragma once
-#include <Engine/engine.h>
+/**********************************************************************************\
 
+    ******     ******    ******   ******    ********
+    **    **  **    **  **    **  **    **  **    **
+    **    **  **    **  **    **  **    **  **
+    **    **  **    **  **    **  **    **  ********
+    **    **  **    **  **    **  ******          **
+    **    **  **    **  **    **  **  ***   **    **
+    ******     ******    ******   **    **  ********
+
+    Filename: event_mgr.h
+    Desc:     a manager for events;
+              here we register events, bind listeners to them, and trigger events
+
+    Created:  11.04.2026 by DimaSkup
+\**********************************************************************************/
+#pragma once
+
+#include <types.h>
+#include <cvector.h>
 
 namespace Game
 {
 
 struct EventData
 {
-    EntityID enttId;
-    float deltaTime;
+    // the entity that sent/triggered this event
+    EntityID senderId;
+
+    // event happened relatively to this entity
+    // (for instance: damage/heal/kill this entity)
+    EntityID receiverId;
 
     union {
         struct { int   ix, iy, iz, iw; };
         struct { float fx, fy, fz, fw; };
+        struct { char  text[16]; };
     };
 };
 
 //---------------------------------------------------------
 
-// typedef for event listeners functions
-typedef void (*EventListenerFunc)(Core::Engine* pEngine, const EventData* pData);
+// make code easier to read...
+static const EventData* NO_ADDITIONAL_DATA = nullptr;   // pass it into PostEvent/TriggerEvent if you don't need any additional data for the event
+static const float      NO_DELAY = 0.0f;                // trigger this event immediately (on this / next frame)
 
- 
+
 //---------------------------------------------------------
-
-class GameEvent
+// an event which we push into the events bus
+//---------------------------------------------------------
+struct Event
 {
-private:
-    static const int MAX_NUM_LISTENERS = 8;
+    // events can be dispatched immediately or delayed for a specified amount 
+    // of time. If a delay is necessary this field is stamped with the time
+    // the message should be dispatched
+    double dispatchTime;
 
-    EventListenerFunc listeners[MAX_NUM_LISTENERS] = { nullptr };
-    int numListeners = 0;
+    // additional data for this event (not required to specify)
+    EventData data;
 
-public:
-    void AddListener(EventListenerFunc func)
-    {
-        if (numListeners >= MAX_NUM_LISTENERS)
-            return;
-
-        assert(func);
-        listeners[numListeners++] = func;
-    }
-
-    void RemoveListener(EventListenerFunc func)
-    {
-        for (int i = 0; i < numListeners; ++i)
-        {
-            if (listeners[i] == func)
-            {
-                // swap n pop
-                listeners[i] = listeners[numListeners-1];
-                numListeners--;
-            }
-        }
-    }
-
-    void Notify(Core::Engine* pEngine, const EventData* pData)
-    {
-        assert(pEngine);
-
-        for (int i = 0; i < numListeners; ++i)
-        {
-            listeners[i](pEngine, pData);
-        }
-    }
+    // unique identifier of this event
+    EventID   id;
 };
 
 //---------------------------------------------------------
+// a container for storing listeners to the event
+//---------------------------------------------------------
+class GameEvent
+{
+private:
+    struct FuncName
+    {
+        char name[MAX_LEN_EVENT_LISTENER_NAME];
+    };
 
+    static const int MAX_NUM_LISTENERS = 4;
+
+    // names of Lua-functions which are listening to this event
+    FuncName listeners_[MAX_NUM_LISTENERS];
+
+public:
+    GameEvent();
+
+    void AddListener   (const char* funcName);
+    void RemoveListener(const char* funcName);
+
+    void Notify        (const EventData* pData);
+
+    int GetNumListeners() const;
+};
+
+//---------------------------------------------------------
+// class name:  EventMgr
+// desc:        storage for events; functional for events registration,
+//              binding listeners to them and triggering events
+//---------------------------------------------------------
 class EventMgr
 {
 private:
-    cvector<std::string> eventNames_;
-    cvector<EventID>   ids_;
-    cvector<GameEvent> events_;
+    cvector<EventName> eventNames_;        // names of registered events
+    cvector<EventID>   ids_;               // unique identifiers of registered events
+    cvector<GameEvent> events_;            // listeners to the events
+    const EventData*   pEventData_;        // a ptr to data of currently handled event, so we can get this data when execute LUA-script (or nullptr if no data for event is passed)                                    
+    EventID            nextEventId_;       // used to create a unique ID for each event
 
-    EventID eventId_ = 0;
+    // events queue (a ring buffer)
+    static const int MAX_EVENTS = 32;
+    static Event s_EventsQueue_[MAX_EVENTS];
 
 public:
-    EventMgr() {}
+    EventMgr();
 
-    void Subscribe(const char* eventName, EventListenerFunc listener)
-    {
-        assert(eventName && eventName[0] != '\0');
+    cvector<Event>& GetDelayedEvents();
+    const Event*    GetNextEvent();
+    void            PostEvent(const EventID eventId, const float delay, const EventData* pData);
+    void            PostEvent(const char* eventName, const float delay, const EventData* pData);
+                    
+    EventID         GetEventIdByName(const char* eventName) const;
+    const char*     GetEventNameById(const EventID id) const;
+                    
+    EventID         Subscribe  (const char* eventName, const char* listenerFuncName);
+    void            Unsubscribe(const char* eventName, const char* listenerFuncName);
+                    
+    void            TriggerEvent(const EventID id, const EventData* pData);
 
-        GameEvent* pEvent = nullptr;
-        const index idx = eventNames_.find(eventName);
-
-        // if we currently have no event by input name...
-        if (idx == -1)
-        {
-            // create a new event
-            EventID id = eventId_++;
-            eventNames_.push_back(eventName);
-            ids_.push_back(id);
-            events_.push_back(GameEvent());
-            pEvent = &events_.back();
-        }
-        else
-        {
-            pEvent = &events_[idx];
-        }
-
-        pEvent->AddListener(listener);
-    }
-
-    void Unsubscribe(const char* eventName, EventListenerFunc listener)
-    {
-        assert(eventName && eventName[0] != '\0');
-
-        const index idx = eventNames_.find(eventName);
-        if (idx == -1)
-        {
-            LogErr(LOG, "no event by name: %s", eventName);
-            return;
-        }
-
-        events_[idx].RemoveListener(listener);
-    }
-
-    //
-    // if pData == nullptr, we have no data for this event, so it's ok
-    //
-    void TriggerEvent(const EventID id, Core::Engine* pEngine, const EventData* pData)
-    {
-        for (index i = 0; i < ids_.size(); ++i)
-        {
-            if (ids_[i] == id)
-            {
-                events_[i].Notify(pEngine, pData);
-                return;
-            }
-        }
-
-        LogErr(LOG, "no event by id: %d", (int)id);
-        return;
-    }
-
-    //
-    // if pData == nullptr, we have no data for this event, so it's ok
-    //
-    void TriggerEvent(const char* eventName, Core::Engine* pEngine, const EventData* pData)
-    {
-        assert(eventName && eventName[0] != '\0');
-
-        const index idx = eventNames_.find(eventName);
-        if (idx == -1)
-        {
-            LogErr(LOG, "no event by name: %s", eventName);
-            return;
-        }
-
-        events_[idx].Notify(pEngine, pData);
-    }
-
+    void            ClearEventsQueue();
+                 
+private:         
+    index        GetIdxByName(const char* eventName) const;
+    index        GetIdxById(const EventID id) const;
 };
 
 } // namespace

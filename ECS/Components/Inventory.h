@@ -1,5 +1,5 @@
 // =================================================================================
-// Filename:       Intentory.h
+// Filename:       intentory.h
 // Description     an ECS component for storing inventory data
 // 
 // Created:        06.09.25   by DimaSkup
@@ -7,7 +7,7 @@
 #pragma once
 
 #include <cvector.h>
-#include <Types.h>
+#include <types.h>
 
 namespace ECS
 {

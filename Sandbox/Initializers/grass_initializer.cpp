@@ -15,8 +15,8 @@
 \**********************************************************************************/
 #include "../Common/pch.h"
 #include "grass_initializer.h"
-#include <Model/grass_mgr.h>
-#include <Model/model_mgr.h>
+#include <Core/Model/grass_mgr.h>
+#include <Core/Model/model_mgr.h>
 #pragma warning (disable : 4996)
 
 
@@ -46,51 +46,41 @@ void ReadGrassFieldParams(FILE* pFile, Core::GrassFieldInitParams& outData, cons
 //---------------------------------------------------------
 bool GrassInitializer::Init(const char* filepath, ECS::EntityMgr& enttMgr)
 {
-    if (StrHelper::IsEmpty(filepath))
-    {
-        LogErr(LOG, "empty path");
-        return false;
-    }
+    assert(filepath && filepath[0] != '\0');
 
     LogMsg(LOG, "initialize grass from file: %s", filepath);
 
-
-    Core::GrassMgr& grassMgr = Core::g_GrassMgr;
-    FILE* pFile = nullptr;
+    FILE* fp= nullptr;
     char buf[128]{'\0'};
     int count = 0;
     bool bInitCommonParams = false;
     
 
     // open config file
-    pFile = fopen(filepath, "r");
-    if (!pFile)
-    {
-        LogErr(LOG, "can't open file: %s", filepath);
-        return false;
-    }
+    fp = fopen(filepath, "r");
+    if (!fp)
+        LogFatal(LOG, ERR_OPEN_FILE, filepath);
 
     // skip comments section
     do {
-        fgets(buf, sizeof(buf), pFile);
+        fgets(buf, sizeof(buf), fp);
     } while (buf[0] == ';');
 
-
     // read in configs
-    while (fgets(buf, sizeof(buf), pFile))
+    while (fgets(buf, sizeof(buf), fp))
     {
         if (strncmp(buf, "common_params", 13) == 0)
         {
             // read in common params
             GrassCommonParams params;
-            ReadCommonParams(pFile, params);
+            ReadCommonParams(fp, params);
             bInitCommonParams = true;
 
             assert(params.grassDistFullSize >= 0);
             assert(params.grassDistVisible >= params.grassDistFullSize);
 
-            grassMgr.SetGrassVisibilityRange((float)params.grassDistVisible);
-            grassMgr.SetGrassDistFullSize((float)params.grassDistFullSize);
+            Core::g_GrassMgr.SetGrassVisibilityRange((float)params.grassDistVisible);
+            Core::g_GrassMgr.SetGrassDistFullSize((float)params.grassDistFullSize);
         }
         else if (strncmp(buf, "grass_field", 11) == 0)
         {
@@ -98,16 +88,16 @@ bool GrassInitializer::Init(const char* filepath, ECS::EntityMgr& enttMgr)
             Core::GrassFieldInitParams initData;
             memset(&initData, 0, sizeof(initData));
 
-            ReadGrassFieldParams(pFile, initData, buf);
+            ReadGrassFieldParams(fp, initData, buf);
 
-            grassMgr.AddGrassField(initData);
+            Core::g_GrassMgr.AddGrassField(initData);
         }
     }
 
     // do some additional check
     assert(bInitCommonParams && "did you forget to init grass common params?");
 
-    fclose(pFile);
+    fclose(fp);
     return true;
 }
 

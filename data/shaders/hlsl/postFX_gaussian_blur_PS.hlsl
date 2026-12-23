@@ -2,7 +2,7 @@
 // Desc:  a pixel shader for a gaussian blur (simple 9-tap) post effect
 //        (for a basic blur, do two passes: one horizontal and one vertical)
 //==================================================================================
-#include "const_buffers/cbps_post_fx2.hlsli"
+#include "const_buffers/cb_post_fx2.hlsli"
 #include "const_buffers/post_fx_params_enum.hlsli"
 
 //---------------------------
@@ -26,7 +26,6 @@ struct PS_IN
 float4 HorizontalPass(const float2 uv)
 {
     const float texelSizeX = GetPostFxParam(POST_FX_PARAM_TEXEL_SIZE_X);
-    
 
     const float weights[5] = { 0.227027, 0.316216, 0.070270, 0.016216, 0.001595 };
     float4 color = gScreenTex.Sample(gSamLinearClamp, uv) * weights[0];

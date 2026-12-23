@@ -1,8 +1,8 @@
 //==================================================================================
 // Desc:  a pixel shader for a heat distortion / mirage post effect
 //==================================================================================
-#include "const_buffers/cb_time.hlsli"
-#include "const_buffers/cbps_post_fx2.hlsli"
+#include "const_buffers/cb_per_frame.hlsli"
+#include "const_buffers/cb_post_fx2.hlsli"
 #include "const_buffers/post_fx_params_enum.hlsli"
 
 //---------------------------

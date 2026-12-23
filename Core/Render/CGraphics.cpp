@@ -3,6 +3,8 @@
 // Created:  14.10.22
 // =================================================================================
 #include <CoreCommon/pch.h>
+#include <CoreCommon/sys.h>
+#include <CoreCommon/sys_state.h>
 #include <Engine/gpu_profiler.h>
 #include "CGraphics.h"
 #include "../Input/inputcodes.h"
@@ -10,30 +12,31 @@
 #include "../Model/model_mgr.h"
 #include "../Mesh/material_mgr.h"
 
-// debug drawing stuff
-#include "debug_draw_manager.h"
-#include "r_debug_draw.h"
+// render passes
+#include "shadow_pass.h"
+#include "depth_pass.h"
+#include "color_pass.h"
+#include "debug_pass.h"
+#include "post_fx_pass.h"
+#include "editor_pass.h"
 
 #include <Render/r_states.h>          // Render module
-#include <Shaders/Shader.h>           // Render module
-#include <geometry/frustum.h>
-#include <QuadTree/scene_object.h>
-#include <QuadTree/quad_tree.h>
-#include <Model/grass_mgr.h>
-#include <Mesh/material.h>
-#include <Model/animation_mgr.h>
+#include <Shaders/shader.h>           // Render module
+#include "frame_buffer.h"
 
+#include <math/frustum.h>
+#include <math/intersection_tests.h>
+#include <ECS/QuadTree/scene_object.h>
+#include <ECS/QuadTree/quad_tree.h>
+#include <Mesh/material.h>
+#include <Model/grass_mgr.h>
+#include <Model/animation_mgr.h>
 
 using namespace DirectX;
 using namespace Render;
 
-
-
 namespace Core
 {
-
-// bind textures for scene geometry starting from this textures slot
-#define TEX_START_SLOT 100U
 
 // container for the light sources temp data during update process
 struct LightTempData
@@ -47,10 +50,6 @@ struct LightTempData
 
     cvector<ECS::PointLight>    activePointLights;
 } s_LightTmpData;
-
-// static arrays for internal purposes
-static cvector<XMMATRIX> s_BoneTransforms;
-
 
 //---------------------------------------------------------
 
@@ -71,17 +70,23 @@ struct FrustumCullingTmpData
 
 static FrustumCullingTmpData s_tmpFrustumCullData;
 
-
 //---------------------------------------------------------
 // Desc:  default constructor and destructor
 //---------------------------------------------------------
-CGraphics::CGraphics() : texturesBuf_(NUM_TEXTURE_TYPES, nullptr)
+CGraphics::CGraphics()
 {
-    for (int i = 0; i < MAX_NUM_POST_EFFECTS; ++i)
-        postFxsQueue_[i] = ePostFxType(-1);
+  
+    pShadowPass_ = new ShadowPass();
+    pDepthPass_ = new DepthPass();
+    pColorPass_ = new ColorPass();
+    pDebugPass_ = new DebugPass();
+    pPostFxPass_ = new PostFxPass();
+    pEditorPass_ = new EditorPass();
 
     LogDbg(LOG, "constructor");
 }
+
+//---------------------------------------------------------
 
 CGraphics::~CGraphics() 
 {
@@ -94,118 +99,59 @@ CGraphics::~CGraphics()
 // =================================================================================
 //                             PUBLIC METHODS
 // =================================================================================
-void CGraphics::Init(HWND hwnd, SystemState& systemState)
+void CGraphics::Init(HWND hwnd)
 {
     // assert that ECS and render is already binded
     assert(pRender_  && "did you forget to bind the render?");
     assert(pEnttMgr_ && "did you forget to bind the ECS?");
 
-    pSysState_ = &systemState;
+    // initialize a frame buffer used for depth visualization
+    FrameBufSpec fbSpec;
+    memset(&fbSpec, 0, sizeof(fbSpec));
+
+    snprintf(fbSpec.name, sizeof(fbSpec.name), "depth_visual");
+    fbSpec.width     = GetD3D().GetWndWidth();
+    fbSpec.height    = GetD3D().GetWndHeight();
+#if 0
+    fbSpec.texFormat = DXGI_FORMAT_R32_TYPELESS;
+    fbSpec.rtvFormat = DXGI_FORMAT_R32_FLOAT;
+    fbSpec.srvFormat = DXGI_FORMAT_R32_FLOAT;
+    fbSpec.dsvFormat = DXGI_FORMAT_D32_FLOAT;
+#else
+    fbSpec.texFormat = DXGI_FORMAT_R32_FLOAT;
+    fbSpec.rtvFormat = DXGI_FORMAT_R32_FLOAT;
+    fbSpec.srvFormat = DXGI_FORMAT_R32_FLOAT;
+    fbSpec.dsvFormat = DXGI_FORMAT_D32_FLOAT;
+
+#endif
+    fbSpec.nearZ     = INTERNAL_FRAME_BUF_NEAR_Z;
+    fbSpec.farZ      = INTERNAL_FRAME_BUF_FAR_Z;
+
+    assert(pDepthFB_ == nullptr);
+    pDepthFB_ = new FrameBuffer();
+
+    if (!pDepthFB_->Init(fbSpec))
+        LogFatal(LOG, "can't initialize a frame buffer for depth visualization");
 }
 
 //---------------------------------------------------------
-// some convertation helpers
-//---------------------------------------------------------
-inline Vec3 ToVec3(const XMFLOAT3& v)
-{
-    return Vec3(v.x, v.y, v.z);
-}
-
-inline Vec3 ToVec3(const XMVECTOR& v)
-{
-    return Vec3(v.m128_f32);
-}
-
-inline XMFLOAT3 ToFloat3(const Vec3& v)
-{
-    return XMFLOAT3(v.x, v.y, v.z);
-}
-
-//---------------------------------------------------------
-// Desc:  add a new axis-aligned bounding box for debug visualization
-//---------------------------------------------------------
-inline void AddBoundBoxToDebugRender(const BoundingBox& bbox, const Vec3& color)
-{
-    const Vec3 c = ToVec3(bbox.Center);
-    const Vec3 e = ToVec3(bbox.Extents);
-    g_DebugDrawMgr.AddAABB(c - e, c + e, color);
-}
-
-//---------------------------------------------------------
-// gather data for rendering debug shapes
-// (visualization of lines, bounding boxes, spheres, wireframes, etc. )
-//---------------------------------------------------------
-void CGraphics::AddDebugShapesToRender(void)
-{
-    const Vec3 lightBlue(0, 1, 1);
-    const Vec3 yellow(1, 1, 0);
-    const Vec3 orange(1, 0.5f, 0.125f);
-
-    const ECS::BoundingSystem& boundSys  = pEnttMgr_->boundingSys_;
-    const ECS::NameSystem&     nameSys   = pEnttMgr_->nameSys_;
-    const ECS::RenderSystem&   renderSys = pEnttMgr_->renderSys_;
-
-    //
-    // add frustum (frustum volume and AABB around it)
-    //
-    const EntityID gameCamId = nameSys.GetIdByName("game_camera");
-    AddFrustumToRender(gameCamId);
-
-    //
-    // add AABBs of entities
-    //
-    if (g_DebugDrawMgr.IsRenderableType(DbgDrawMgr::eDbgGeomType::AABB))
-    {
-        const Render::RenderDataStorage& storage = pRender_->dataStorage_;
-
-        for (EntityID id : renderSys.GetAllVisibleEntts())
-            AddBoundBoxToDebugRender(boundSys.GetWorldBoundBox(id), lightBlue);
-    }
-
-    //
-    // add AABBs of terrain's patches (sectors)
-    //
-    if (g_DebugDrawMgr.IsRenderableType(DbgDrawMgr::eDbgGeomType::TERRAIN_AABB))
-    {
-        const Terrain&         terrain      = g_ModelMgr.GetTerrain();
-        const cvector<Rect3d>& patchesAABBs = terrain.GetPatchesAABBs();
-
-        for (const int i : terrain.GetAllVisiblePatches())
-        {
-            const Rect3d& box = patchesAABBs[i];
-            g_DebugDrawMgr.AddTerrainAABB(box.MinPoint(), box.MaxPoint(), yellow);
-        }
-    }
-
-    //
-    // add debug AABB around each visible particles emitter
-    //
-    if (g_DebugDrawMgr.IsRenderableType(DbgDrawMgr::eDbgGeomType::AABB))
-    {
-        for (const EntityID id : pEnttMgr_->particleSys_.visEmitters_)
-        {
-            AddBoundBoxToDebugRender(boundSys.GetWorldBoundBox(id), orange);
-        }
-    }
-}
-
-//---------------------------------------------------------
-// Args:  camId:  identifier of a camera to get its params and world frustum
+// Args:  camId:  identifier of a camera to get its data
 // Out:   1. frustum in world space
 //        2. camera parameters
 //---------------------------------------------------------
-void CGraphics::GetWorldFrustum(
+void CGraphics::GetFrustumInWorld(
     const EntityID camId,
     Frustum& outFrustum,
     CameraParams& params)
 {
-    GatherCameraParams(camId, params);
+    pEnttMgr_->cameraSys_.GetCameraParams(camId, params);
 
     // create a view frustum planes
-    Frustum viewFrustum(params.fov, params.aspect, params.zn, params.zf);
+    const float aspectRatio = params.viewportWidth / params.viewportHeight;
+    const Frustum viewFrustum(params.fov, aspectRatio, params.zn, params.zf);
 
     // transform frustum to world space
-    Matrix invView = Matrix(params.invView);
+    const Matrix invView = Matrix(params.invView);
     viewFrustum.Transform(outFrustum, invView);
 }
 
@@ -217,7 +163,6 @@ void CGraphics::GetWorldFrustum(
 void CGraphics::Update(const float deltaTime, const float gameTime)
 {
     // check to prevent fuck up
-    assert(pSysState_);
     assert(pEnttMgr_);
     assert(pRender_);
 
@@ -237,118 +182,30 @@ void CGraphics::Update(const float deltaTime, const float gameTime)
     // if frustum culling is locked we show in the editor only
     // scene parts which are visible by the game camera
     if (!bLockFrustumCull_)
-        camId = currCameraId_;
+        camId = pEnttMgr_->cameraSys_.GetActiveCamera();
     else
         camId = pEnttMgr_->nameSys_.GetIdByName("game_camera");
 
-    ResetRenderStats();
     UpdateCamera();
-    GetWorldFrustum(camId, worldFrustum, camParams);
+    GetFrustumInWorld(camId, worldFrustum, camParams);
 
 
-    if (bUseQuadTree_)
-    {
-        //printf("use quad tree (%f)\n", gameTime);
-
-        //
-        // get visible entities: quad-tree search + frustum culling
-        //
-        QuadTree& quadTree = pEnttMgr_->GetQuadTree();
-        Matrix     invView = Matrix(camParams.invView);
-
-        // add frustum's AABB for rendering
-        const Rect3d frustumBox = worldFrustum.GetBoundBoxInWorld(&invView);
-
-        // clamp to world
-        Rect3d searchRect;
-        Rect3d terrainBox = terrain.GetAABB();
-        terrainBox.y1 = 160;
-        IntersectRect3d(frustumBox, terrainBox, searchRect);
-
-        SceneObject* pObj = quadTree.Search(searchRect, &worldFrustum);
-        //SceneObject* pObj = quadTree.Search(searchRect, nullptr);
-
-        //const size numSceneObj = pEnttMgr_->GetNumSceneObjects();
-        //const int numFrustumTest = worldFrustum.GetNumTests();
-
-        //printf("tests: %d / %d\n", numFrustumTest, numSceneObj);
-
-        ECS::LightSystem&    lightSys       = pEnttMgr_->lightSys_;
-        ECS::RenderSystem&   renderSys      = pEnttMgr_->renderSys_;
-        ECS::ParticleSystem& particleSys    = pEnttMgr_->particleSys_;
-
-        cvector<EntityID>& visEntts         = renderSys.GetAllVisibleEntts();
-        cvector<EntityID>& visPointLights   = renderSys.GetVisiblePointLights();
-        cvector<EntityID>& visEmitters      = particleSys.visEmitters_;
-
-        visEntts.clear();
-        visPointLights.clear();
-        visEmitters.clear();
-
-        // group entities according to its components
-        // (the same entity may be in multiple groups at the same time)
-        while (pObj)
-        {
-            const EntityID id    = pObj->GetId();
-            const u32Flags flags = pEnttMgr_->GetAddedComponentsByEntt(id);
-
-            // check if this entity have some components
-            if (flags.TestBit(ECS::ModelComponent) && flags.TestBit(ECS::RenderedComponent))
-                visEntts.push_back(id);
-
-            else if (flags.TestBit(ECS::LightComponent))
-                visPointLights.push_back(id);
-
-            else if (flags.TestBit(ECS::ParticlesComponent))
-                visEmitters.push_back(id);
-
-            pObj = pObj->GetNextSearchLink();
-        }
-
-        // use as point lights only actual point lights
-        for (index i = 0; i < visPointLights.size();)
-        {
-            if (lightSys.IsPointLight(visPointLights[i]))
-            {
-                i++;
-                continue;
-            }
-
-            // swap n pop
-            visPointLights[i] = visPointLights.back();
-            visPointLights.pop_back();
-        }
-
-
-        // render only active and visible particle emitters
-        for (index i = 0; i < visEmitters.size();)
-        {
-            if (particleSys.IsActive(visEmitters[i]))
-            {
-                i++;
-                continue;
-            }
-
-            // swap n pop
-            visEmitters[i] = visEmitters.back();
-            visEmitters.pop_back();
-        }
-    }
-    else
-    {
-        // perform frustum culling on all of our currently loaded entities
-        FrustumCullingEntts(worldFrustum);
-        FrustumCullingParticles(worldFrustum);
-        FrustumCullingPointLights(worldFrustum);
-    }
-
+    //
+    // get visible entities: quad-tree search + frustum culling
+    //
+#if 1
+    FrustumCulling(&camParams, &worldFrustum);
+#else
+    FrustumCullingEntts(worldFrustum);
+    FrustumCullingParticles(worldFrustum);
+    FrustumCullingPointLights(worldFrustum);
+#endif
 
     // after this distance all the objects are completely fogged
     if (pRender_->IsFogEnabled())
         distFogged = pRender_->GetDistFogged();
     else
         distFogged = FLT_MAX;
-
 
     // update LOD and visibility for each terrain's patch
     g_ModelMgr.GetTerrain().Update(camParams, worldFrustum, distFogged);
@@ -357,23 +214,97 @@ void CGraphics::Update(const float deltaTime, const float gameTime)
     Vec3 camPos = { camParams.posX, camParams.posY, camParams.posZ };
     g_GrassMgr.Update(camPos, &worldFrustum);
 
-
     // update clouds positions
     skyPlane.Update(deltaTime);
 
-    if (g_DebugDrawMgr.IsRenderable())
-        AddDebugShapesToRender();
-
     UpdateParticlesVB();
 
-    // prepare data for each entity
-    PrepareRenderInstances(pSysState_->cameraPos);
+
+    // prepare data for rendering debug shapes
+    if (pRender_->IsEnabledRenderPass(Render::PASS_DEBUG))
+    {
+        assert(pDebugPass_);
+        pDebugPass_->Prepare(pEnttMgr_);
+    }
 
     // Update shaders common data for this frame
     UpdateShadersDataPerFrame(deltaTime, gameTime);
 
     // push each 2D sprite into render list
     Push2dSpritesToRender();
+}
+
+//---------------------------------------------------------
+// Args:  pCamParams - parameters of the currently active camera
+//        pFrustum   - frustum volume in world space
+//---------------------------------------------------------
+void CGraphics::FrustumCulling(const CameraParams* pCamParams, const Frustum* pFrustum)
+{
+    assert(pCamParams);
+    assert(pFrustum);
+
+    const Matrix invView = Matrix(pCamParams->invView);
+
+    // add frustum's AABB for rendering
+    const Rect3d frustumBox = pFrustum->GetBoundBoxInWorld(&invView);
+
+    // clamp search box to world
+    Rect3d searchRect;
+    Rect3d terrainBox = g_ModelMgr.GetTerrain().GetAABB();
+    terrainBox.y1 = 160;
+    IntersectRect3d(frustumBox, terrainBox, searchRect);
+
+    SceneObject* pObj = pEnttMgr_->GetQuadTree().Search(searchRect, pFrustum);
+
+    ECS::LightSystem&    lightSys       = pEnttMgr_->lightSys_;
+    ECS::RenderSystem&   renderSys      = pEnttMgr_->renderSys_;
+    ECS::ParticleSystem& particleSys    = pEnttMgr_->particleSys_;
+
+    cvector<EntityID>& visEntts         = renderSys.GetAllVisibleEntts();
+    cvector<EntityID>& visPointLights   = renderSys.GetVisiblePointLights();
+    cvector<EntityID>& visEmitters      = particleSys.visEmitters_;
+
+    visEntts.clear();
+    visPointLights.clear();
+    visEmitters.clear();
+
+    // group entities according to its components
+    // (the same entity may be in multiple groups at the same time)
+    while (pObj)
+    {
+        const EntityID id    = pObj->GetId();
+        const u32Flags flags = pEnttMgr_->GetComponents(id);
+
+        // check if this entity have some components
+        if (flags.TestBit(ECS::ModelComponent) && flags.TestBit(ECS::RenderedComponent))
+            visEntts.push_back(id);
+
+        else if (flags.TestBit(ECS::LightComponent))
+            visPointLights.push_back(id);
+
+        else if (flags.TestBit(ECS::ParticlesComponent))
+        {
+            // render only active and visible particle emitters
+            if (pEnttMgr_->particleSys_.IsActive(id))
+                visEmitters.push_back(id);
+        }
+
+        pObj = pObj->GetNextSearchLink();
+    }
+
+    // use as point lights only actual point lights
+    for (index i = 0; i < visPointLights.size();)
+    {
+        if (lightSys.IsPointLight(visPointLights[i]))
+        {
+            i++;
+            continue;
+        }
+
+        // swap n pop
+        visPointLights[i] = visPointLights.back();
+        visPointLights.pop_back();
+    }
 }
 
 //---------------------------------------------------------
@@ -396,82 +327,81 @@ void CGraphics::BindECS(ECS::EntityMgr* pEnttMgr)
 //---------------------------------------------------------
 void CGraphics::Render3D()
 {
-    ResetBeforeRendering();
-    g_GpuProfiler.Timestamp(GTS_RenderScene_Reset);
+    // shadow pass
+    if (pRender_->IsEnabledRenderPass(Render::PASS_SHADOW))
+    {
+        assert(pShadowPass_);
+        //PrepareShadowPass();
+        pShadowPass_->Render();
+        g_GpuProfiler.Timestamp(R_ShadowPass);
+    }
 
-    //if (enableDepthPrepass_)
-   //     DepthPrepass();
-    g_GpuProfiler.Timestamp(GTS_RenderScene_DepthPrepass);
+    // depth pre-pass
+    if (pRender_->IsEnabledRenderPass(Render::PASS_DEPTH))
+    {
+        assert(pDepthPass_);
 
-    //if (!enableDepthPrepass_)
-    if (!visualizeDepth_)
-        ColorLightPass();
+        g_GpuProfiler.RenderStatBegin(R_DepthPrepass);
+        PrepareDepthPass();
+        pDepthPass_->Render();
+        g_GpuProfiler.RenderStatEnd(R_DepthPrepass);
 
-    PostFxPass();
-    g_GpuProfiler.Timestamp(GTS_RenderScene_PostFX);
+        if (pRender_->IsVisualizeDepth())
+        {
+            // reset raster state, blend state, depth-stencil state to default
+            pRender_->ResetRenderStates();
+            pDepthFB_->BindAndClear();
 
-    // calc frame stats
-    rndStat_.numDrawnVerts[GEOM_TYPE_ALL] += rndStat_.numDrawnVerts[GEOM_TYPE_ENTTS];
-    rndStat_.numDrawnVerts[GEOM_TYPE_ALL] += rndStat_.numDrawnVerts[GEOM_TYPE_GRASS];
-    rndStat_.numDrawnVerts[GEOM_TYPE_ALL] += rndStat_.numDrawnVerts[GEOM_TYPE_TERRAIN];
-    rndStat_.numDrawnVerts[GEOM_TYPE_ALL] += rndStat_.numDrawnVerts[GEOM_TYPE_PARTICLE];
-    rndStat_.numDrawnVerts[GEOM_TYPE_ALL] += rndStat_.numDrawnVerts[GEOM_TYPE_SKY];
-    rndStat_.numDrawnVerts[GEOM_TYPE_ALL] += rndStat_.numDrawnVerts[GEOM_TYPE_SKY_PLANE];
+            ID3D11ShaderResourceView* pDepthSRV = GetD3D().GetDepthSRV();
 
-    rndStat_.numDrawnTris[GEOM_TYPE_ALL] += rndStat_.numDrawnTris[GEOM_TYPE_ENTTS];
-    rndStat_.numDrawnTris[GEOM_TYPE_ALL] += rndStat_.numDrawnTris[GEOM_TYPE_TERRAIN];
-    rndStat_.numDrawnTris[GEOM_TYPE_ALL] += rndStat_.numDrawnTris[GEOM_TYPE_GRASS];
-    rndStat_.numDrawnTris[GEOM_TYPE_ALL] += rndStat_.numDrawnTris[GEOM_TYPE_PARTICLE];
-    rndStat_.numDrawnTris[GEOM_TYPE_ALL] += rndStat_.numDrawnTris[GEOM_TYPE_SKY];
-    rndStat_.numDrawnTris[GEOM_TYPE_ALL] += rndStat_.numDrawnTris[GEOM_TYPE_SKY_PLANE];
+            if (GetD3D().IsEnabled4xMSAA())
+            {
+                pRender_->SetTexturesPS(TEX_SLOT_DEPTH_MSAA, 1, &pDepthSRV);
+                pRender_->BindShaderByName("DepthResolveShader");
+            }
+            else
+            {
+                pRender_->SetTexturesPS(TEX_SLOT_DEPTH, 1, &pDepthSRV);
+                pRender_->BindShaderByName("VisualizeDepthShader");
+            }
 
-    //rndStat_.numDrawCalls[GEOM_TYPE_ALL] = rndStat_.numDrawCalls[GEOM_TYPE_PARTICLE];
-#if 0
-    SetConsoleColor(CYAN);
-    printf("verts (all):      %d\n", (int)rndStat_.numDrawnVerts[GEOM_TYPE_ALL]);
-    printf("tris (all):       %d\n", (int)rndStat_.numDrawnTris[GEOM_TYPE_ALL]);
+            pRender_->Draw(3, 0);
+            pDepthFB_->Unbind();
+        }
+        
 
-    printf("verts (entts):    %d\n", (int)rndStat_.numDrawnVerts[GEOM_TYPE_ENTTS]);
-    printf("tris (entts):     %d\n", (int)rndStat_.numDrawnTris[GEOM_TYPE_ENTTS]);
+        g_GpuProfiler.Timestamp(R_DepthPrepass);
+    }
+    
+    // color pass
+    if (pRender_->IsEnabledRenderPass(Render::PASS_COLOR))
+    {
+        g_GpuProfiler.RenderStatBegin(R_ColorPass);
 
-    printf("verts (mask):     %d\n", (int)rndStat_.numDrawnVerts[GEOM_TYPE_MASKED]);
-    printf("tris (mask):      %d\n", (int)rndStat_.numDrawnTris[GEOM_TYPE_MASKED]);
+        PrepareColorPass();
+        g_GpuProfiler.Timestamp(R_ColorPassBegin);
+        pColorPass_->Render(pEnttMgr_);
 
-    printf("verts (opaque):   %d\n", (int)rndStat_.numDrawnVerts[GEOM_TYPE_OPAQUE]);
-    printf("tris (opaque):    %d\n", (int)rndStat_.numDrawnTris[GEOM_TYPE_OPAQUE]);
+        g_GpuProfiler.Timestamp(R_ColorPass);
+        g_GpuProfiler.RenderStatEnd(R_ColorPass);
+    }
 
-    printf("verts (blend):    %d\n", (int)rndStat_.numDrawnVerts[GEOM_TYPE_BLENDED]);
-    printf("tris (blend):     %d\n", (int)rndStat_.numDrawnTris[GEOM_TYPE_BLENDED]);
+    // debug shapes rendering pass
+    if (pRender_->IsEnabledRenderPass(Render::PASS_DEBUG))
+    {
+        assert(pDebugPass_);
+        pDebugPass_->Render(pEnttMgr_);
+        g_GpuProfiler.Timestamp(R_DebugPass);
+    }
 
-    printf("verts (transp):   %d\n", (int)rndStat_.numDrawnVerts[GEOM_TYPE_TRANSPARENT]);
-    printf("tris (transp):    %d\n", (int)rndStat_.numDrawnTris[GEOM_TYPE_TRANSPARENT]);
-
-    printf("verts (grass):    %d\n", (int)rndStat_.numDrawnVerts[GEOM_TYPE_GRASS]);
-    printf("tris (grass):     %d\n", (int)rndStat_.numDrawnTris[GEOM_TYPE_GRASS]);
-
-    printf("verts (trn):      %d\n", (int)rndStat_.numDrawnVerts[GEOM_TYPE_TERRAIN]);
-    printf("tris (trn):       %d\n", (int)rndStat_.numDrawnTris[GEOM_TYPE_TERRAIN]);
-
-    printf("verts (particle): %d\n", (int)rndStat_.numDrawnVerts[GEOM_TYPE_PARTICLE]);
-    printf("tris (particle):  %d\n", (int)rndStat_.numDrawnTris[GEOM_TYPE_PARTICLE]);
-
-    printf("verts (sky):      %d\n", (int)rndStat_.numDrawnVerts[GEOM_TYPE_SKY]);
-    printf("tris (sky):       %d\n", (int)rndStat_.numDrawnTris[GEOM_TYPE_SKY]);
-
-    printf("verts (sky_pl):   %d\n", (int)rndStat_.numDrawnVerts[GEOM_TYPE_SKY_PLANE]);
-    printf("tris (sky_pl):    %d\n", (int)rndStat_.numDrawnTris[GEOM_TYPE_SKY_PLANE]);
-
-    SetConsoleColor(YELLOW);
-    printf("----------------------------------------\n");
-    SetConsoleColor(RESET);
-#endif
-
-    pSysState_->numDrawnAllVerts            = rndStat_.numDrawnVerts[GEOM_TYPE_ALL];
-    pSysState_->numDrawnAllTris             = rndStat_.numDrawnTris[GEOM_TYPE_ALL];
-    pSysState_->numDrawnEnttsInstances      = rndStat_.numDrawnInstances[GEOM_TYPE_ENTTS];
-    pSysState_->numDrawCallsEnttsInstances  = rndStat_.numDrawCalls[GEOM_TYPE_ENTTS];
+    // post effects pass
+    if (pRender_->IsEnabledRenderPass(Render::PASS_POST_FX))
+    {
+        assert(pPostFxPass_);
+        pPostFxPass_->Render();
+        g_GpuProfiler.Timestamp(R_PostFXPass);
+    }
 }
-
 
 //---------------------------------------------------------
 // Shutdowns the graphics rendering parts, releases the memory
@@ -479,7 +409,13 @@ void CGraphics::Render3D()
 void CGraphics::Shutdown()
 {
     LogDbg(LOG, "graphics shutdown");
-    SafeDelete(pModelFrameBuf_);
+
+    SafeDelete(pShadowPass_);
+    SafeDelete(pDepthPass_);
+    SafeDelete(pColorPass_);
+    SafeDelete(pDebugPass_);
+    SafeDelete(pPostFxPass_);
+    SafeDelete(pEditorPass_);
 }
 
 
@@ -488,34 +424,74 @@ void CGraphics::Shutdown()
 // =================================================================================
 
 //---------------------------------------------------------
-// reset all the counters related to the rendering process
+// SHADOW PASS:  prepare data for rendering
 //---------------------------------------------------------
-void CGraphics::ResetRenderStats(void)
+void CGraphics::PrepareShadowPass()
 {
-    // reset some counters
-    SystemState& sysState = *pSysState_;
-    sysState.numDrawnTerrainPatches     = 0;
-    sysState.numCulledTerrainPatches    = 0;
-    sysState.numDrawnAllVerts           = 0;
-    sysState.numDrawnAllTris            = 0;
-    sysState.numDrawnEnttsInstances     = 0;
-    sysState.numDrawCallsEnttsInstances = 0;
+    assert(pShadowPass_);
 
-    // reset render statistic before the frame
-    for (int i = 0; i < NUM_GEOM_TYPES; ++i)
-    {
-        rndStat_.numDrawnVerts[i]     = 0;
-        rndStat_.numDrawnTris[i]      = 0;
-        rndStat_.numDrawnInstances[i] = 0;
-        rndStat_.numDrawCalls[i]      = 0;
-    }
+    const cvector<EntityID>&  entts = pEnttMgr_->renderSys_.GetAllEnttsIds();
+    Render::RenderCacheDepth& cache = pRender_->renderCacheDepthPass_;
+
+    // build shadow transformation matrices (for shadow map)
+    pShadowPass_->BuildShadowTransform(pEnttMgr_);
+
+    // gather data for rendering
+    pShadowPass_->PrepareStatic(entts, pEnttMgr_, cache);
+
+    // update world matrices in the instanced buffer
+    pRender_->UpdateInstanceBufWorlds(cache.worlds.data(), cache.worlds.size());
+}
+
+// --------------------------------------------------------
+// DEPTH PASS:  prepare data for depth-only rendering
+// --------------------------------------------------------
+void CGraphics::PrepareDepthPass()
+{
+    assert(pDepthPass_);
+
+    const cvector<EntityID>&  entts = pEnttMgr_->renderSys_.GetAllEnttsIds();
+    Render::RenderCacheDepth& cache = pRender_->renderCacheDepthPass_;
+
+    // gather data for rendering
+    pDepthPass_->PrepareStatic(entts, pEnttMgr_, cache, viewProj_);
+
+    // update world matrices in the instanced buffer
+    //if (!cache.worlds.empty())
+        pRender_->UpdateInstanceBufWorlds(cache.worlds.data(), cache.worlds.size());
+}
+
+// --------------------------------------------------------
+// COLOR PASS:  prepare data for rendering
+// --------------------------------------------------------
+void CGraphics::PrepareColorPass()
+{
+    assert(pColorPass_);
+
+    cvector<EntityID>&            entts = pEnttMgr_->renderSys_.GetAllVisibleEntts();
+    Render::RenderCacheColorPass& cache = pRender_->renderCacheColorPass_;
+
+    if (entts.size() == 0)
+        return;
+
+    // gather data for rendering
+    pColorPass_->PrepareStatic(entts, pEnttMgr_, cache);
+
+    // update instanced buffers
+    pRender_->UpdateInstanceBufWorlds(
+        cache.instancesBuf.worlds.data(),
+        cache.instancesBuf.worlds.size());
+
+    pRender_->UpdateInstanceBufMatColors(
+        cache.instancesBuf.materials.data(),
+        cache.instancesBuf.materials.size());
 }
 
 //---------------------------------------------------------
 //---------------------------------------------------------
 void CGraphics::UpdatePlayerPos(void)
 {
-    if (!pSysState_->isGameMode)
+    if (!Sys_IsGameMode())
         return;
 
     ECS::PlayerSystem& player = pEnttMgr_->playerSys_;
@@ -526,9 +502,6 @@ void CGraphics::UpdatePlayerPos(void)
     // force the player to be always in world
     playerPos.x = clampf(playerPos.x, 0, terrainSize - 1);
     playerPos.z = clampf(playerPos.z, 0, terrainSize - 1);
-
-    //EntityID gameCamId = pEnttMgr_->nameSys_.GetIdByName("game_camera");
-    //assert(gameCamId != INVALID_ENTITY_ID);
 
     if (!player.IsFreeFlyMode())
     {
@@ -542,69 +515,35 @@ void CGraphics::UpdatePlayerPos(void)
 }
 
 //---------------------------------------------------------
-// update the cameras states
+// update the camera's states
 //---------------------------------------------------------
 void CGraphics::UpdateCamera(void)
 {
-    ECS::TransformSystem& transformSys  = pEnttMgr_->transformSys_;
-    ECS::CameraSystem&    camSys        = pEnttMgr_->cameraSys_;
+    ECS::TransformSystem& transformSys = pEnttMgr_->transformSys_;
+    ECS::CameraSystem&    camSys       = pEnttMgr_->cameraSys_;
+    const EntityID        activeCamId  = camSys.GetActiveCamera();
 
-    if (pSysState_->isGameMode)
+    if (Sys_IsGameMode())
     {
         UpdatePlayerPos();
 
-        pSysState_->cameraPos = pEnttMgr_->playerSys_.GetPosition();
-        pSysState_->cameraDir = transformSys.GetDirection(currCameraId_);
+        g_SysState.cameraPos = ToVec3(pEnttMgr_->playerSys_.GetPosition());
+        g_SysState.cameraDir = transformSys.GetDirVec3(activeCamId);
     }
 
     // we are in the editor mode
     else
     {
-        pSysState_->cameraPos = transformSys.GetPosition(currCameraId_);
-        pSysState_->cameraDir = transformSys.GetDirection(currCameraId_);
+        g_SysState.cameraPos = transformSys.GetPosVec3(activeCamId);
+        g_SysState.cameraDir = transformSys.GetDirVec3(activeCamId);
     }
 
     // update camera's matrices
-    camSys.UpdateView(currCameraId_);
+    camSys.UpdateView(activeCamId);
 
-    pSysState_->cameraView = camSys.GetView(currCameraId_);
-    pSysState_->cameraProj = camSys.GetProj(currCameraId_);
-    viewProj_              = pSysState_->cameraView * pSysState_->cameraProj;
-}
-
-//---------------------------------------------------------
-// Desc:  collect params of the camera by id
-//        so later we will use these params for culling
-//---------------------------------------------------------
-void CGraphics::GatherCameraParams(const EntityID camId, CameraParams& outParams)
-{
-    memset(&outParams, 0, sizeof(outParams));
-
-    const ECS::CameraSystem& camSys = pEnttMgr_->cameraSys_;
-
-    const XMFLOAT3& pos       = camSys.GetPos(camId);
-    const XMMATRIX& xmViewMat = camSys.GetView(camId);
-    const XMMATRIX& xmInvView = camSys.GetInverseView(camId);
-    const XMMATRIX& xmProjMat = camSys.GetProj(camId);
-
-    outParams.posX = pos.x;
-    outParams.posY = pos.y;
-    outParams.posZ = pos.z;
-
-    camSys.GetFrustumInitParams(
-        camId,
-        outParams.fov,
-        outParams.aspect,
-        outParams.zn,
-        outParams.zf);
-
-    const float* viewMat = xmViewMat.r[0].m128_f32;
-    const float* invView = xmInvView.r[0].m128_f32;
-    const float* projMat = xmProjMat.r[0].m128_f32;
-
-    memcpy(outParams.view,    viewMat, sizeof(float) * 16);
-    memcpy(outParams.invView, invView, sizeof(float) * 16);
-    memcpy(outParams.proj,    projMat, sizeof(float) * 16);
+    g_SysState.cameraView = camSys.GetView(activeCamId);
+    g_SysState.cameraProj = camSys.GetProj(activeCamId);
+    viewProj_             = g_SysState.cameraView * g_SysState.cameraProj;
 }
 
 //---------------------------------------------------------
@@ -613,17 +552,39 @@ void CGraphics::GatherCameraParams(const EntityID camId, CameraParams& outParams
 void CGraphics::Push2dSpritesToRender(void)
 {
     ECS::SpriteSystem& spriteSys = pEnttMgr_->spriteSys_;
-    const EntityID*    sprites   = spriteSys.GetAllSpritesIds();
+    const EntityID*      sprites = spriteSys.GetAllSpritesIds();
+
+    Render::Sprite2D sprite;
     TexID texId = 0;
-    uint16 left, top, width, height;
 
     for (index i = 0; i < spriteSys.GetNumAllSprites(); ++i)
     {
-        spriteSys.GetData(sprites[i], texId, left, top, width, height);
-        ID3D11ShaderResourceView* pSRV = g_TextureMgr.GetTexViewsById(texId);
+        spriteSys.GetData(
+            sprites[i],
+            texId,
+            sprite.translucency,
+            sprite.left,
+            sprite.top,
+            sprite.width,
+            sprite.height);
 
-        pRender_->PushSpriteToRender(Render::Sprite2D(pSRV, left, top, width, height));
+        sprite.pSRV = g_TextureMgr.GetTexSRV(texId);
+        pRender_->PushSpriteToRender(sprite);
     }
+
+    const int wndWidth = g_Render.GetD3D().GetWndWidth();
+
+#if 1
+    // render a "scene depth" sprite
+    assert(pDepthFB_);
+    sprite.pSRV         = pDepthFB_->GetSRV();
+    sprite.translucency = 1.0f;
+    sprite.width        = 300;
+    sprite.height       = sprite.width / pDepthFB_->GetAspect();
+    sprite.left         = wndWidth - sprite.width;
+    sprite.top          = 0;
+    g_Render.PushSpriteToRender(sprite);
+#endif
 }
 
 //---------------------------------------------------------
@@ -640,7 +601,6 @@ void CGraphics::UpdateParticlesVB()
     BillboardSprite* particlesBuf = (BillboardSprite*)particlesData.particles.data();
     const int numParticles        = (int)particlesData.particles.size();
 
-
     if (!particlesBuf || numParticles == 0)
         return;
 
@@ -652,78 +612,6 @@ void CGraphics::UpdateParticlesVB()
     }
 }
 
-// --------------------------------------------------------
-// Desc:   prepare rendering data of entts which have default render states
-// --------------------------------------------------------
-void CGraphics::PrepareRenderInstances(const DirectX::XMFLOAT3& cameraPos)
-{
-    cvector<EntityID>& visibleEntts = pEnttMgr_->renderSys_.GetAllVisibleEntts();
-
-    if (visibleEntts.size() == 0)
-        return;
-
-    // gather entts data for rendering
-    prep_.PrepareEnttsDataForRendering(
-        visibleEntts,
-        cameraPos,
-        pEnttMgr_,
-        pRender_->dataStorage_);
-
-    pRender_->UpdateInstancedBuffer(pRender_->dataStorage_.instancesBuf);
-}
-
-//---------------------------------------------------------
-// Desc:  add a debug AABB of this emitter for rendering (when we turn on dbg rendering)
-//---------------------------------------------------------
-void PushEmitterForDbgRender(
-    const DirectX::XMFLOAT3& emitterPos,
-    const DirectX::XMFLOAT3& aabbCenter,
-    const DirectX::XMFLOAT3& aabbExtents)
-{
-    const DirectX::XMFLOAT3 minP(aabbCenter - aabbExtents + emitterPos);   // AABB's min point in world
-    const DirectX::XMFLOAT3 maxP(aabbCenter + aabbExtents + emitterPos);   // AABB's max point in world
-    const Vec3 yellow = Vec3(0, 1, 1);
-
-    Core::g_DebugDrawMgr.AddAABB(
-        Vec3(minP.x, minP.y, minP.z),
-        Vec3(maxP.x, maxP.y, maxP.z),
-        yellow);
-}
-
-//---------------------------------------------------------
-// Desc:   add a view frustum of camera by id to the debug shapes render list
-// Args:   - camId:  identifier of a camera which frustum we want to visualize
-//---------------------------------------------------------
-void CGraphics::AddFrustumToRender(const EntityID camId)
-{
-    const Vec3 green(0, 1, 0);
-    const Vec3 red(1, 0, 0);
-
-    CameraParams camParams;
-    GatherCameraParams(camId, camParams);
-
-    const Frustum frustum(camParams.fov, camParams.aspect, camParams.zn, camParams.zf);
-    const Matrix invView(camParams.invView);
-
-    // 8 corner points of the frustum volume
-    Vec3 p[8];
-
-    frustum.GetPointsInWorld(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], &invView);
-
-    // add frustum volume for visualization
-    g_DebugDrawMgr.AddFrustum(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], green);
-
-    // add frustum's AABB for rendering
-    const Rect3d aabb(p, 8);
-    const Terrain& terrain = g_ModelMgr.GetTerrain();
-
-    // clamp to world
-    Rect3d aabbInWorld;
-    IntersectRect3d(aabb, terrain.GetAABB(), aabbInWorld);
-  
-    g_DebugDrawMgr.AddAABB(aabbInWorld.MinPoint(), aabbInWorld.MaxPoint(), red);
-}
-
 //---------------------------------------------------------
 // test all the renderable entities agains the world frustum
 //---------------------------------------------------------
@@ -732,7 +620,7 @@ void CGraphics::FrustumCullingEntts(const Frustum& worldFrustum)
     ECS::EntityMgr&    mgr       = *pEnttMgr_;
     ECS::RenderSystem& renderSys = mgr.renderSys_;
 
-    const cvector<EntityID>& rendEntts = renderSys.GetAllEnttsIDs();
+    const cvector<EntityID>& rendEntts = renderSys.GetAllEnttsIds();
     cvector<EntityID>&       visEntts  = renderSys.GetAllVisibleEntts();
 
     size numVisEntts = 0;                                        // the number of currently visible entts
@@ -744,7 +632,7 @@ void CGraphics::FrustumCullingEntts(const Frustum& worldFrustum)
     tmpData.Resize(rendEntts.size());
 
     // get arr of bounding spheres for each renderable entt
-    mgr.boundingSys_.GetBoundSpheres(
+    mgr.colliderSys_.GetBoundSpheres(
         rendEntts.data(),
         rendEntts.size(),
         tmpData.boundSpheres);
@@ -767,7 +655,7 @@ void CGraphics::FrustumCullingEntts(const Frustum& worldFrustum)
         visEntts[i] = rendEntts[tmpData.idxsToVisEntts[i]];
 
     // this number of entities (instances) will be rendered onto the screen
-    pSysState_->numDrawnEnttsInstances = (uint32)numVisEntts;
+    g_SysState.numDrawnEnttsInstances = (uint32)numVisEntts;
 }
 
 //--------------------------------------------------------
@@ -786,6 +674,8 @@ void CGraphics::FrustumCullingParticles(const Frustum& worldFrustum)
         if (worldFrustum.TestRect(particleSys.GetEmitterWorldAABB(allEmitters[i])))
             visEmitters.push_back(allEmitters[i]);
     }
+
+    //printf("vis emitters: %d\n", visEmitters.size());
 }
 
 //---------------------------------------------------------
@@ -814,13 +704,10 @@ void CGraphics::FrustumCullingPointLights(const Frustum& worldFrustum)
 
     for (index i = 0; i < numAllPointLights; ++i)
     {
-        const Sphere sphere(
-            positions[i].x,
-            positions[i].y,
-            positions[i].z,
-            pointLights.data[i].range);
+        const XMFLOAT3& p = positions[i];
+        const Sphere  sph = { p.x, p.y, p.z, pointLights.data[i].range };
 
-        if (worldFrustum.TestSphere(sphere))
+        if (worldFrustum.TestSphere(sph))
             visPointLights[numVisiblePointL++] = pointLights.ids[i];
     }
 
@@ -837,1077 +724,62 @@ void CGraphics::UpdateShadersDataPerFrame(const float dt, const float gameTime)
 {
     const SkyPlane& skyPlane   = g_ModelMgr.GetSkyPlane();
 
-    ECS::CameraSystem& camSys  = pEnttMgr_->cameraSys_;
-    const EntityID currCamId   = currCameraId_;
+    ECS::CameraSystem&     camSys    = pEnttMgr_->cameraSys_;
+    const EntityID         currCamId = camSys.GetActiveCamera();
+    const ECS::CameraData& camData   = camSys.GetData(currCamId);
 
-    const XMMATRIX& view       = camSys.GetView(currCamId);
-    const XMMATRIX& proj       = camSys.GetProj(currCamId);
-    const XMMATRIX& invView    = camSys.GetInverseView(currCamId);
-    const XMMATRIX  invProj    = DirectX::XMMatrixInverse(nullptr, proj);
+    // transform NDC space [-1,+1]^2 to texture space [0,1]^2
+    const XMMATRIX toTexSpace =
+    {
+        0.5f,  0.0f, 0.0f, 0.0f,
+        0.0f, -0.5f, 0.0f, 0.0f,
+        0.0f,  0.0f, 1.0f, 0.0f,
+        0.5f,  0.5f, 0.0f, 1.0f
+    };
+    pRender_->perFrameData_.toTexSpace = DirectX::XMMatrixTranspose(toTexSpace);
+
+    // transform from world space into shadow map texture space
+    pRender_->perFrameData_.shadowTransform = DirectX::XMMatrixTranspose(pShadowPass_->GetShadowTransform());
+
+    const Vec3 camPos = camSys.GetPos(currCamId);
+    pRender_->UpdateCbCamera(
+        DirectX::XMMatrixTranspose(camData.view),
+        DirectX::XMMatrixTranspose(camData.proj),
+        camData.invView,
+        DirectX::XMMatrixInverse(nullptr, camData.proj),
+        XMFLOAT3{camPos.x, camPos.y, camPos.z},
+        camData.nearZ,
+        camData.farZ);
+
+    // update matrix for transformation into SUN's light space
+    const XMMATRIX& lightView = pShadowPass_->GetLightView();
+    const XMMATRIX& lightProj = pShadowPass_->GetLightProj();
+    pRender_->UpdateCbSunViewProj(DirectX::XMMatrixTranspose(lightView * lightProj));
 
     pRender_->UpdateCbViewProj(DirectX::XMMatrixTranspose(viewProj_));
     pRender_->UpdateCbTime(dt, gameTime);
 
-    pRender_->UpdateCbCamera(
-        DirectX::XMMatrixTranspose(view),
-        DirectX::XMMatrixTranspose(proj),
-        invView,
-        invProj,
-        camSys.GetPos(currCamId),
-        camSys.GetNearZ(currCamId),
-        camSys.GetFarZ(currCamId));
 
     SetupLightsForFrame(pRender_->perFrameData_);
 
     // update const buffers with new data
     pRender_->UpdatePerFrame(pRender_->perFrameData_);
 
+    // check if we have the sky entity
+    const EntityID skyEnttId = pEnttMgr_->nameSys_.GetIdByName("sky");
+    assert(skyEnttId != INVALID_ENTT_ID && "did you forget to create the skybox?");
+
+    // update skybox offset
+    const XMFLOAT3 skyOffset = pEnttMgr_->transformSys_.GetPosFloat3(skyEnttId);
+    pRender_->UpdateCbSkyboxOffset(skyOffset.x, skyOffset.y, skyOffset.z);
+
+    // update skyplane (clouds) params
     pRender_->UpdateCbSky(
         skyPlane.GetTranslation(0),
         skyPlane.GetTranslation(1),
         skyPlane.GetTranslation(2),
         skyPlane.GetTranslation(3),
         skyPlane.GetBrightness());
-}
-
-//---------------------------------------------------------
-// Desc:   setup rendering states according to input material params
-// Args:   
-//         - texIdx:                identifiers to textures which will be bound
-//---------------------------------------------------------
-void CGraphics::BindMaterial(
-    const bool alphaClip,
-    const RsID rsId,
-    const BsID bsId,
-    const DssID dssId,
-    const TexID* texIds)
-{
-    // find texture resource views by input textures ids
-    ID3D11ShaderResourceView* texViews[NUM_TEXTURE_TYPES]{ nullptr };
-    g_TextureMgr.GetTexViewsByIds(texIds, NUM_TEXTURE_TYPES, texViews);
-
-    pRender_->SetTexturesPS(TEX_START_SLOT, NUM_TEXTURE_TYPES, texViews);
-    pRender_->SetRenderStates(alphaClip, rsId, bsId, dssId);
-}
-
-//---------------------------------------------------------
-// depth prepass: render the scene to a screen-size normal/depth texture map,
-// where RGB stores the view space normal and the alpha channel stores the view
-// space depth (z-coordinate);
-// 1. normal/depth texture is used for SSAO
-// 2. precomputed depth is used for early Z-test
-//---------------------------------------------------------
-void CGraphics::DepthPrepass()
-{
-    Render::D3DClass& d3d = pRender_->GetD3D();
-
-    UINT startInstanceLocation = 0;
-    const Render::RenderDataStorage& storage = pRender_->dataStorage_;
-
-    // check if we have any instances to render
-    if (storage.instancesBuf.GetSize() <= 0)
-        return;
-
-    pRender_->ResetRenderStates();
-
-    // only depth writing
-    pRender_->SetRenderTargets(0, nullptr, d3d.pDepthStencilView_);
-
-    // render masked geometry: tree branches, bushes, etc.
-    pRender_->SetPrimTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    DepthPrepassInstanceGroup(storage.masked, GEOM_TYPE_MASKED, startInstanceLocation);
-
-    // render opaque geometry: solid objects
-    DepthPrepassInstanceGroup(storage.opaque, GEOM_TYPE_OPAQUE, startInstanceLocation);
-
-    // render terrain
-    TerrainDepthPrepass();
-
-    // bind back a swap chain's RTV
-    pRender_->SetRenderTargets(1, &d3d.pSwapChainRTV_, d3d.pDepthStencilView_);
-}
-
-//---------------------------------------------------------
-// usual rendering: color and lighting
-//---------------------------------------------------------
-void CGraphics::ColorLightPass()
-{
-    const Render::RenderDataStorage& storage = pRender_->dataStorage_;
-    UINT startInstanceLocation = 0;
-
-    // for post effects we have to render into another (non default) render target
-    if (IsEnabledPostFxPass() || pRender_->GetD3D().IsEnabledFXAA())
-    {
-        pRender_->SetRenderTargetsForPostFX();
-    }
-
-
-    // check if we have any instances to render
-    if (storage.instancesBuf.GetSize() <= 0)
-        return;
-
-    // first of all we render player's weapon
-    RenderPlayerWeapon();
-    g_GpuProfiler.Timestamp(GTS_RenderScene_Weapon);
-    
-    // render grass
-    RenderGrass();
-    g_GpuProfiler.Timestamp(GTS_RenderScene_Grass);
-
-    // render masked geometry: tree branches, bushes, etc.
-    RenderInstanceGroups(storage.masked, GEOM_TYPE_MASKED, startInstanceLocation);
-    g_GpuProfiler.Timestamp(GTS_RenderScene_Masked);
-
-    // render opaque geometry: solid objects
-    RenderInstanceGroups(storage.opaque, GEOM_TYPE_OPAQUE, startInstanceLocation);
-    g_GpuProfiler.Timestamp(GTS_RenderScene_Opaque);
-
-
-    // render each animated entity separately
-    pRender_->SetPrimTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-
-    const ECS::RenderSystem& renderSys = pEnttMgr_->renderSys_;
-
-    for (const EntityID id : pEnttMgr_->animationSys_.GetEnttsIds())
-    {
-        if (renderSys.HasEntity(id))
-            RenderSkinnedModel(id);
-    }
-    g_GpuProfiler.Timestamp(GTS_RenderScene_SkinnedModels);
-
-
-    // render terrain
-    RenderTerrain();
-    g_GpuProfiler.Timestamp(GTS_RenderScene_Terrain);
-
-    // render 3d decals
-    RenderDecals();
-    g_GpuProfiler.Timestamp(GTS_RenderScene_Decals);
-
-    // render sky and clouds
-    RenderSkyDome();
-    g_GpuProfiler.Timestamp(GTS_RenderScene_Sky);
-
-    RenderSkyClouds();
-    g_GpuProfiler.Timestamp(GTS_RenderScene_SkyPlane);
-
-    // render blended geometry (but not transparent)
-    pRender_->SetPrimTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    RenderInstanceGroups(storage.blended, GEOM_TYPE_BLENDED, startInstanceLocation);
-    g_GpuProfiler.Timestamp(GTS_RenderScene_Blended);
-
-    // render transparent geometry
-    RenderInstanceGroups(storage.blendedTransparent, GEOM_TYPE_TRANSPARENT, startInstanceLocation);
-    g_GpuProfiler.Timestamp(GTS_RenderScene_Transparent);
-
-    // render billboards and particles
-    RenderParticles();
-    g_GpuProfiler.Timestamp(GTS_RenderScene_Particles);
-
-    if (g_DebugDrawMgr.IsRenderable())
-        RenderDebugShapes();
-    g_GpuProfiler.Timestamp(GTS_RenderScene_DbgShapes);
-}
-
-//---------------------------------------------------------
-// Desc:  render post-effects:  post process, depth visualization, etc.
-//        (do it after the scene color and lighting have been rendered)
-//---------------------------------------------------------
-void CGraphics::PostFxPass()
-{
-    pRender_->SetPrimTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-
-    if (visualizeDepth_)
-    {
-        // reset raster state, blend state, depth-stencil state to default
-        pRender_->ResetRenderStates();
-        pRender_->VisualizeDepthBuffer();
-        return;
-    }
-
-    // FXAA is a kind of post-effects
-    if (pRender_->IsEnabledFXAA())
-    {
-        pRender_->RenderFXAA();
-        return;
-    }
-
-    // if execution of posts effects is turned off...
-    if (!IsEnabledPostFxPass())
-        return;
-
-    // reset raster state, blend state, depth-stencil state to default
-    pRender_->ResetRenderStates();
-
-    if (pRender_->IsEnabledMSAA())
-    {
-        Render::D3DClass& d3d = GetD3D();
-        ID3D11DeviceContext* pCtx = GetContext();
-
-        // resolve MSAA -> single-sample (non MSAA)
-        assert(d3d.postFxsPassTex_[0] && "resolved tex is wrong");
-        assert(d3d.pMSAAColorTex_     && "MSAA color tex is wrong");
-        pCtx->ResolveSubresource(d3d.postFxsPassTex_[0], 0, d3d.pMSAAColorTex_, 0, DXGI_FORMAT_R8G8B8A8_UNORM);
-    }
-
-    pRender_->RenderPostFxs(postFxsQueue_, numPostFxsInQueue_);
-}
-
-//---------------------------------------------------------
-// Desc:   init a single frame buffer which is used to render material big icon
-//         (for the editor's material browser)
-// 
-// Args:   - width, height:   frame buffer's dimensions
-//---------------------------------------------------------
-bool CGraphics::InitMatBigIconFrameBuf(const uint width, const uint height)
-{
-    // check input args
-    if (width <= 0 && height <= 0)
-    {
-        LogErr(LOG, "input icon width or height is wrong, it must be > 0 (current w: %d, h: %d)", width, height);
-        return false;
-    }
-
-    // setup params for the frame buffers
-    FrameBufSpec fbSpec;
-    fbSpec.width          = width;
-    fbSpec.height         = height;
-    fbSpec.format         = DXGI_FORMAT::DXGI_FORMAT_R8G8B8A8_UNORM;
-    fbSpec.screenNear     = GetD3D().GetNearZ();
-    fbSpec.screenDepth    = GetD3D().GetFarZ();
-
-    // TODO: if input params differ from the frame buffer's params we
-    // need to recreate the frame buffer according to new params
-
-    if (!materialBigIconFrameBuf_.Init(fbSpec))
-    {
-        LogErr(LOG, "can't initialize a material's big icon");
-        return false;
-    }
-
-    return true;
-}
-
-//---------------------------------------------------------
-// Desc:   initialize frame buffers which will be used to render material icons
-//         (for material browser in the editor)
-// Args:   - numBuffers:             how many buffers we will init
-//         - width, height:          frame buffer's dimensions
-//         - outShaderResourceViews: output array of ptr to texture resource views
-//---------------------------------------------------------
-bool CGraphics::InitMatIconFrameBuffers(
-    const size numBuffers,
-    const uint32 width,
-    const uint32 height,
-    cvector<ID3D11ShaderResourceView*>& outShaderResourceViews)
-{
-    // check input args
-    if (numBuffers <= 0)
-    {
-        LogErr(LOG, "input number of icons must be > 0");
-        return false;
-    }
-    if (width <= 0 && height <= 0)
-    {
-        LogErr(LOG, "input width and height must be > 0 (current w: %zu, h: %zu)", width, height);
-        return false;
-    }
-
-    // setup params for the frame buffers (we will use the same params for each)
-    FrameBufSpec fbSpec;
-    fbSpec.width       = (UINT)width;
-    fbSpec.height      = (UINT)height;
-    fbSpec.format      = DXGI_FORMAT::DXGI_FORMAT_R8G8B8A8_UNORM;
-    fbSpec.screenNear  = GetD3D().GetNearZ();
-    fbSpec.screenDepth = GetD3D().GetFarZ();
-
-    // release memory from the previous set of frame buffers
-    for (FrameBuffer& buf : materialsFrameBuffers_)
-        buf.Shutdown();
-
-    // alloc memory for frame buffers and init them
-    materialsFrameBuffers_.resize(numBuffers);
-    outShaderResourceViews.resize(numBuffers, nullptr);
-
-    for (index i = 0; FrameBuffer& buf : materialsFrameBuffers_)
-    {
-        if (!buf.Init(fbSpec))
-        {
-            // release all the buffers
-            for (FrameBuffer& buf : materialsFrameBuffers_)
-                buf.Shutdown();
-
-            LogErr(LOG, "can't init a frame buffer (idx: %d)", (int)i);
-            return false;
-        }
-
-        ++i;
-    }
-
-    // copy frame buffers texture ptrs into the output array
-    for (int i = 0; FrameBuffer & buf : materialsFrameBuffers_)
-        outShaderResourceViews[i++] = buf.GetSRV();
-
-    return true;
-}
-
-//---------------------------------------------------------
-// Desc:  render a single material preview (when we are in the material's editor)
-//---------------------------------------------------------
-bool CGraphics::RenderBigMaterialIcon(
-    const MaterialID matID,
-    const float yRotationAngle,
-    ID3D11ShaderResourceView** outMaterialImg)
-{
-    if (!outMaterialImg)
-    {
-        LogErr(LOG, "input shader resource view == NULL");
-        return false;
-    }
-
-    // get a sphere model
-    const ModelID       sphereId   = g_ModelMgr.GetModelIdByName("basic_sphere");
-    const Model&        sphere     = g_ModelMgr.GetModelById(sphereId);
-    const MeshGeometry& sphereMesh = sphere.GetMeshes();
-
-    const VertexBuffer<Vertex3D>& vb = sphereMesh.vb_;
-    const IndexBuffer<UINT>&      ib = sphereMesh.ib_;
-    const UINT                offset = 0;
-
-    // setup world, view and proj matrices
-    const XMMATRIX W = XMMatrixRotationY(yRotationAngle);
-    const XMMATRIX V = XMMatrixTranslation(0, 0, 1.1f);
-    const XMMATRIX P = XMMatrixPerspectiveFovLH(1.0f, 1.0f, 0.1f, 100.0f);
-
-    pRender_->UpdateCbWorldAndViewProj(XMMatrixTranspose(W), XMMatrixTranspose(V * P));
-
-    // bind shader and prepare IA for rendering
-    pRender_->BindShaderByName("MaterialIconShader");
-    pRender_->SetPrimTopology (D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    pRender_->BindVB          (vb.GetAddrOf(), vb.GetStride(), offset);
-    pRender_->BindIB          (ib.Get(), DXGI_FORMAT_R32_UINT);
-
-    // prepare responsible frame buffer for rendering
-    materialBigIconFrameBuf_.ClearBuffers(0,0,0,0);
-    materialBigIconFrameBuf_.Bind();
-
-    // bind material
-    const Material& mat = g_MaterialMgr.GetMatById(matID);
-    BindMaterial(mat);
-    pRender_->UpdateCbMaterialColors(
-        mat.ambient,
-        mat.diffuse,
-        mat.specular,
-        mat.reflect);
-
-    // draw
-    pRender_->DrawIndexed(ib.GetIndexCount(), 0U, 0U);
-
-    // reset camera's viewProj to the previous one (it can be game or editor camera)
-    pRender_->UpdateCbViewProj(XMMatrixTranspose(viewProj_));
-
-    // copy frame buffer texture into the input SRV
-    *outMaterialImg = materialBigIconFrameBuf_.GetSRV();
-
-    GetD3D().ResetBackBufferRenderTarget();
-    GetD3D().ResetViewport();
-
-    return true;
-}
-
-//-----------------------------------------------------------------------------
-// Desc:   render material icons (just sphere models with particular material) into
-//         frame buffer, so later we will use its shader resource views
-//         for visualization of materials (in the editor)
-//-----------------------------------------------------------------------------
-bool CGraphics::RenderMaterialsIcons()
-{
-    Render::CRender* pRender = pRender_;
-
-    // get a sphere model
-    const ModelID       sphereId   = g_ModelMgr.GetModelIdByName("basic_sphere");
-    const Model&        sphere     = g_ModelMgr.GetModelById(sphereId);
-    const MeshGeometry& sphereMesh = sphere.GetMeshes();
-
-    const VertexBuffer<Vertex3D>& vb  = sphereMesh.vb_;
-    const IndexBuffer<UINT>&      ib  = sphereMesh.ib_;
-    const UINT            indexCount  = ib.GetIndexCount();
-
-    // setup world, view and proj matrices
-    const XMMATRIX W = XMMatrixIdentity();
-    const XMMATRIX V = XMMatrixTranslation(0, 0, 1.1f);
-    const XMMATRIX P = XMMatrixPerspectiveFovLH(1.0f, 1.0f, 0.1f, 100.0f);
-
-    // prepare IA for rendering, bind shaders, set matrices
-    pRender->BindShaderByName("MaterialIconShader");
-    pRender->UpdateCbWorldAndViewProj(W, XMMatrixTranspose(V * P));
-
-    pRender->SetPrimTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    pRender->BindVB(vb.GetAddrOf(), vb.GetStride(), 0);
-    pRender->BindIB(ib.Get(), DXGI_FORMAT_R32_UINT);
-
-
-    // clear all the previous content of frame buffers
-    for (FrameBuffer& buf : materialsFrameBuffers_)
-        buf.ClearBuffers(0,0,0,0);
-
-    // render material by idx into responsible frame buffer
-    for (MaterialID matId = 0; FrameBuffer& buf : materialsFrameBuffers_)
-    {
-        // bind material data and its textures
-        const Material& mat = g_MaterialMgr.GetMatById(matId);
-        BindMaterial(mat);
-        pRender->UpdateCbMaterialColors(mat.ambient, mat.diffuse, mat.specular, mat.reflect);
-
-        // render geometry
-        buf.Bind();
-        pRender->DrawIndexed(indexCount, 0U, 0U);
-
-        ++matId;
-    }
-
-    // reset camera's viewProj to the previous one (it can be game or editor camera)
-    pRender->UpdateCbViewProj(XMMatrixTranspose(viewProj_));
-
-    GetD3D().ResetBackBufferRenderTarget();
-    GetD3D().ResetViewport();
-
-    return true;
-}
-
-//---------------------------------------------------------
-// Desc:  render all the 3d decals from the decals rendering list
-//---------------------------------------------------------
-void CGraphics::RenderDecals()
-{
-    Render::CRender* pRender = pRender_;
-
-    const uint32 numDecals = g_ModelMgr.GetNumDecals();
-
-    if (numDecals == 0)
-        return;
-
-    pRender->SetPrimTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    //BindMaterialById(0);
-
-    // bind material
-    pRender->BindShaderByName("DecalShader");
-    const Material& mat = g_MaterialMgr.GetMatByName("wallmark");
-    BindMaterial(mat);
-    pRender->UpdateCbMaterialColors(mat.ambient, mat.diffuse, mat.specular, mat.reflect);
-
-    // update params which we will use to generate a 2D sprite (in geometry shader)
-    const VertexBuffer<VertexDecal3D>& vb = g_ModelMgr.GetDecalsVB();
-    const IndexBuffer<uint16>&         ib = g_ModelMgr.GetDecalsIB();
-
-    pRender->BindVB(vb.GetAddrOf(), vb.GetStride(), 0);
-    pRender->BindIB(ib.Get(), DXGI_FORMAT_R16_UINT);
-
-    // render each decal
-    for (uint32 i = 0; i < numDecals; ++i)
-        pRender->DrawIndexed(ib.GetIndexCount(), 0, i * NUM_VERTS_PER_DECAL);
-}
-
-//---------------------------------------------------------
-//---------------------------------------------------------
-void BindModelGrassFieldChannel(
-    ModelID& currModelId,
-    Render::CRender* pRender,
-    Model** ppGrass,
-    const GrassField& field,
-    const int channel,
-    UINT& indexCount)
-{
-    currModelId = field.grassModelId[channel];
-    Model& grass = g_ModelMgr.GetModelById(currModelId);
-
-    *ppGrass = &grass;
-
-    const VertexBuffer<Vertex3D>* pVB = &grass.GetVB();
-    const IndexBuffer<UINT>*      pIB = &grass.GetIB();
-
-    // bind VB/IB and instanced buf
-    ID3D11Buffer* const vbs[2] = { pVB->Get(), field.pInstancedBuf };
-    const UINT      strides[2] = { pVB->GetStride(), sizeof(GrassInstance) };
-    const UINT      offsets[2] = { 0, 0 };
-
-    pRender->BindVBs(0, 2, vbs, strides, offsets);
-    pRender->BindIB(pIB->Get(), DXGI_FORMAT_R32_UINT);
-
-    indexCount = pIB->GetIndexCount();
-}
-
-//---------------------------------------------------------
-// Desc:  render grass instances for a grass field by input index
-//---------------------------------------------------------
-void CGraphics::RenderGrassField(const vsize fieldIdx)
-{
-    assert(fieldIdx < g_GrassMgr.GetNumGrassFields());
-
-    // render stats counters
-    UINT numDrawnVerts     = 0;
-    UINT numDrawnTris      = 0;
-    UINT numDrawnInstances = 0;
-    UINT numDrawCalls      = 0;
-
-    UINT indexCount = 0;
-
-    ModelID currGrassModelId = INVALID_MODEL_ID;
-    UINT    startInstanceLocation = 0;
-    Model*  pGrass = nullptr;
-    
-    const GrassField& field = g_GrassMgr.GetGrassField(fieldIdx);
-
-
-    // bind one shader for the whole field
-    pRender_->BindShaderByName("GrassShaderInstance");
-
-    // bind material for the whole field
-    const Material& mat = g_MaterialMgr.GetMatById(field.matId);
-    BindMaterial(mat);
-    pRender_->UpdateCbMaterialColors(mat.ambient, mat.diffuse, mat.specular, mat.reflect);
-
-    // set how many billboard images we have horizontally and vertically for this field
-    pRender_->SetGrassTexRowsCols(field.texSlots, field.texRows);
-
-
-    // render each channel of the grass field
-    for (int ch = 0; ch < field.numChannels; ++ch)
-    {
-        // if we need to change geometry (grass model) for this channel
-        if (currGrassModelId != field.grassModelId[ch])
-        {
-            BindModelGrassFieldChannel(currGrassModelId, pRender_, &pGrass, field, ch, indexCount);
-        }
-
-        // draw geometry
-        const uint32 numInstances = field.instancesBufCounts[ch];
-
-        pRender_->DrawIndexedInstanced(
-            indexCount,
-            numInstances,
-            0, 0,                               // index and vertex start
-            startInstanceLocation);             
-
-        startInstanceLocation += numInstances;
-
-        numDrawnVerts     += pGrass->GetVB().GetVertexCount();
-        numDrawnTris      += indexCount / 3;
-        numDrawnInstances += numInstances;
-        numDrawCalls++;
-    }
-
-
-    // calc render stats
-    rndStat_.numDrawnVerts[GEOM_TYPE_GRASS]     += numDrawnVerts * numDrawnInstances;
-    rndStat_.numDrawnTris[GEOM_TYPE_GRASS]      += numDrawnTris * numDrawnInstances;
-
-    rndStat_.numDrawnInstances[GEOM_TYPE_GRASS] += numDrawnInstances;
-    rndStat_.numDrawCalls[GEOM_TYPE_GRASS]      += numDrawCalls;
-}
-
-//---------------------------------------------------------
-// Desc:  just render grass planes
-//---------------------------------------------------------
-void CGraphics::RenderGrass()
-{
-    pRender_->SetPrimTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-
-    for (const VisibleGrassField& visField : g_GrassMgr.GetVisibleFields())
-        RenderGrassField(visField.fieldIdx);
-}
-
-//---------------------------------------------------------
-//---------------------------------------------------------
-void PrintDumpInstancesBatches(
-    const char* groupName,
-    const cvector<Render::InstanceBatch>& batches)
-{
-    assert(!StrHelper::IsEmpty(groupName));
-
-    LogMsg(LOG, "dump instances batches (group: %s):", groupName);
-
-    for (int i = 0; const Render::InstanceBatch& batch : batches)
-    {
-        printf("\t[%d] %-40s num_inst %-5d rs %d  bs %d  dss %d\n",
-            i,
-            batch.name,
-            (int)batch.numInstances,
-            (int)batch.rsId,
-            (int)batch.bsId,
-            (int)batch.dssId);
-        i++;
-    }
-    printf("\n");
-}
-
-//---------------------------------------------------------
-// Desc:   render all the instances from the input array
-// Args:   - pRender:               a ptr to CRender class from the Render module
-//         - instanceBatches:       array of instance batches
-//                                  (one batch can represent many instances)
-//         - startInstanceLocation: where start to get data in instances buffer
-//                                  for currently rendered instances
-//         - stat:                  a container for rendering statistic
-//---------------------------------------------------------
-void CGraphics::RenderInstanceGroups(
-    const cvector<Render::InstanceBatch>& instanceBatches,
-    const eGeomType geomType,
-    UINT& startInstanceLocation)
-{
-    Render::CRender* pRender = pRender_;
-
-    uint32 numDrawnVertices = 0;
-    uint32 numDrawnTriangles = 0;
-    uint32 numDrawnInstances = 0;
-    uint32 numDrawCalls = 0;
-
-    // render each batch of instances
-    for (const Render::InstanceBatch& batch : instanceBatches)
-    {
-        pRender->SetRenderStates(batch.alphaClip, batch.rsId, batch.bsId, batch.dssId);
-        pRender->SetTexturesPS(TEX_START_SLOT, NUM_TEXTURE_TYPES, batch.textures);
-
-        pRender->RenderInstances(batch, startInstanceLocation);
-
-        // stride idx in the instances buffer and accumulate render statistic
-        startInstanceLocation  += (UINT)batch.numInstances;
-
-        numDrawnVertices  += (batch.numInstances * batch.subset.vertexCount);
-        numDrawnTriangles += (batch.numInstances * batch.subset.indexCount / 3);
-        numDrawnInstances += batch.numInstances;
-        numDrawCalls++;
-    }
-
-
-    // calc render statistic
-    rndStat_.numDrawnVerts[GEOM_TYPE_ENTTS]     += numDrawnVertices;
-    rndStat_.numDrawnVerts[geomType]            += numDrawnVertices;
-
-    rndStat_.numDrawnTris[GEOM_TYPE_ENTTS]      += numDrawnTriangles;
-    rndStat_.numDrawnTris[geomType]             += numDrawnTriangles;
-
-    rndStat_.numDrawnInstances[GEOM_TYPE_ENTTS] += numDrawnInstances;
-    rndStat_.numDrawnInstances[geomType]        += numDrawnInstances;
-
-    rndStat_.numDrawCalls[GEOM_TYPE_ENTTS]      += numDrawCalls;
-    rndStat_.numDrawCalls[geomType]             += numDrawCalls;
-}
-
-//---------------------------------------------------------
-//---------------------------------------------------------
-void CGraphics::DepthPrepassInstanceGroup(
-    const cvector<Render::InstanceBatch>& instanceBatches,
-    const eGeomType geomType,
-    UINT& startInstanceLocation)
-{
-
-    // if we have got masked type we just skip it
-    if (geomType == GEOM_TYPE_MASKED)
-    {
-        for (const Render::InstanceBatch& batch : instanceBatches)
-        {
-            // stride idx in the instances buffer
-            startInstanceLocation += (UINT)batch.numInstances;
-        }
-        return;
-    }
-
-    Render::CRender* pRender = pRender_;
-
-    for (const Render::InstanceBatch& batch : instanceBatches)
-    {
-        //BindMaterial(pRender, batch.renderStates, batch.textures);
-        pRender->DepthPrepassInstances(batch, startInstanceLocation);
-
-        // stride idx in the instances buffer
-        startInstanceLocation  += (UINT)batch.numInstances;
-    }
-}
-
-//---------------------------------------------------------
-// Desc:   render currently selected player's weapon
-//---------------------------------------------------------
-void CGraphics::RenderPlayerWeapon()
-{
-    pRender_->SetPrimTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    RenderSkinnedModel(pEnttMgr_->playerSys_.GetActiveWeaponId());
-}
-
-//---------------------------------------------------------
-// Helper for work with quaternions
-//---------------------------------------------------------
-inline XMVECTOR QuatRotAxis(const XMVECTOR& axis, const float angle)
-{
-    return DirectX::XMQuaternionRotationAxis(axis, angle);
-}
-
-inline XMVECTOR QuatMul(const XMVECTOR& q1, const XMVECTOR& q2)
-{
-    return DirectX::XMQuaternionMultiply(q1, q2);
-}
-
-//---------------------------------------------------------
-// Desc:  render animated entity by input ID (using vertex skinning)
-//---------------------------------------------------------
-void CGraphics::RenderSkinnedModel(const EntityID enttId)
-{
-    if (enttId == 0)
-        return;
-
-    Render::CRender*      pRender       = pRender_;
-    ECS::EntityMgr&       enttMgr       = *pEnttMgr_;
-    ECS::TransformSystem& transformSys  = pEnttMgr_->transformSys_;
-    const char*           enttName      = enttMgr.nameSys_.GetNameById(enttId);
-
-    if (!enttMgr.animationSys_.HasAnimation(enttId))
-    {
-        LogErr(LOG, "you try to render entity (id: %" PRIu32 ", name: %s) as skinned (animated) but there is no skeleton/animation for it", enttId, enttName);
-        return;
-    }
-
-    // prepare model's instance
-    const ModelID      modelId = enttMgr.modelSys_.GetModelIdRelatedToEntt(enttId);
-    const Model&         model = g_ModelMgr.GetModelById(modelId);
-    const MeshGeometry& meshes = model.GetMeshes();
-
-    const XMVECTOR quatRotZ = QuatRotAxis({ 0,0,1 }, +PIDIV2/2);
-    const XMVECTOR quatRotY = QuatRotAxis({ 0,1,0 }, -PIDIV2);
-    const XMVECTOR quat     = QuatMul(quatRotZ, quatRotY);
-    const XMMATRIX R        = XMMatrixRotationQuaternion(quat);
-    const XMMATRIX W        = XMMatrixTranspose(transformSys.GetWorld(enttId));
-
-    //---------------------------------
-
-    // get animation data for current entity
-    SkeletonID skeletonId = 0;
-    AnimationID animationId = 0;
-    float timePos = 0;
-    pEnttMgr_->animationSys_.GetData(enttId, skeletonId, animationId, timePos);
-
-    // update bone transformations for this frame
-    s_BoneTransforms.resize(MAX_NUM_BONES_PER_CHARACTER, DirectX::XMMatrixIdentity());
-    AnimSkeleton& skeleton = g_AnimationMgr.GetSkeleton(skeletonId);
-
-    skeleton.GetFinalTransforms(animationId, timePos, s_BoneTransforms);
-
-    //---------------------------------
-
-    // update constant buffers
-    pRender->UpdateCbBoneTransforms(s_BoneTransforms);
-    pRender->UpdateCbWorldInvTranspose(MathHelper::InverseTranspose(W));
-    pRender->UpdateCbWorldAndViewProj(W, DirectX::XMMatrixTranspose(viewProj_));
-
-    // bind a shader, prepare AI for rendering
-    pRender->SetPrimTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    pRender->BindIB(meshes.ib_.Get(), DXGI_FORMAT_R32_UINT);
-
-    const UINT stride0 = sizeof(Vertex3D);
-    const UINT offset0 = 0;
-
-    const UINT sizeofUINT4 = 16;
-    const UINT stride1 = sizeof(XMFLOAT4) + sizeofUINT4;
-    const UINT offset1 = 0;
-    
-    ID3D11Buffer*   vbs[2] = { meshes.vb_.Get(), skeleton.GetBonesVB() };
-    const UINT  strides[2] = { stride0, stride1 };
-    const UINT  offsets[2] = { offset0, offset1 };
-
-    pRender->BindVBs(0, 2, vbs, strides, offsets);
-
-    //---------------------------------
-
-    // render each mesh of the model separately so we will receive a complete image
-    for (int i = 0; i < model.GetNumSubsets(); ++i)
-    {
-        // bind material and update a const buffer with colors
-        const Subset& mesh  = meshes.subsets_[i];
-        const Material& mat = g_MaterialMgr.GetMatById(mesh.materialId);
-
-        pRender->BindShaderById(mat.shaderId);
-        BindMaterial(mat);
-        pRender->UpdateCbMaterialColors(mat.ambient, mat.diffuse, mat.specular, mat.reflect);
-
-        pRender->DrawIndexed(mesh.indexCount, mesh.indexStart, mesh.vertexStart);
-    }
-}
-
-//---------------------------------------------------------
-// Desc:   render particles onto the screen
-//---------------------------------------------------------
-void CGraphics::RenderParticles()
-{
-    Render::CRender&                render        = *pRender_;
-    ECS::ParticleSystem&            particleSys   = pEnttMgr_->particleSys_;
-    const ECS::ParticlesRenderData& particlesData = particleSys.GetParticlesToRender();
-    const int                       numParticles  = (int)particlesData.particles.size();
-
-    if (numParticles == 0)
-        return;
-
-    render.SetPrimTopology(D3D11_PRIMITIVE_TOPOLOGY_POINTLIST);
-
-    // for particles we bind only vertex buffer
-    const VertexBuffer<BillboardSprite>& vb = g_ModelMgr.GetBillboardsBuffer();
-    render.BindVB(vb.GetAddrOf(), vb.GetStride(), 0);
-
-    // go through particles emitters and render its particles
-    UINT numDrawnParticles = 0;
-    UINT numDrawCalls = 0;
-
-    // render each type of particles separately
-    for (index i = 0; i < particlesData.materialIds.size(); ++i)
-    {
-        const Material& mat = g_MaterialMgr.GetMatById(particlesData.materialIds[i]);
-        BindMaterial(mat);
-        render.BindShaderById(mat.shaderId);
-
-        render.Draw(particlesData.numInstances[i], particlesData.baseInstance[i]);
-
-        numDrawnParticles += particlesData.numInstances[i];
-        numDrawCalls++;
-    }
-
-    // calc some render states
-    rndStat_.numDrawnVerts[GEOM_TYPE_PARTICLE]     = numDrawnParticles * 4;    // each particle vertex become a billboard quad of 4 vertices
-    rndStat_.numDrawnTris[GEOM_TYPE_PARTICLE]      = numDrawnParticles * 2;    // each particle consists of 2 triangles (one quad)
-    rndStat_.numDrawnInstances[GEOM_TYPE_PARTICLE] = numParticles;             // how many separate particles we have rendered
-    rndStat_.numDrawCalls[GEOM_TYPE_PARTICLE]      = numDrawCalls;
-}
-
-//---------------------------------------------------------
-// Desc:  render sky shape (skybox, skysphere, skydome) onto the screen
-//---------------------------------------------------------
-void CGraphics::RenderSkyDome()
-{
-    // check if we at least have a sky entity
-    const EntityID skyEnttId = pEnttMgr_->nameSys_.GetIdByName("sky");
-
-    // if we haven't any sky entity
-    if (skyEnttId == INVALID_ENTT_ID)
-        return;
-
-    const SkyModel& sky = g_ModelMgr.GetSky();
-    Render::SkyInstance instance;
-
-    instance.vertexStride = sky.GetVertexStride();
-    instance.pVB          = sky.GetVB().Get();
-    instance.pIB          = sky.GetIB().Get();
-    instance.indexCount   = sky.GetNumIndices();
-
-    // setup IA
-    pRender_->SetPrimTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-
-    // bind sky material
-    const Material& mat = g_MaterialMgr.GetMatById(sky.GetMaterialId());
-    pRender_->BindShaderById(mat.shaderId);
-    pRender_->SetRenderStates(mat.alphaClip, mat.rsId, mat.bsId, mat.dssId);
-
-    // compute a worldViewProj matrix for the sky instance
-    const XMFLOAT3 skyOffset     = pEnttMgr_->transformSys_.GetPosition(skyEnttId);
-    const XMFLOAT3 eyePos        = pEnttMgr_->cameraSys_.GetPos(currCameraId_);
-    const XMFLOAT3 tr            = skyOffset + eyePos;
-    const XMMATRIX world         = DirectX::XMMatrixTranslation(tr.x, tr.y, tr.z);
-    const XMMATRIX WVP           = DirectX::XMMatrixTranspose(world * viewProj_);
-
-    // prepare input assembler (IA) and update const buffers
-    pRender_->BindVB(&instance.pVB, instance.vertexStride, 0);
-    pRender_->BindIB(instance.pIB, DXGI_FORMAT_R16_UINT);
-    pRender_->UpdateCbWorldViewProj(WVP);
-
-    // bind shader and render sky
-    pRender_->DrawIndexed(instance.indexCount, 0, 0);
-
-    // calc render stats
-    rndStat_.numDrawnVerts[GEOM_TYPE_SKY] = sky.GetNumVertices();
-    rndStat_.numDrawnTris [GEOM_TYPE_SKY] = sky.GetNumIndices() / 3;
-
-    rndStat_.numDrawnInstances[GEOM_TYPE_SKY]++;
-    rndStat_.numDrawCalls     [GEOM_TYPE_SKY]++;
-}
-
-//---------------------------------------------------------
-// Desc:  render sky clouds onto the screen
-//---------------------------------------------------------
-void CGraphics::RenderSkyClouds()
-{
-    const SkyPlane& skyPlane             = g_ModelMgr.GetSkyPlane();
-    const VertexBuffer<VertexPosTex>& vb = skyPlane.GetVB();
-    const IndexBuffer<uint16>&        ib = skyPlane.GetIB();
-
-    // bind buffers, material, and shader
-    pRender_->BindVB(vb.GetAddrOf(), vb.GetStride(), 0);
-    pRender_->BindIB(ib.Get(), DXGI_FORMAT_R16_UINT);
-
-    Material& mat = g_MaterialMgr.GetMatById(skyPlane.GetMaterialId());
-    pRender_->BindShaderById(mat.shaderId);
-    BindMaterial(mat);
-
-    // render
-    GetContext()->DrawIndexed(skyPlane.GetNumIndices(), 0, 0);
-
-    // calc render stats
-    rndStat_.numDrawnVerts[GEOM_TYPE_SKY_PLANE] = vb.GetVertexCount();
-    rndStat_.numDrawnTris [GEOM_TYPE_SKY_PLANE] = ib.GetIndexCount() / 3;
-
-    rndStat_.numDrawnInstances[GEOM_TYPE_SKY_PLANE]++;
-    rndStat_.numDrawCalls[GEOM_TYPE_SKY_PLANE]++;
-}
-
-//---------------------------------------------------------
-// Desc:  execute depth pre-pass for terrain's geometry
-//---------------------------------------------------------
-void CGraphics::TerrainDepthPrepass()
-{
-    Render::CRender* pRender = pRender_;
-
-    // prepare the terrain instance
-    Terrain& terrain = g_ModelMgr.GetTerrain();
-
-    // prepare IA stage and shaders
-    pRender->BindShaderByName("TerrainDepthPrepass");
-    pRender->SetPrimTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-
-    pRender->BindVB(terrain.GetVbAddr(), terrain.GetVertexStride(), 0);
-    pRender->BindIB(terrain.GetIB(), DXGI_FORMAT_R32_UINT);
-
-
-    const TerrainLodMgr& lodMgr      = terrain.GetLodMgr();
-    const int terrainLen             = terrain.GetTerrainLength();
-    const int numPatchesPerSide      = terrain.GetNumPatchesPerSide();
-    const float invNumPatchesPerSide = 1.0f / numPatchesPerSide;
-    const int patchSize              = lodMgr.GetPatchSize();
-
-    // render each visible patch (sector) of the terrain
-    for (const int idx : terrain.GetAllVisiblePatches())
-    {
-        const TerrainLodMgr::PatchLod& plod = lodMgr.GetPatchLodInfo(idx);
-
-        UINT baseIndex = 0;
-        UINT indexCount = 0;
-        terrain.GetLodInfoByPatch(plod, baseIndex, indexCount);
-
-        const int patchZ = (int)(idx * invNumPatchesPerSide);  // const int patchZ = idx / numPatchesPerSide;
-        const int patchX = idx & (numPatchesPerSide - 1);      // const int patchX = idx % numPatchesPerSide;
-        const int z      = patchZ * (patchSize - 1);
-        const int x      = patchX * (patchSize - 1);
-
-        const UINT baseVertex = (UINT)(z * terrainLen + x);
-
-        // draw a patch
-        pRender->DrawIndexed(indexCount, baseIndex, baseVertex);
-    }
-}
-
-//---------------------------------------------------------
-// Desc:  render each terrain's patch (sector) by its index
-//---------------------------------------------------------
-void RenderTerrainPatches(
-    Terrain& terrain,
-    Render::CRender* pRender,
-    UINT& numDrawnTriangles,
-    const cvector<int>& patchesIdxs)
-{
-    assert(pRender);
-
-    const TerrainLodMgr& lodMgr      = terrain.GetLodMgr();
-    const int terrainLen             = terrain.GetTerrainLength();
-    const int numPatchesPerSide      = terrain.GetNumPatchesPerSide();
-    const float invNumPatchesPerSide = 1.0f / numPatchesPerSide;
-    const int patchSize              = lodMgr.GetPatchSize();
-
-    for (const int idx : patchesIdxs)
-    {
-        const TerrainLodMgr::PatchLod& plod = lodMgr.GetPatchLodInfo(idx);
-
-        UINT baseIndex = 0;
-        UINT indexCount = 0;
-        terrain.GetLodInfoByPatch(plod, baseIndex, indexCount);
-
-        const int patchZ = (int)(idx * invNumPatchesPerSide);  // const int patchZ = idx / numPatchesPerSide;
-        const int patchX = idx & (numPatchesPerSide - 1);      // const int patchX = idx % numPatchesPerSide;
-        const int z      = patchZ * (patchSize - 1);
-        const int x      = patchX * (patchSize - 1);
-
-        const UINT baseVertex = (UINT)(z * terrainLen + x);
-
-        // draw a patch
-        pRender->DrawIndexed(indexCount, baseIndex, baseVertex);
-
-        numDrawnTriangles += (indexCount / 3);
-    }
-}
-
-//---------------------------------------------------------
-// Desc:   render the terrain onto the screen
-//---------------------------------------------------------
-void CGraphics::RenderTerrain()
-{
-    Terrain&    terrain = g_ModelMgr.GetTerrain();
-    const Material& mat = g_MaterialMgr.GetMatById(terrain.materialID_);
-
-    // manually bind terrain's material
-    ID3D11ShaderResourceView* texViews[NUM_TEXTURE_TYPES]{ nullptr };
-    g_TextureMgr.GetTexViewsByIds(mat.texIds, NUM_TEXTURE_TYPES, texViews);
-
-    // bind textures to VS as well (because we need to sample terrain's splat map in some vertex shaders)
-    pRender_->SetTexturesVS(TEX_START_SLOT, NUM_TEXTURE_TYPES, texViews);
-    pRender_->SetTexturesPS(TEX_START_SLOT, NUM_TEXTURE_TYPES, texViews);
-
-    pRender_->SetRenderStates(mat.alphaClip, mat.rsId, mat.bsId, mat.dssId);
-    pRender_->UpdateCbMaterialColors(mat.ambient, mat.diffuse, mat.specular, mat.reflect);
-    pRender_->SetPrimTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-
-    // bind buffers
-    pRender_->BindVB(terrain.GetVbAddr(), terrain.GetVertexStride(), 0);
-    pRender_->BindIB(terrain.GetIB(), DXGI_FORMAT_R32_UINT);
-
-
-    UINT numDrawnTris    = 0;
-    size numDrawnPatches = 0;
-    size numDrawCalls    = 0;
-
-    const cvector<int>& highDetailed = terrain.GetHighDetailedPatches();
-    const cvector<int>& midDetailed  = terrain.GetMidDetailedPatches();
-    const cvector<int>& lowDetailed  = terrain.GetLowDetailedPatches();
-
-    pRender_->BindShaderByName("TerrainShader");
-    RenderTerrainPatches(terrain, pRender_, numDrawnTris, highDetailed);
-
-    pRender_->BindShaderByName("TerrainMidLodShader");
-    RenderTerrainPatches(terrain, pRender_, numDrawnTris, midDetailed);
-
-    pRender_->BindShaderByName("TerrainLowLodShader");
-    RenderTerrainPatches(terrain, pRender_, numDrawnTris, lowDetailed);
-
-
-    // gather some rendering stats
-    numDrawnPatches += highDetailed.size();
-    numDrawCalls    += highDetailed.size();
-
-    numDrawnPatches += midDetailed.size();
-    numDrawCalls    += midDetailed.size();
-
-    numDrawnPatches += lowDetailed.size();
-    numDrawCalls    += lowDetailed.size();
-    
-    rndStat_.numDrawnTris[GEOM_TYPE_TERRAIN]      = (uint32)numDrawnTris;
-    rndStat_.numDrawnInstances[GEOM_TYPE_TERRAIN] = (uint32)numDrawnPatches;
-    rndStat_.numDrawCalls[GEOM_TYPE_TERRAIN]      = (uint32)numDrawCalls;
-
-    pSysState_->numDrawnTerrainPatches            = (uint32)numDrawnPatches;
-    pSysState_->numCulledTerrainPatches           = (uint32)(terrain.GetNumAllPatches() - numDrawnPatches);
-}
-
-//---------------------------------------------------------
-
-void CGraphics::RenderDebugShapes()
-{
-    // reset all the render states to default before lines rendering
-    ResetRenderStatesToDefault();
-
-    DbgShapeRender renderer;
-    renderer.Render(pRender_, pSysState_->isGameMode);
 }
 
 //---------------------------------------------------------
@@ -1951,8 +823,8 @@ void CGraphics::SetupLightsForFrame(Render::PerFrameData& outData)
     const int numActivePointLights = (int)activePointL.size();
     const int numActiveSpotLights  = (int)spotLData.size();
 
-    pSysState_->numVisiblePointLights = (uint32)numActivePointLights;
-    pSysState_->numVisibleSpotlights  = (uint32)numActiveSpotLights;
+    g_SysState.numVisPointLight = (uint32)numActivePointLights;
+    g_SysState.numVisSpotLight  = (uint32)numActiveSpotLights;
 
     // prepare enough memory for lights buffer
     outData.ResizeLightData((int)numAllDirLights, numActivePointLights, numActiveSpotLights);
@@ -2031,78 +903,6 @@ void CGraphics::SetupLightsForFrame(Render::PerFrameData& outData)
     }
 }
 
-
-//==================================================================================
-// POST EFFECTS CONTROL
-//==================================================================================
-
-//---------------------------------------------------------
-// Desc:  is post fx by input type currently enabled?
-//---------------------------------------------------------
-bool CGraphics::IsPostFxEnabled(const ePostFxType type) const
-{
-    bool bEnabled = false;
-
-    for (uint8 i = 0; i < numPostFxsInQueue_; ++i)
-        bEnabled |= (postFxsQueue_[i] == type);
-
-    return bEnabled;
-}
-
-//---------------------------------------------------------
-// Desc:  push a new post fx at the end of post effects rendering queue
-//---------------------------------------------------------
-void CGraphics::PushPostFx(const ePostFxType type)
-{
-    // check input args
-    if (numPostFxsInQueue_ >= MAX_NUM_POST_EFFECTS)
-    {
-        LogErr(LOG, "can't push post fx (%d): you can't use more than %d post effects at once", (int)type, MAX_NUM_POST_EFFECTS);
-        return;
-    }
-
-    if (type >= NUM_POST_EFFECTS)
-    {
-        LogErr(LOG, "lol, your post effect type is wrong (%d)", (int)type);
-        return;
-    }
-
-
-    // push back this post fx
-    postFxsQueue_[numPostFxsInQueue_] = type;
-    numPostFxsInQueue_++;
-}
-
-//---------------------------------------------------------
-// Desc:  remove post fx of particular type from the post-effect queue
-//---------------------------------------------------------
-void CGraphics::RemovePostFx(const ePostFxType type)
-{
-    for (uint8 i = 0; i < numPostFxsInQueue_; ++i)
-    {
-        if (postFxsQueue_[i] == type)
-            RemovePostFx(i);
-    }
-}
-
-//---------------------------------------------------------
-// Desc:  remove post fx by input order number from the post-effects queue
-//---------------------------------------------------------
-void CGraphics::RemovePostFx(const uint8 orderNum)
-{
-    if (orderNum >= numPostFxsInQueue_)
-    {
-        LogErr(LOG, "wrong order num (%d)", (int)orderNum);
-    }
-
-    // shirt left
-    for (int i = (int)orderNum; i < numPostFxsInQueue_; ++i)
-        postFxsQueue_[i] = postFxsQueue_[i + 1];
-
-    //postFxsQueue_[numPostFxsInQueue_-1] = ePostFxType(-1);  // remove last
-    numPostFxsInQueue_--;                                   // decrease counter
-}
-
 //---------------------------------------------------------
 // Desc:  reset all the render states:
 //        raster state, blend state, depth-stencil state, etc. to default
@@ -2118,615 +918,30 @@ void CGraphics::ResetRenderStatesToDefault()
 // MODEL PREVIEW (for model editor, or model screenshot tool)
 //==================================================================================
 
-//---------------------------------------------------------
-// Desc:   create and initialize a frame buffer for models rendering
-//         (it is mainly used in the editor)
-//---------------------------------------------------------
-bool CGraphics::InitModelFrameBuf(const uint width, const uint height)
-{
-    // setup params for the frame buffer
-    FrameBufSpec fbSpec;
-    fbSpec.width       = width;
-    fbSpec.height      = height;
-    fbSpec.format      = DXGI_FORMAT::DXGI_FORMAT_R8G8B8A8_UNORM;
-    fbSpec.screenNear  = GetD3D().GetNearZ();
-    fbSpec.screenDepth = GetD3D().GetFarZ();
-
-    modelPreviewRndParams_.frameBufWidth  = width;
-    modelPreviewRndParams_.frameBufHeight = height;
-
-
-    if (pModelFrameBuf_ == nullptr)
-        pModelFrameBuf_ = new FrameBuffer();
-
-    if (!pModelFrameBuf_->Init(fbSpec))
-    {
-        LogErr(LOG, "can't init a frame buffer for model rendering");
-        return false;
-    }
-
-    return true;
-}
-
-//---------------------------------------------------------
-// Desc:  render a model into responsible frame buffer;
-//        later we can use a texture with rendered model for any our purposes
-//---------------------------------------------------------
-bool CGraphics::RenderModelIntoFrameBuf()
-{
-    FrameBuffer* pFB = pModelFrameBuf_;
-    if (!pFB)
-    {
-        LogErr(LOG, "you have to create and init a model's frame buffer");
-        return false;
-    }
-
-    Render::CRender* pRender = pRender_;
-
-    // reset render states to prevent rendering bugs
-    pRender->ResetRenderStates();
-
-    // prepare model's instance
-    const ModelPreviewRenderParams& params = modelPreviewRndParams_;
-    Model&                          model  = g_ModelMgr.GetModelById(params.modelId);
-    const MeshGeometry&             meshes = model.GetMeshes();
-
-    // calc model world matrix
-    const XMMATRIX S = XMMatrixScaling             (params.modelScale, params.modelScale, params.modelScale);
-    const XMMATRIX R = XMMatrixRotationRollPitchYaw(params.modelRot.x, params.modelRot.y, params.modelRot.z);
-    const XMMATRIX T = XMMatrixTranslation         (params.modelPos.x, params.modelPos.y, params.modelPos.z);
-    const XMMATRIX W = DirectX::XMMatrixTranspose(S * R * T);
-
-    // transform camera and calc view matrix 
-    const XMVECTOR eyePos   = { params.camPos.x, params.camPos.y, params.camPos.z };
-    const XMMATRIX VR       = XMMatrixRotationRollPitchYaw(params.camRot.x, params.camRot.y, params.camRot.z);
-
-    const XMVECTOR focusPos = { 0,0,0 };
-    const XMVECTOR upDir    = { 0,1,0 };
-    XMFLOAT3 trCamPos;
-    XMStoreFloat3(&trCamPos, XMVector3Transform(eyePos, VR));
-
-    const XMMATRIX V = XMMatrixLookAtLH(XMVector3Transform(eyePos, VR), focusPos, upDir);
-
-
-    // calc projection / ortho matrix
-    XMMATRIX P;
-    const float fov = DEG_TO_RAD(75);
-    const float zn  = pFB->GetNearZ();
-    const float zf  = pFB->GetFarZ();
-
-    if (!params.useOrthoMatrix)
-        P = XMMatrixPerspectiveFovLH(fov, pFB->GetAspect(), zn, zf);
-    else
-        P = XMMatrixOrthographicLH(fov, params.orthoViewHeight, zn, zf);
-
-   
-    // save pos for later restoring
-    const XMFLOAT3 prevCamPos = pRender->GetCameraPos();
-
-    pRender->UpdateCbWorldInvTranspose(MathHelper::InverseTranspose(W));
-    pRender->UpdateCbWorldAndViewProj(W, DirectX::XMMatrixTranspose(V * P));
-    pRender->UpdateCbCameraPos({ trCamPos.x, trCamPos.y, trCamPos.z });
-
-    // prepare and bind a frame buffer
-    const Vec3& col = params.bgColor;
-    pFB->ClearBuffers(col.r, col.g, col.b, 1);
-    pFB->Bind();
-
-    // bind a shader, prepare IA for rendering
-    pRender->SetPrimTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    pRender->BindShaderByName("DebugModelShader");
-    pRender->BindVB(meshes.vb_.GetAddrOf(), meshes.vb_.GetStride(), 0);
-    pRender->BindIB(meshes.ib_.Get(), DXGI_FORMAT_R32_UINT);
-
-
-    // render each mesh of the model separately so we will receive a complete image
-    for (int i = 0; i < model.GetNumSubsets(); ++i)
-    {
-        const Subset& mesh  = meshes.subsets_[i];
-        const Material& mat = g_MaterialMgr.GetMatById(mesh.materialId);
-
-        BindMaterial(mat);
-        pRender->UpdateCbMaterialColors(mat.ambient, mat.diffuse, mat.specular, mat.reflect);
-        pRender->DrawIndexed(mesh.indexCount, mesh.indexStart, mesh.vertexStart);
-    }
-
-    // reset camera position
-    pRender->UpdateCbCameraPos(prevCamPos);
-
-    // reset to default render target and viewport
-    GetD3D().ResetBackBufferRenderTarget();
-    GetD3D().ResetViewport();
-
-    return true;
-}
-
-//---------------------------------------------------------
-// Desc:  setup a model preview's parameter by input type
-//
-// NOTE:  input param type is casted to uint8 to we
-//        need to cast it to our enum
-//---------------------------------------------------------
-void CGraphics::SetModelPreviewParam(const uint8 param, const float val)
-{
-    const eModelPreviewParams type   = (eModelPreviewParams)param;
-    ModelPreviewRenderParams& params = modelPreviewRndParams_;
-
-    if (type >= NUM_MODEL_PREVIEW_PARAMS)
-    {
-        LogErr(LOG, "invalid input parameter type: %d", (int)param);
-        return;
-    }
-
-
-     switch (param)
-    {
-        // which model to render
-        case MODEL_ID:                  params.modelId = (ModelID)val;      break;
-
-        case MODEL_POS_X:               params.modelPos.x = val;            break;
-        case MODEL_POS_Y:               params.modelPos.y = val;            break;
-        case MODEL_POS_Z:               params.modelPos.z = val;            break;
-
-        case MODEL_ROT_X:               params.modelRot.x = val;            break;
-        case MODEL_ROT_Y:               params.modelRot.y = ClampYaw(val);  break;
-        case MODEL_ROT_Z:               params.modelRot.z = val;            break;
-        case MODEL_SCALE:               params.modelScale = val;            break;
-
-        case CAMERA_POS_X:              params.camPos.x = val;              break;
-        case CAMERA_POS_Y:              params.camPos.y = val;              break;
-        case CAMERA_POS_Z:              params.camPos.z = val;              break;
-        case CAMERA_ROT_X:              params.camRot.x = ClampPitch(val);  break;
-        case CAMERA_ROT_Y:              params.camRot.y = ClampYaw(val);    break;
-        case CAMERA_ROT_Z:              params.camRot.z = val;              break;
-
-        case FRAME_BUF_WIDTH:           params.frameBufWidth = (uint)val;   break;
-        case FRAME_BUF_HEIGHT:          params.frameBufHeight = (uint)val;  break;
-
-        case ORTHO_MATRIX_VIEW_HEIGHT:  params.orthoViewHeight = val;       break;
-        case USE_ORTHO_MATRIX:          params.useOrthoMatrix = (bool)val;  break;
-
-        case BG_COLOR_R:                params.bgColor.r = val;             break;
-        case BG_COLOR_G:                params.bgColor.g = val;             break;
-        case BG_COLOR_B:                params.bgColor.b = val;             break;
-
-        default:
-            LogErr(LOG, "invalid input parameter type: %d", (int)param);
-    }
-}
-
-//---------------------------------------------------------
-// Desc:  get a model preview's parameter by input type
-//
-// NOTE:  input param type is casted to uint8 to we
-//        need to cast it to our enum
-//---------------------------------------------------------
-float CGraphics::GetModelPreviewParam(const uint8 param) const
-{
-    const eModelPreviewParams       type   = (eModelPreviewParams)param;
-    const ModelPreviewRenderParams& params = modelPreviewRndParams_;
-
-    if (type >= NUM_MODEL_PREVIEW_PARAMS)
-    {
-        LogErr(LOG, "invalid input parameter type: %d", (int)param);
-        return FLT_MIN;
-    }
-
-
-    switch (param)
-    {
-        // which model to render
-        case MODEL_ID:                  return (float)params.modelId;
-
-        case MODEL_POS_X:               return params.modelPos.x;
-        case MODEL_POS_Y:               return params.modelPos.y;
-        case MODEL_POS_Z:               return params.modelPos.z;
-        case MODEL_ROT_X:               return params.modelRot.x;
-        case MODEL_ROT_Y:               return params.modelRot.y;
-        case MODEL_ROT_Z:               return params.modelRot.z;
-        case MODEL_SCALE:               return params.modelScale;
-
-        case CAMERA_POS_X:              return params.camPos.x;
-        case CAMERA_POS_Y:              return params.camPos.y;
-        case CAMERA_POS_Z:              return params.camPos.z;
-        case CAMERA_ROT_X:              return params.camRot.x;
-        case CAMERA_ROT_Y:              return params.camRot.y;
-        case CAMERA_ROT_Z:              return params.camRot.z;
-
-        case FRAME_BUF_WIDTH:           return (float)params.frameBufWidth;
-        case FRAME_BUF_HEIGHT:          return (float)params.frameBufHeight;
-
-        case ORTHO_MATRIX_VIEW_HEIGHT:  return (float)params.orthoViewHeight;
-        case USE_ORTHO_MATRIX:          return (float)params.useOrthoMatrix;
-
-        case BG_COLOR_R:                return params.bgColor.r;
-        case BG_COLOR_G:                return params.bgColor.g;
-        case BG_COLOR_B:                return params.bgColor.b;
-
-        default:
-            LogErr(LOG, "invalid input parameter type: %d", (int)param);
-    }
-
-    return FLT_MIN;
-}
-
-
 
 //==================================================================================
 //                               COLLISIONS
 //==================================================================================
 
-//---------------------------------------------------------
-// Desc:  calculate intersection between a ray and some entity or terrain;
-//        the ray goes from camera pos to coordinate calculated
-//        by input screen sx, sy pixel coordinate;
-//
-// Out:   - outData:  output container for calculated intersection data
-//---------------------------------------------------------
-bool CGraphics::TestRayIntersectEntts(
-    const DirectX::XMVECTOR& rayOrigW,
-    const DirectX::XMVECTOR& rayDirW,
-    IntersectionData& outData) const
+
+
+//=============================================================================
+// SHADOW MAPS STUFF
+//=============================================================================
+
+void CGraphics::InitShadowMap()
 {
-    using namespace DirectX;
-
-    ECS::EntityMgr& enttMgr   = *pEnttMgr_;
-    const EntityID  playerId  = enttMgr.nameSys_.GetIdByName("player");
-
-    // ...and in local space
-    XMVECTOR rayOrigL = {0,0,0};
-    XMVECTOR rayDirL  = {0,0,1};
-
-    // the distance along the ray where the intersection occurs
-    float tmin = FLT_MAX;  
-
-
-    // go through each visible entt and check if we have an intersection with it
-    for (const EntityID enttId : enttMgr.renderSys_.GetAllVisibleEntts())
-    {
-        if (enttId == playerId)
-            continue;
-
-        RayEnttTest(enttId, rayOrigW, rayDirW, tmin, outData, rayOrigL, rayDirL);
-    }
-
-    // if we didn't intersect any entity...
-    if (outData.enttId == 0)
-        return false;
-
-    GatherIntersectionData(rayOrigL, rayDirL, rayOrigW, rayDirW, tmin, outData);
-    return true;
+    assert(pShadowPass_);
+    pShadowPass_->InitShadowMap();
 }
 
-//---------------------------------------------------------
-// Desc:  calculate a normal vector by 3 input positions
-//---------------------------------------------------------
-Vec3 CalcNormalVec(const XMFLOAT3& p0, const XMFLOAT3& p1, const XMFLOAT3& p2)
+void CGraphics::SetSceneBounds(Vec3 center, float radius)
 {
-    XMVECTOR pos0 = XMLoadFloat3(&p0);
-    XMVECTOR pos1 = XMLoadFloat3(&p1);
-    XMVECTOR pos2 = XMLoadFloat3(&p2);
+    assert(center.x > 0 && center.y > 0 && center.z > 0);
+    assert(radius > 0);
+    assert(pShadowPass_);
 
-    XMVECTOR e0 = pos1 - pos0;
-    XMVECTOR e1 = pos2 - pos0;
-
-    XMVECTOR n = XMVector3Normalize(XMVector3Cross(e1, e0));
-
-    return ToVec3(n);
-}
-
-//---------------------------------------------------------
-// Desc:  ray/entity test (test ray agains each mesh of entity's model)
-//---------------------------------------------------------
-void CGraphics::RayEnttTest(
-    const EntityID enttId,
-    const XMVECTOR& rayOrigW,
-    const XMVECTOR& rayDirW,
-    float& tmin,
-    IntersectionData& outData,
-    XMVECTOR& outRayOrigL,
-    XMVECTOR& outRayDirL) const
-{
-    const ModelID modelId = pEnttMgr_->modelSys_.GetModelIdRelatedToEntt(enttId);
-    const Model&    model = g_ModelMgr.GetModelById(modelId);
-
-    // transform ray to model's local space
-    const XMMATRIX& invWorld = pEnttMgr_->transformSys_.GetInvWorld(enttId);
-    const XMVECTOR  rayOrigL = XMVector3Transform(rayOrigW, invWorld);
-    const XMVECTOR  rayDirL  = XMVector3Normalize(XMVector3TransformNormal(rayDirW, invWorld));
-
-    // the length of the ray from origin to the intersection point with the AABB
-    float dist = 0;
-
-    // ray/AABB test
-    if (!model.GetModelAABB().Intersects(rayOrigL, rayDirL, dist))
-        return;
-
-    // ray/model test (test ray agains each mesh of the model)
-    if (!RayModelTest(&model, rayOrigL, rayDirL, tmin, outData.triangleIdx))
-        return;
-
-    outData.enttId = enttId;
-    outData.modelId = modelId;
-
-    outRayOrigL = rayOrigL;
-    outRayDirL = rayDirL;
-}
- 
-//---------------------------------------------------------
-// Desc:  execute ray/model test
-//---------------------------------------------------------
-bool CGraphics::RayModelTest(
-    const Model* pModel,
-    const XMVECTOR& rayOrigin,
-    const XMVECTOR& rayDir,
-    float& tmin,
-    uint& intersectedTriangleIdx) const
-{
-    assert(pModel);
-
-    const Vertex3D* vertices = pModel->GetVertices();
-    const UINT*     indices  = pModel->GetIndices();
-    bool           intersect = false;
-
-    // ray/triangle tests
-    for (int i = 0; i < pModel->GetNumIndices() / 3; ++i)
-    {
-        // indices for this triangle
-        const UINT i0 = indices[i*3 + 0];
-        const UINT i1 = indices[i*3 + 1];
-        const UINT i2 = indices[i*3 + 2];
-
-        // vertices for this triangle
-        const XMVECTOR v0 = XMLoadFloat3(&vertices[i0].pos);
-        const XMVECTOR v1 = XMLoadFloat3(&vertices[i1].pos);
-        const XMVECTOR v2 = XMLoadFloat3(&vertices[i2].pos);
-
-        // we have to iterate over all the triangle in order 
-        // to find the nearest intersection
-        float t = 0.0f;
-
-        if (!DirectX::TriangleTests::Intersects(rayOrigin, rayDir, v0, v1, v2, t))
-            continue;
-
-        if (t > tmin)
-            continue;
-
-        // this is a new nearest picked entt and its triangle
-        intersectedTriangleIdx = i;
-        tmin = t;
-        intersect = true;
-    }
-
-    return intersect;
-}
-
-//---------------------------------------------------------
-// Desc:  gather and calculate data about intersection of a ray and some entity
-// 
-// Args:  - rayOrigL, rayDirL:  ray's origin and direction in local space
-//        - rayOrigW, rayDirW:  ... in world space
-//        - t:                  the distance along the ray where the intersection occurs
-// Out:   - outData:            output container for calculated intersection data
-//---------------------------------------------------------
-void CGraphics::GatherIntersectionData(
-    const XMVECTOR rayOrigL,
-    const XMVECTOR rayDirL,
-    const XMVECTOR rayOrigW,
-    const XMVECTOR rayDirW,
-    const float t,
-    IntersectionData& outData) const
-{
-    const Model& model = g_ModelMgr.GetModelById(outData.modelId);
-    const Vertex3D*   verts = model.GetVertices();
-    const UINT*     indices = model.GetIndices();
-    const uint      baseIdx = outData.triangleIdx * 3;
-
-    const uint           i0 = indices[baseIdx + 0];
-    const uint           i1 = indices[baseIdx + 1];
-    const uint           i2 = indices[baseIdx + 2];
-
-    const Vertex3D&      v0 = verts[i0];
-    const Vertex3D&      v1 = verts[i1];
-    const Vertex3D&      v2 = verts[i2];
-
-    
-    // transform triangle's points from local to world space
-    const XMMATRIX& world = pEnttMgr_->transformSys_.GetWorld(outData.enttId);
-
-    // vertices positions in local space
-    const XMVECTOR posL[3] = {
-        XMLoadFloat3(&v0.pos),
-        XMLoadFloat3(&v1.pos),
-        XMLoadFloat3(&v2.pos)
-    };
-
-    // vertices positions in world space
-    const XMVECTOR posW[3] = {
-        XMVector3TransformCoord(posL[0], world),
-        XMVector3TransformCoord(posL[1], world),
-        XMVector3TransformCoord(posL[2], world)
-    };
-
-    // store endpoints of the intersected triangle
-    XMFLOAT3 pos0, pos1, pos2;
-
-    XMStoreFloat3(&pos0, posW[0]);
-    XMStoreFloat3(&pos1, posW[1]);
-    XMStoreFloat3(&pos2, posW[2]);
-
-    outData.vx0 = pos0.x;
-    outData.vy0 = pos0.y;
-    outData.vz0 = pos0.z;
-
-    outData.vx1 = pos1.x;
-    outData.vy1 = pos1.y;
-    outData.vz1 = pos1.z;
-
-    outData.vx2 = pos2.x;
-    outData.vy2 = pos2.y;
-    outData.vz2 = pos2.z;
-
-    // calc intersection point in local space and transform it to world space
-    const XMVECTOR intersectPL = rayOrigL + rayDirL * t;
-    const XMVECTOR intersectPW = XMVector3TransformCoord(intersectPL, world);
-    XMFLOAT3 intersect;
-    XMStoreFloat3(&intersect, intersectPW);
-
-    // store origin of the ray (in world space)
-    XMFLOAT3 rayOrig;
-    XMStoreFloat3(&rayOrig, rayOrigW);
-
-    outData.rayOrigX = rayOrig.x;
-    outData.rayOrigY = rayOrig.y;
-    outData.rayOrigZ = rayOrig.z;
-
-    // store intersection point (in world space)
-    outData.px = intersect.x;
-    outData.py = intersect.y;
-    outData.pz = intersect.z;
-
-    // calc and store a distance to the intersection point
-    outData.distToIntersect = sqrtf(SQR(rayOrig.x - intersect.x) +
-                                    SQR(rayOrig.y - intersect.y) +
-                                    SQR(rayOrig.z - intersect.z));
-
-    // ...and normal vec of intersected triangle (in world space)
-    Vec3 normal = CalcNormalVec(pos0, pos1, pos2);
-    Vec3 rayDir = ToVec3(rayDirW);
-
-    if (Vec3Dot(normal, rayDir) > 0)
-        normal = -normal;
-
-    outData.nx = normal.x;
-    outData.ny = normal.y;
-    outData.nz = normal.z;
-
-#if 0
-    // PRINT COLLISION STATS
-    printf("\nlocal:\n");
-    printf("p0 %.2f %.2f %.2f     p1 %.2f %.2f %.2f    p2 %.2f %.2f %.2f\n",
-        v0.position.x, v0.position.y, v0.position.z,
-        v1.position.x, v1.position.y, v1.position.z,
-        v2.position.x, v2.position.y, v2.position.z);
-
-    printf("n0 %.2f %.2f %.2f     n1 %.2f %.2f %.2f    n2 %.2f %.2f %.2f\n",
-        v0.normal.x, v0.normal.y, v0.normal.z,
-        v1.normal.x, v1.normal.y, v1.normal.z,
-        v2.normal.x, v2.normal.y, v2.normal.z);
-
-    printf("world:\n");
-    printf("p0 %.2f %.2f %.2f     p1 %.2f %.2f %.2f    p2 %.2f %.2f %.2f\n",
-        pos0.x, pos0.y, pos0.z,
-        pos1.x, pos1.y, pos1.z,
-        pos1.x, pos1.y, pos1.z);
-
-    printf("n0 %.2f %.2f %.2f\n", normal.x, normal.y, normal.z);
-#endif
-}
-
-//---------------------------------------------------------
-// check if we have any entity by input screen coords;
-// 
-// in:   sx, sy:  screen pixel coords
-// out:  0  - there is no entity, we didn't select any
-//       ID - we selected some entity so return its ID
-//---------------------------------------------------------
-int CGraphics::TestEnttSelection(const int sx, const int sy)
-{
-    using namespace DirectX;
-
-    ECS::EntityMgr* pEnttMgr = pEnttMgr_;
-    const XMMATRIX& P        = pEnttMgr->cameraSys_.GetProj(currCameraId_);
-    const XMMATRIX& invView  = pEnttMgr->cameraSys_.GetInverseView(currCameraId_);
-
-    const float xndc = (+2.0f * sx / GetD3D().GetWindowWidth() - 1.0f);
-    const float yndc = (-2.0f * sy / GetD3D().GetWindowHeight() + 1.0f);
-
-    // compute picking ray in view space
-    const float vx = xndc / P.r[0].m128_f32[0];
-    const float vy = yndc / P.r[1].m128_f32[1];
-
-    // ray definition in view space
-    XMVECTOR rayOrigin_ = { 0,0,0,1 };
-    XMVECTOR rayDir_    = { vx, vy, 1, 0 };
-
-    // assume we have not picked anything yet, 
-    // so init the ID to 0 and triangle idx to -1
-    uint32_t selectedEnttId = 0;
-    int selectedTriangleIdx = -1;
-    float tmin = FLT_MAX;               // the distance along the ray where the intersection occurs
-    float dist = 0;                     // the length of the ray from origin to the intersection point with the AABB
-
-
-    // go through each visible entt and check if we have an intersection with it
-    for (const EntityID enttId : pEnttMgr->renderSys_.GetAllVisibleEntts())
-    {
-        // get an inverse world matrix of the current entt
-        const XMMATRIX invWorld = pEnttMgr->transformSys_.GetInvWorld(enttId);
-        const XMMATRIX toLocal  = DirectX::XMMatrixMultiply(invView, invWorld);
-
-        XMVECTOR rayOrigin = XMVector3TransformCoord(rayOrigin_, toLocal);   // supposed to take a point (w == 1)
-        XMVECTOR rayDir    = XMVector3TransformNormal(rayDir_, toLocal);     // supposed to take a vec (w == 0)
-
-        // make the ray direction unit length for the intersection tests
-        rayDir = XMVector3Normalize(rayDir);
-
-
-        // if we hit the bounding box of the model, then we might have picked
-        // a model triangle, so do the ray/triangle tests;
-        //
-        // if we didn't hit the bounding box, then it is impossible that we
-        // hit the model, so do not waste efford doing ray/triangle tests
-        const ModelID   modelId = pEnttMgr->modelSys_.GetModelIdRelatedToEntt(enttId);
-        const Model& model = g_ModelMgr.GetModelById(modelId);
-        
-        if (!model.GetModelAABB().Intersects(rayOrigin, rayDir, dist))
-            continue;
-
-        const Vertex3D* verts = model.GetVertices();
-        const UINT*   indices = model.GetIndices();
-
-        // execute ray/triangle tests
-        for (int i = 0; i < model.GetNumIndices() / 3; ++i)
-        {
-            // indices for this triangle
-            const UINT i0 = indices[i*3 + 0];
-            const UINT i1 = indices[i*3 + 1];
-            const UINT i2 = indices[i*3 + 2];
-
-            // vertices for this triangle
-            const XMVECTOR v0 = XMLoadFloat3(&verts[i0].pos);
-            const XMVECTOR v1 = XMLoadFloat3(&verts[i1].pos);
-            const XMVECTOR v2 = XMLoadFloat3(&verts[i2].pos);
-
-            float t = 0.0f;
-
-            if (!DirectX::TriangleTests::Intersects(rayOrigin, rayDir, v0, v1, v2, t))
-                continue;
-
-            if (t > tmin)
-                continue;
-
-            // this is the new nearest picked entt and its triangle
-            tmin = t;
-            selectedTriangleIdx = i;
-            selectedEnttId = enttId;
-        }
-    }
-
-    // print a msg about selection of the entity
-    if (selectedEnttId)
-    {
-        const char* name = pEnttMgr->nameSys_.GetNameById(selectedEnttId);
-
-        SetConsoleColor(YELLOW);
-        LogMsg("picked entt (id: %" PRIu32 "; name: % s)", selectedEnttId, name);
-        SetConsoleColor(RESET);
-    }
-
-    // return ID of the selected entt, or 0 if we didn't pick any
-    return selectedEnttId;
+    pShadowPass_->SetSceneBounds(center, radius);
 }
 
 } // namespace Core

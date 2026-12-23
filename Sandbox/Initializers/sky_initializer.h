@@ -16,7 +16,7 @@
 \**********************************************************************************/
 #pragma once
 
-#include <Entity/EntityMgr.h>
+#include <ECS/Entity/entity_mgr.h>
 
 namespace Game
 {

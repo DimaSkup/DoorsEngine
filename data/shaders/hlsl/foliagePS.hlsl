@@ -2,15 +2,14 @@
 // Filename:  fooliageVS.hlsl
 // Desc:      pixel shader for foliage rendering
 //==================================================================================
-#include "LightHelper.hlsli"
-#include "const_buffers/cbps_per_frame.hlsli"
-#include "const_buffers/cbps_rare_changed.hlsli"
+#include "const_buffers/cb_per_frame.hlsli"
+#include "const_buffers/cb_rare_changed.hlsli"
 #include "const_buffers/cb_camera.hlsli"
 #include "const_buffers/cb_weather.hlsli"
 
-#include "const_buffers/cbps_post_fx2.hlsli"        // to get screen size
+#include "helpers/light.hlsli"
 #include "helpers/noise_rand.hlsli"
-#include "const_buffers/post_fx_params_enum.hlsli"  // to get screen size
+#include "helpers/color.hlsli"
 
 
 //---------------------------
@@ -46,6 +45,9 @@ float4 PS(PS_IN pin) : SV_Target
 	bool bHasDistToEye = false;
 	float distToEye = 0;
 	
+	
+	// ---------------  DISSOLVE BLENDING  --------------------
+	
     // a vector in the world space from vertex to eye pos
     float3 toEyeW = gCamPosW - pin.posW;
 
@@ -63,12 +65,10 @@ float4 PS(PS_IN pin) : SV_Target
 	// so generate a noise for smooth transition
 	if (sqrDistToEye > (fadeRange.x*fadeRange.x))
 	{
-		float2 scrSize;
-		scrSize.x = GetPostFxParam(POST_FX_PARAM_SCREEN_WIDTH);
-		scrSize.y = GetPostFxParam(POST_FX_PARAM_SCREEN_HEIGHT);
+        float2 wndSize = float2(gWindowWidth, gWindowHeight);
 		
 		 // fragment_coord / screen_size + sample_id * factor
-		const float f = rand(pin.posH.xy / scrSize + pin.SampleId * 37.45128);
+        const float f = rand(pin.posH.xy / wndSize + pin.SampleId * 37.45128);
 		
 		distToEye = length(toEyeW);
 		
@@ -88,21 +88,14 @@ float4 PS(PS_IN pin) : SV_Target
 	const float2 uv = float2(pin.texU, pin.texV);
     const float4 diffTex = gTextures[1].Sample(gBasicSampler, uv);
     
+	// alpha test
 	clip(diffTex.a - 0.1f);
 	
-	const float  specPower      = gTextures[2].Sample(gBasicSampler, uv).r;
-	const float3 normalMap      = gTextures[6].Sample(gBasicSampler, uv).rgb;
+	const float3 normalMap = gTextures[6].Sample(gBasicSampler, uv).rgb;
+	const float  specPower = RGBtoBW(diffTex.rgb);
 
 	
     // --------------------  NORMAL  --------------------
-	
-	// a vector in the world space from vertex to eye pos
-    //float3 toEyeW = gCamPosW - pin.posW;
-
-    // compute the distance to the eye from this surface point
-    //float distToEye = length(toEyeW);
-	
-	//toEyeW /= distToEye;
 
     // normalize the normal vector after interpolation
 	float3 normalL = normalize(pin.normalL);
@@ -201,8 +194,6 @@ float4 PS(PS_IN pin) : SV_Target
         diffuse += D;
         spec += S;
     }
-	
-	//return saturate(ambient + diffuse) + spec;
 	
 	// modulate with late add
     float4 litColor = diffTex * saturate(ambient + diffuse) + spec;

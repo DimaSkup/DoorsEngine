@@ -1,7 +1,7 @@
 //==================================================================================
 // Desc:  a pixel shader for a radial blur post effect
 //==================================================================================
-#include "const_buffers/cbps_post_fx2.hlsli"
+#include "const_buffers/cb_post_fx2.hlsli"
 #include "const_buffers/post_fx_params_enum.hlsli"
 
 //---------------------------
@@ -32,11 +32,13 @@ float4 PS(PS_IN pin) : SV_Target
     float2 dir = pin.tex - float2(cx, cy);
     float4 sum = 0;
 
+    const float invSamplesSub1 = rcp((float) samples - 1);
+
     for (int i = 0; i < samples; ++i)
     {
-        float t = float(i) / (samples - 1);
-        sum += gScreenTex.Sample(gSamLinearClamp, pin.tex - dir * t * strength);
+        float t = float(i) * invSamplesSub1;
+        sum += gScreenTex.Sample(gSamLinearClamp, pin.tex - dir * (t * strength));
     }
 
-    return sum / samples;
+    return sum * rcp((float)samples);
 }

@@ -8,8 +8,8 @@
 // =================================================================================
 #pragma once
 
+#include <types.h>
 #include "material.h"
-#include <Types.h>
 #include <cvector.h>
 
 namespace Core
@@ -21,16 +21,14 @@ public:
     MaterialMgr();
     ~MaterialMgr();
 
-    bool Init();
+    void Init(const char* materialsAssetsFilepath);
 
     // adders/setters
-    Material&  AddMaterial(const char* materialName);
-    MaterialID AddMaterial(const Material& material);
-    MaterialID AddMaterial(Material&& material);
+    Material& AddMaterial(const char* matName);
 
     bool SetMatTexture(const MaterialID matId, const TexID texId, const uint texType);
 
-    bool SetMatColorData(
+    bool SetMatColors(
         const MaterialID id,
         const Vec4& ambient,
         const Vec4& diffuse,
@@ -38,20 +36,20 @@ public:
         const Vec4& reflect);
 
     // getters
-    Material&  GetMatById    (const MaterialID id);
-    Material&  GetMatByName  (const char* name);
-    void       GetMaterialsByIds  (const MaterialID* ids, const size numMaterials, cvector<Material>& outMaterials);
+    Material&  GetMatById       (const MaterialID id);
+    Material&  GetMatByName     (const char* name);
+    Material&  GetMatByIdx      (const index idx);
 
-    MaterialID GetMatIdByName(const char* name) const;
-    MaterialID GetMatIdByIdx (const index idx) const;
+    void       GetMaterialsByIds(const MaterialID* ids, const size numMaterials, cvector<Material>& outMaterials);
 
-    inline size GetNumAllMaterials() const { return materials_.size(); }
+    MaterialID GetMatIdByName   (const char* name) const;
+    MaterialID GetMatIdByIdx    (const index idx) const;
+
+    size GetNumMaterials() const { return materials_.size(); }
 
 private:
     cvector<MaterialID> ids_;
     cvector<Material>   materials_;
-
-    cvector<index>      idxs_;
 
     static MaterialMgr* pInstance_;
     static MaterialID   lastMaterialID_;

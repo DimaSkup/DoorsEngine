@@ -2,9 +2,6 @@
 // Desc:  a vertex shader which is used as default (texturing + lighting)
 //==================================================================================
 #include "helpers/fog.hlsli"
-#include "const_buffers/cb_view_proj.hlsli"
-#include "const_buffers/cb_time.hlsli"
-#include "const_buffers/cb_weather.hlsli"
 #include "const_buffers/cb_camera.hlsli"
 
 // how many different billboard images we have for this lod
@@ -57,8 +54,8 @@ VS_OUT VS(VS_IN vin)
 	// transform the vector using a world matrix of the tree
 	toEye = mul(float3(toEye.x, 0, toEye.y), (float3x3)vin.world).xz;
 	
-	const float PI = 3.14159;
-	float angle = (atan2(toEye.y, toEye.x) + PI) / (2.0*PI) - (0.25*PI);
+	static const float PI = 3.14159;
+	float angle = (atan2(toEye.y, toEye.x) + PI) * rcp(2.0*PI) - (0.25*PI);
 	
 	// index of the left and right billboard image for this lod
 	vout.stage.x = floor(angle * NUM_BILLBOARD_VIEWS);

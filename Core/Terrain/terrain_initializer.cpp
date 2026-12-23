@@ -37,16 +37,16 @@ bool TerrainInitDetailMap(Terrain& terrain, const char* texName);
 // Desc:   MAIN FUNCTION:
 //         create a terrain which will be used together with
 //         geomipmapping CLOD algorithm
-// 
+//      
 // Args:   - cfgFilepath: path to a file with params for terrain
+//         - cameraFarZ:  distance for far plane of the GAME camera
+//                        (used to initialize LODs of the terrain)
 //---------------------------------------------------------
-bool TerrainInitializer::Init(const char* cfgFilepath)
+bool TerrainInitializer::Init(const char* cfgFilepath, const float cameraFarZ)
 {
     // check input args
-    if (StrHelper::IsEmpty(cfgFilepath))
-    {
-        LogFatal(LOG, "terrain's config filepath is empty");
-    }
+    if (IsStrEmpty(cfgFilepath))
+        LogFatal(LOG, ERR_EMPTY_PATH);
 
 
     Terrain& terrain = g_ModelMgr.GetTerrain();
@@ -82,7 +82,7 @@ bool TerrainInitializer::Init(const char* cfgFilepath)
         LogErr(LOG, "can't load nature density map for terrain");
     }
    
-    if (!terrain.InitGeomipmapping(terrainCfg.patchSize))
+    if (!terrain.InitGeomipmapping(terrainCfg.patchSize, cameraFarZ))
     {
         LogFatal(LOG, "can't init the geomip terrain");
     }
@@ -96,7 +96,6 @@ bool TerrainInitializer::Init(const char* cfgFilepath)
 
     // compute terrain's axis-aligned bounding box
     terrain.CalcAABB();
-
 
     LogMsg(LOG, "terrain is created!");
     return true;
@@ -308,16 +307,16 @@ bool TerrainInitLightMap(Terrain& terrain, const TerrainConfig& terrainCfg)
 //---------------------------------------------------------
 bool TerrainInitDetailMap(Terrain& terrain, const char* texName)
 {
-    if (StrHelper::IsEmpty(texName))
+    if (IsStrEmpty(texName))
     {
-        LogErr(LOG, "empty texture name");
+        LogErr(LOG, ERR_EMPTY_NAME);
         return false;
     }
 
     const TexID texId = g_TextureMgr.GetTexIdByName(texName);
     if (texId == INVALID_TEX_ID)
     {
-        LogErr(LOG, "no texture by name: %s", texName);
+        LogErr(LOG, ERR_NO_RESOURCE_BY_NAME, texName);
         return false;
     }
 
@@ -332,89 +331,5 @@ bool TerrainInitDetailMap(Terrain& terrain, const char* texName)
     LogDbg(LOG, "terrain's detail map metadata is loaded");
     return true;
 }
-
-//---------------------------------------------------------
-// Desc:   compute averaged normals to terrain's faces
-//---------------------------------------------------------
-void ComputeAveragedNormals(
-    Vertex3dTerrain* vertices,
-    const UINT* indices,
-    const int numVertices,
-    const int numIndices)
-{
-    // compute normal-vectors for input vertices with vertex normal averaging
-    //                  n0 + n1 + n2 + n3
-    //        Navg = -----------------------
-    //               || n0 + n1 + n2 + n3 ||
-
-    using namespace DirectX;
-
-    // check input params
-    if (!vertices)
-    {
-        LogErr(LOG, "input vertices == nullptr");
-        return;
-    }
-    if (!indices)
-    {
-        LogErr(LOG, "input indices == nullptr");
-        return;
-    }
-
-    if ((numVertices <= 0) || (numIndices <= 0))
-    {
-        LogErr(LOG, "input number of vertices/indices must be > 0");
-        return;
-    }
-
-    // for each triangle
-    for (int i = 0; i < numIndices / 3; ++i)
-    {
-        // indices of the ith triangle 
-        int baseIdx = i * 3;
-        const UINT i0 = indices[baseIdx + 0];
-        const UINT i1 = indices[baseIdx + 1];
-        const UINT i2 = indices[baseIdx + 2];
-
-        // positions of vertices of ith triangle stored as XMVECTOR
-        const XMVECTOR v0 = XMLoadFloat3(&vertices[i0].position);
-        const XMVECTOR v1 = XMLoadFloat3(&vertices[i1].position);
-        const XMVECTOR v2 = XMLoadFloat3(&vertices[i2].position);
-
-        // compute face normal
-        const XMVECTOR e0 = v1 - v0;
-        const XMVECTOR e1 = v2 - v0;
-        const XMVECTOR normalVec = XMVector3Cross(e0, e1);
-
-        XMFLOAT3 faceNormal;
-        XMStoreFloat3(&faceNormal, normalVec);
-
-        // this triangle shares the following three vertices, 
-        // so add this face normal into the average of these vertex normals
-        vertices[i0].normal.x = faceNormal.x;
-        vertices[i0].normal.y = faceNormal.y;
-        vertices[i0].normal.z = faceNormal.z;
-
-        vertices[i1].normal.x = faceNormal.x;
-        vertices[i1].normal.y = faceNormal.y;
-        vertices[i1].normal.z = faceNormal.z;
-
-        vertices[i2].normal.x = faceNormal.x;
-        vertices[i2].normal.y = faceNormal.y;
-        vertices[i2].normal.z = faceNormal.z;
-    }
-
-    // normalize normal vector of each vertex
-    for (int i = 0; i < numVertices; ++i)
-    {
-        XMFLOAT3& n = vertices[i].normal;
-        const float invLen = 1.0f / (SQR(n.x) + SQR(n.y) + SQR(n.z));
-
-        n.x *= invLen;
-        n.y *= invLen;
-        n.z *= invLen;
-    }
-}
-
 
 } // namespace

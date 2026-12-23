@@ -2,7 +2,7 @@
 // Desc:  a pixel shader for a vignette post effect
 //        (darkens the edges of the image)
 //==================================================================================
-#include "const_buffers/cbps_post_fx2.hlsli"
+#include "const_buffers/cb_post_fx2.hlsli"
 #include "const_buffers/post_fx_params_enum.hlsli"
 
 //---------------------------
@@ -37,5 +37,5 @@ float4 PS(PS_IN pin) : SV_Target
 	// invert so center = 1, edges darken
 	float vignetteFactor = lerp(1.0, 1.0 - strength, vig);
     
-    return color * vignetteFactor;
+    return saturate(color * vignetteFactor);
 }

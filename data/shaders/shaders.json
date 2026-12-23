@@ -38,13 +38,6 @@
 			"input_layout":  "Basic"
 		},
 		{
-			"id":            4,
-			"name":          "GrassShader",
-			"vs":            "grassVS",
-			"ps":            "grassPS",
-			"input_layout":  "VertexGrass"
-		},
-		{
 			"id":            5,
 			"name":          "ParticleShader",
 			"vs":            "particleVS",
@@ -389,7 +382,7 @@
 			"name":           "TerrainLowLodShader",
 			"vs":             "terrain_low_lod_VS",
 			"ps":             "terrain_low_lod_PS",
-			"input_layout":   "Position"
+			"input_layout":   "Terrain"
 		},
 		{
 			"id":             54,
@@ -441,6 +434,13 @@
 			"vs":             "wood_VS",
 			"ps":             "wood_PS",
 			"input_layout":   "Basic"
+		},
+		{
+			"id":             61,
+			"name":           "AnimEnttDepthPrepassShader",
+			"vs":             "depth_prepass_skinned_mesh_VS",
+			"ps":             "depth_prepass_dummy_PS",
+			"input_layout":   "SkinnedMeshDepthPrepass"
 		}
 	]
 }

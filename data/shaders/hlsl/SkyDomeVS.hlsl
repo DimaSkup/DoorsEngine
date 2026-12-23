@@ -2,7 +2,7 @@
 // Filename:     SkyDomeVS.hlsl
 // Description:  vertex shader for sky rendering
 // =================================================================================
-#include "const_buffers/cbvs_world_view_proj.hlsli"
+#include "const_buffers/cb_per_object.hlsli"
 
 
 //---------------------------

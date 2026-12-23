@@ -2,7 +2,7 @@
 // Filename:  decalVS.hlsl
 // Desc:      a vertex shader for 3d decals rendering
 //==================================================================================
-#include "const_buffers/cb_view_proj.hlsli"
+#include "const_buffers/cb_camera.hlsli"
 
 //---------------------------
 // TYPEDEFS

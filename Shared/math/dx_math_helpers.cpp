@@ -13,14 +13,16 @@
               with DirectXMath a bit easier
 \**********************************************************************************/
 #include "dx_math_helpers.h"
-#include <cmath>
+#include <math.h>
 
+namespace Math
+{
 
 //---------------------------------------------------------
 // get an angle in radians by the input x and y coords 
 // relatively to the Origin [0,0]
 //---------------------------------------------------------
-float MathHelper::AngleFromXY(const float x, const float y)
+float AngleFromXY(const float x, const float y)
 {
    
     float theta = 0.0f;
@@ -70,7 +72,7 @@ struct EulerAngles {
 //---------------------------------------------------------
 // return convert quaternion into roll/pitch/yaw
 //---------------------------------------------------------
-DirectX::XMFLOAT3 MathHelper::QuatToRollPitchYaw(const DirectX::XMVECTOR quat)
+DirectX::XMFLOAT3 QuatToRollPitchYaw(const DirectX::XMVECTOR quat)
 {
     // this implementation assumes normalized quaternion
     // converts to Euler angles in 3-2-1 sequence
@@ -80,18 +82,18 @@ DirectX::XMFLOAT3 MathHelper::QuatToRollPitchYaw(const DirectX::XMVECTOR quat)
     // x-axis rotation; (forward-backward axis)
     float sinr_cosp = 2 * (q.w * q.x + q.y * q.z);
     float cosr_cosp = 1 - 2 * (q.x * q.x + q.y * q.y);
-    float roll      = std::atan2(sinr_cosp, cosr_cosp);
+    float roll      = atan2f(sinr_cosp, cosr_cosp);
 
     // y-axis rotation; (left-right axis)
     float temp  = 2 * (q.w * q.y - q.x * q.z);
-    float sinp  = std::sqrtf(1 + temp);
-    float cosp  = std::sqrtf(1 - temp);
-    float pitch = 2 * std::atan2(sinp, cosp) - DirectX::XM_PIDIV2;
+    float sinp  = sqrtf(1.0f + temp);
+    float cosp  = sqrtf(1.0f - temp);
+    float pitch = 2 * atan2f(sinp, cosp) - DirectX::XM_PIDIV2;
 
     // z-axis rotation; (up-down axis)
     float siny_cosp = 2 * (q.w * q.z + q.x * q.y);
     float cosy_cosp = 1 - 2 * (q.y * q.y + q.z * q.z);
-    float yaw       = std::atan2(siny_cosp, cosy_cosp);
+    float yaw       = atan2f(siny_cosp, cosy_cosp);
 
     return { roll, pitch, yaw };
 }
@@ -99,7 +101,7 @@ DirectX::XMFLOAT3 MathHelper::QuatToRollPitchYaw(const DirectX::XMVECTOR quat)
 //---------------------------------------------------------
 // Desc:  get inverse transpose matrix of input matrix
 //---------------------------------------------------------
-DirectX::XMMATRIX MathHelper::InverseTranspose(const DirectX::CXMMATRIX& M)
+DirectX::XMMATRIX InverseTranspose(const DirectX::CXMMATRIX& M)
 {
     // if we apply a nonuniform scaling transformation A, the transformetd tangent vector
     // uA = v1*A - v0*A doesn't remain orthogonal to the transformed normal vector nA;
@@ -117,3 +119,5 @@ DirectX::XMMATRIX MathHelper::InverseTranspose(const DirectX::CXMMATRIX& M)
     // return a transformation matrix B
     return DirectX::XMMatrixTranspose(DirectX::XMMatrixInverse(nullptr, A));
 }
+
+} // namespace Math

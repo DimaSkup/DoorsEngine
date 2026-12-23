@@ -2,7 +2,6 @@
 // Filename:     SkyDomePS.hlsl
 // Description:  pixel shader for rendering of the sky
 // =================================================================================
-#include "const_buffers/cbps_rare_changed.hlsli"
 
 //---------------------------
 // GLOBALS
@@ -26,7 +25,7 @@ float4 PS(PS_INPUT pin) : SV_TARGET
 {
 	float4 texColor = gCubeMap.Sample(gSkySampler, pin.posL);
 	
-    float height = pin.posL.y * (pin.posL.y > 0.0);
+    //float height = pin.posL.y * (pin.posL.y > 0.0);
 	
     // determine the gradient colour by interpolating between the apex and center 
     // based on the height of the pixel in the sky dome

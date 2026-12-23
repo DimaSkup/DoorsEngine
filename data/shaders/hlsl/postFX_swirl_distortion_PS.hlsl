@@ -1,7 +1,7 @@
 //==================================================================================
 // Desc:  a pixel shader for a swirl distortion post effect
 //==================================================================================
-#include "const_buffers/cbps_post_fx2.hlsli"
+#include "const_buffers/cb_post_fx2.hlsli"
 #include "const_buffers/post_fx_params_enum.hlsli"
 
 //---------------------------
@@ -37,7 +37,7 @@ float4 PS(PS_IN pin) : SV_Target
 
     if (dist < radius)
     {
-        float theta = atan2(delta.y, delta.x) + (radius - dist) / radius * angle;
+        float theta = atan2(delta.y, delta.x) + (radius - dist) * rcp(radius) * angle;
         uv = center + float2(cos(theta), sin(theta)) * dist;
     }
 

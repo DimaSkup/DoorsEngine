@@ -4,7 +4,7 @@
 // =================================================================================
 #include <CoreCommon/pch.h>
 #include "TerrainLodMgr.h"
-#include <Render/d3dclass.h>
+#include <Render/CRender.h>
 
 namespace Core
 {
@@ -26,10 +26,19 @@ TerrainLodMgr::TerrainLodMgr() :
 // Args:   - patchSize:          the length of patch along X and Z-axis (is a square)
 //         - numPatchesPerSide:  the number of patches along
 //                               X and Z-axis (terrain is a square)
+//         - farZ:               distance to far plane (usually of the GAME camera)
 // Ret:    maximal LOD number for such patches
 //---------------------------------------------------------
-int TerrainLodMgr::Init(const int patchSize, const int numPatchesPerSide)
+int TerrainLodMgr::Init(
+    const int patchSize,
+    const int numPatchesPerSide,
+    const float farZ)
 {
+    assert(patchSize >= 3);
+    assert(patchSize % 2 != 0);
+    assert(numPatchesPerSide > 0);
+    assert(farZ > 0.0f);
+
     patchSize_         = patchSize;
     numPatchesPerSide_ = numPatchesPerSide;
 
@@ -44,7 +53,7 @@ int TerrainLodMgr::Init(const int patchSize, const int numPatchesPerSide)
         exit(0);
     }
 
-    CalcLodRegions(Render::D3DClass::Get()->GetFarZ());
+    CalcLodRegions(farZ);
 
     return maxLOD_;
 }
@@ -169,7 +178,7 @@ void TerrainLodMgr::UpdateLodMapPass1(
         if (map_[patchIdx].core == 0)
             highDetailedPatches[numHighDetailed++] = patchIdx;
 
-        else if (sqrDistToCamera >= sqrDistFogged)
+        else if (sqrDistToCamera >= SQR(100))
             lowDetailedPatches[numLowDetailed++] = patchIdx;
 
         else

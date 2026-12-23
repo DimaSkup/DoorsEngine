@@ -6,6 +6,7 @@
 // *********************************************************************************
 #include "file_system.h"
 #include "log.h"
+#include "consts.h"
 #include <stdio.h>        // for using FILE
 #include <ctype.h>        // for using isalpha, isdigit
 #include <string.h>
@@ -19,20 +20,17 @@ bool FileSys::Exists(const char* filePath)
 {
     if (IsEmpty(filePath))
     {
-        LogErr(LOG, "input path is empty!");
+        LogErr(LOG, ERR_EMPTY_PATH);
         return false;
     }
 
-    FILE* pFile = nullptr;
+    FILE* fp = nullptr;
 
     // check if such file exists
-    if ((pFile = fopen(filePath, "r+")) == nullptr)
-    {
-        LogErr(LOG, "there is no file by path: %s", filePath);
+    if ((fp = fopen(filePath, "r+")) == nullptr)
         return false;
-    }
 
-    fclose(pFile);
+    fclose(fp);
     return true;
 }
 
@@ -43,21 +41,21 @@ void FileSys::GetPathFromProjRoot(const char* fullPath, char* outPath)
 {
     if ((!fullPath) || (fullPath[0] == '\0'))
     {
-        LogErr(LOG, "empty input path");
+        LogErr(LOG, ERR_EMPTY_PATH);
         return;
     }
 
     if (!outPath)
     {
-        LogErr(LOG, "in-out path == nullptr");
+        LogErr(LOG, "in-out path == NULL");
         return;
     }
 
-    const char* found = strstr(fullPath, "DoorsEngine\\");
+    const char* found = strstr(fullPath, ENGINE_NAME);
 
     // if we found the substring we copy all the text after "DoorsEngine\"
     if (found != nullptr)
-        strcpy(outPath, found + strlen("DoorsEngine\\"));
+        strcpy(outPath, found + strlen(ENGINE_NAME));
 
     else
         outPath[0] = '\0';
@@ -71,7 +69,7 @@ bool FileSys::IsPathSupported(const char* path)
 {
     if (IsEmpty(path))
     {
-        LogErr(LOG, "input path is empty");
+        LogErr(LOG, ERR_EMPTY_PATH);
         return false;
     }
 
@@ -106,7 +104,7 @@ bool FileSys::IsPathSupported(const wchar_t* path)
 {
     if (IsEmpty(path))
     {
-        LogErr(LOG, "input path is empty");
+        LogErr(LOG, ERR_EMPTY_PATH);
         return false;
     }
 
@@ -140,7 +138,7 @@ int FileSys::GetLastSlashOffset(const char* path)
 {
     if (IsEmpty(path))
     {
-        LogErr(LOG, "input path is empty");
+        LogErr(LOG, ERR_EMPTY_PATH);
         return -1;
     }
 
@@ -224,7 +222,7 @@ void FileSys::GetFileExt(const char* path, char* outExt)
 {
     if (IsEmpty(path))
     {
-        LogErr(LOG, "input path is empty");
+        LogErr(LOG, ERR_EMPTY_PATH);
         return;
     }
 

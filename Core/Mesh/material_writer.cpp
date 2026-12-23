@@ -131,7 +131,7 @@ void WriteTextures(FILE* pFile, const Material& mat)
 {
     assert(pFile);
 
-    for (int i = 0; i < NUM_TEXTURE_TYPES; ++i)
+    for (int i = 0; i < NUM_TEX_TYPES; ++i)
     {
         if (mat.texIds[i] == INVALID_TEX_ID)
             continue;

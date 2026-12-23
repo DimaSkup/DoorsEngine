@@ -29,13 +29,13 @@ EngineException::EngineException(
         errMsg_ += StringHelper::ToString(error.ErrorMessage());
     }
 #endif
-    const time_t time        = clock();
     const char*  funcName    = location.function_name();
     size_t       funcNameLen = strlen(funcName);
 
     // trying to get len of string that contains only func name without args
     const char* openBracketSymbolPtr = strchr(funcName, '(');
-    if (openBracketSymbolPtr != NULL) {
+    if (openBracketSymbolPtr != NULL)
+    {
         funcNameLen = (size_t)(openBracketSymbolPtr - funcName);
     }
 
@@ -54,7 +54,7 @@ EngineException::EngineException(
         buf_,
         sizeof(buf_),
         fmt,
-        time,
+        clock(),            // time
         path,
         funcNameLen,
         funcName,

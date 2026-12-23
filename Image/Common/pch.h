@@ -5,7 +5,7 @@
 #include "CAssert.h"
 #include "engine_exception.h"
 #include "mem_helpers.h"
-#include "StrHelper.h"
+#include "str_helper.h"
 #include "cvector.h"
 #include "types.h"
 #include "file_system.h"

@@ -75,7 +75,7 @@ void CpuClass::Init()
 		}
 
         char msg[128]{ '\0' };
-        StrHelper::ToStr(pMessage, msg);
+        ConvToStr(pMessage, msg);
         LogErr(LOG, "Formatted message: %s", msg);
 
 		LocalFree(pMessage);

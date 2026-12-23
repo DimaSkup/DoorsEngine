@@ -1,20 +1,13 @@
 //==================================================================================
 // Desc:  a pixel shader for text rendering
 //==================================================================================
+#include "const_buffers/cb_font.hlsli"
 
 //---------------------------
 // GLOBALS
 //---------------------------
 Texture2D    fontTexture    : register(t20);
 SamplerState gSamLinearWrap : register(s3);
-
-//---------------------------
-// CONST BUFFERS
-//---------------------------
-cbuffer PixelBuffer : register(b3)
-{
-    float4 gPixelColor;        // pixel colour value for the font
-};
 
 //---------------------------
 // TYPEDEFS

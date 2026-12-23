@@ -2,6 +2,7 @@
 
 #include "mouse.h"
 #include "mouse_event.h"
+#include <math/vec2.h>
 #include <queue>
 
 class Mouse
@@ -25,7 +26,7 @@ public:
 
 	inline int GetPosX()             const { return x_; };
 	inline int GetPosY()             const { return y_; };
-	inline MousePoint GetPos()       const { return { x_, y_ }; }
+	inline Vec2i GetPos()            const { return { x_, y_ }; }
 
 	inline bool EventBufferIsEmpty() const { return eventBuffer_.empty(); };
 	MouseEvent ReadEvent();

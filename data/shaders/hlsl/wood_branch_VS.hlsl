@@ -2,12 +2,13 @@
 // Filename:  wood_branch_VS.hlsl
 // Desc:      vertex shader for rendering a tree's wood material
 //==================================================================================
-#include "helpers/noise_rand.hlsli"
-#include "const_buffers/cb_view_proj.hlsli"
-#include "const_buffers/cb_time.hlsli"
+#include "const_buffers/cb_camera.hlsli"
+#include "const_buffers/cb_per_frame.hlsli"
 #include "const_buffers/cb_weather.hlsli"
+
 #include "types/vs_in_basic_inst.hlsli"
 #include "types/vs_out_basic_inst.hlsli"
+#include "helpers/noise_rand.hlsli"
 
 
 //---------------------------

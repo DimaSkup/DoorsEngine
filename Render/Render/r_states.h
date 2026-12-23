@@ -22,11 +22,15 @@
 #pragma once
 
 #include <types.h>
+#include <cvector.h>
 #include <d3d11.h>
-
 
 namespace Render
 {
+
+//---------------------------------------------------------
+// rasterizer states params
+//---------------------------------------------------------
 enum eRsParamType
 {
     RS_PARAM_TYPE_NONE,
@@ -44,7 +48,8 @@ enum eRsParamType
 };
 
 //---------------------------------------------------------
-
+// blending states params
+//---------------------------------------------------------
 enum eBsParamType
 {
     BS_PARAM_TYPE_NONE,
@@ -69,7 +74,8 @@ enum eBsParamType
 };
 
 //---------------------------------------------------------
-
+// depth-stencil states params
+//---------------------------------------------------------
 enum eDssParamType
 {
     DDS_PARAM_TYPE_NONE,
@@ -180,16 +186,16 @@ public:
     //-----------------------------------------------------
     // reset render state to default
     //-----------------------------------------------------
-    inline void ResetRenderStates(void)
+    void ResetRenderStates(void)
     {
         ResetRs();
         ResetBs();
         ResetDss();
     }
 
-    inline void ResetRs (void) { SetRs(0); }
-    inline void ResetBs (void) { SetBs(0); }
-    inline void ResetDss(void) { SetDss(0, 0); }
+    void ResetRs (void) { SetRs(RsID(0)); }
+    void ResetBs (void) { SetBs(BsID(0)); }
+    void ResetDss(void) { SetDss(DssID(0), 0); }
 
 
     //-----------------------------------------------------
@@ -199,6 +205,7 @@ public:
     RsID                   GetRsId  (const char* rsName) const;
     const char*            GetRsName(const RsID id) const;
     void                   SetRs    (const RsID id);
+    void                   SetRs    (const char* rsName);
     ID3D11RasterizerState* GetRs    (const RsID id);
     bool                   IsRsExist(const RsID id) const;
 
@@ -214,9 +221,11 @@ public:
     BsID              GetBsId  (const char* bsName) const;
     const char*       GetBsName(const BsID id) const;
     void              SetBs    (const BsID id);
+    void              SetBs    (const char* bsName);
     ID3D11BlendState* GetBs    (const BsID id);
     bool              IsBsExist(const BsID id) const;
 
+    bool IsBlendEnabled(const BsID id) const;
     void IsBlendEnabled(const BsID id, bool& isTransparent, bool& blendEnabled) const;
 
     void UpdateCustomBsParam(const eBsParamType type, const bool value);
@@ -229,6 +238,7 @@ public:
     DssID                    GetDssId  (const char* dssName) const;
     const char*              GetDssName(const DssID id) const;
     void                     SetDss    (const DssID id, const UINT stencilRef);
+    void                     SetDss    (const char* dssName, const UINT stencilRef);
     ID3D11DepthStencilState* GetDss    (const DssID id);
     bool                     IsDssExist(const DssID id) const;
 
@@ -238,13 +248,13 @@ public:
     //-----------------------------------------------------
     // get render states counters and names
     //-----------------------------------------------------
-    inline size GetNumRasterStates      (void) const { return rsIds_.size(); }
-    inline size GetNumBlendStates       (void) const { return bsIds_.size(); }
-    inline size GetNumDepthStencilStates(void) const { return dssIds_.size(); }
+    size GetNumRasterStates      (void) const { return rsIds_.size(); }
+    size GetNumBlendStates       (void) const { return bsIds_.size(); }
+    size GetNumDepthStencilStates(void) const { return dssIds_.size(); }
 
-    inline const cvector<RenderStateName>& GetRasterStatesNames      (void) const { return rsNames_; }
-    inline const cvector<RenderStateName>& GetBlendStatesNames       (void) const { return bsNames_; }
-    inline const cvector<RenderStateName>& GetDepthStencilStatesNames(void) const { return dssNames_; }
+    const cvector<RenderStateName>& GetRasterStatesNames      (void) const { return rsNames_; }
+    const cvector<RenderStateName>& GetBlendStatesNames       (void) const { return bsNames_; }
+    const cvector<RenderStateName>& GetDepthStencilStatesNames(void) const { return dssNames_; }
 
 
     //-----------------------------------------------------
@@ -285,8 +295,6 @@ private:
     void LoadRs (const char* cfgFilepath, bool multisampleEnable);
     void LoadBs (const char* cfgFilepath);
     void LoadDss(const char* cfgFilepath);
-
-   
 
     // get string representation of input parameter
     const char* GetStrByBlendOp       (const D3D11_BLEND_OP op)  const;
@@ -337,5 +345,17 @@ private:
     cvector<ID3D11DepthStencilState*> dssPtrs_;
     cvector<DssParams>                dssParams_;
 };
+
+//-----------------------------------------------------------------------------
+// INLINE FUNCTIONS
+//-----------------------------------------------------------------------------
+
+//---------------------------------------------------------
+// is blending enabled for a blend state by id
+//---------------------------------------------------------
+inline bool RenderStates::IsBlendEnabled(const BsID id) const
+{
+    return bsParams_[id].isBlendEnabled;
+}
 
 }

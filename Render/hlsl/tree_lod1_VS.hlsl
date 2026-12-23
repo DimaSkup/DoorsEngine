@@ -2,9 +2,6 @@
 // Desc:  a vertex shader which is used as default (texturing + lighting)
 //==================================================================================
 #include "helpers/fog.hlsli"
-#include "const_buffers/cb_view_proj.hlsli"
-#include "const_buffers/cb_time.hlsli"
-#include "const_buffers/cb_weather.hlsli"
 #include "const_buffers/cb_camera.hlsli"
 
 // how many different billboard images we have for this lod
@@ -17,24 +14,24 @@
 struct VS_IN
 {
     // data per instance
-    row_major matrix   world             : WORLD;
-    row_major float4x4 material          : MATERIAL;
-    uint               instanceID        : SV_InstanceID;
+    row_major matrix world : WORLD;
+    float4 matAmbient : MAT_AMBIENT;
+    float4 matDiffuse : MAT_DIFFUSE;
 
     // data per vertex
-    float3   posL : POSITION;            // stores width and height (in X and Y)          
+    float3 posL : POSITION;            // xy = width, height of billboard (in local space)
 };
 
 struct VS_OUT
 {
-    float4x4 material  : MATERIAL;
-    matrix   world     : WORLD;
-
-    float3   posW      : POSITION;       // origin position in world
-	float3   fogColor  : COLOR;
-	float    blend     : BLEND;         // blend factor between two billboards
-    float2   sizeW     : TEXCOORD0;
-	float2   stage     : TEXCOORD1;     // indices of left and right billboards
+    matrix world        : WORLD;
+    float3 posW         : POSITION;
+    float4 matAmbient   : MAT_AMBIENT;
+    float4 matDiffuse   : MAT_DIFFUSE;
+    float2 blend_dist   : TEXCOORD0;    // x = blend_factor btw two billboards, y = distance btw camera and vertex
+    float4 fog          : TEXCOORD1;    // xyz = fog_color, w = fog_lerp_factor
+    float2 stages       : TEXCOORD2;    // xy = stage: indices of left and right billboards
+    float2 size         : TEXCOORD3;    // xy = width and height of billboard (in world)
 };
 
 //---------------------------
@@ -43,34 +40,42 @@ struct VS_OUT
 VS_OUT VS(VS_IN vin)
 {
     VS_OUT vout;
-	
-    vout.fogColor = GetFogColor();
-    vout.material = vin.material;
-    vout.world    = vin.world;
-	
+    
+    vout.fog.xyz    = GetFogColor();
+    vout.world      = vin.world;
+    vout.matAmbient = vin.matAmbient;
+    vout.matDiffuse = vin.matDiffuse;
+    
     // use only world translation
     vout.posW = float3(vin.world[3][0], vin.world[3][1], vin.world[3][2]);
-	
-	// calc camera local position relatively to the lod instance
-	float2 toEye = normalize(gCamPosW.xz - vout.posW.xz);
-	
-	// transform the vector using a world matrix of the tree
-	toEye = mul(float3(toEye.x, 0, toEye.y), (float3x3)vin.world).xz;
-	
-	const float PI = 3.14159;
-	float angle = (atan2(toEye.y, toEye.x) + PI) / (2.0*PI) - (0.25*PI);
-	
-	// index of the left and right billboard image for this lod
-	vout.stage.x = floor(angle * NUM_BILLBOARD_VIEWS);
-	vout.stage.y = ceil(angle * NUM_BILLBOARD_VIEWS);
+    
+    // calc vector from vertex to camera and its length
+    float3 toEyeW = gCamPosW - vout.posW;
+	const float distToEye = length(toEyeW);
+    toEyeW *= rcp(distToEye);
 
-    // width and height are stored in x and y component of input local position
-	const float scale = length(vin.world[0].xyz);
-	vout.sizeW.x = vin.posL.x * scale;
-	vout.sizeW.y = vin.posL.y * scale;
-	
-	// pass blend factor between 2 billboard images
-	vout.blend = angle * NUM_BILLBOARD_VIEWS - vout.stage.x;
-	
+    vout.blend_dist.y = distToEye;
+
+    // calc fog lerp factor
+    vout.fog.w = CalcFogLerp(distToEye);
+    
+    // transform the vector using a world matrix of the tree
+    float2 toEye = mul(float3(toEyeW.x, 0, toEyeW.z), (float3x3) vin.world).xz;
+    
+    static const float PI      = 3.14159;
+    static const float INV_2PI = 0.15915;   // 1.0 / (2*PI)
+    float angle = (atan2(toEye.y, toEye.x) + PI) * INV_2PI - (0.25*PI);
+    
+    // index of the left and right billboard image for this lod
+    vout.stages.x = floor(angle * NUM_BILLBOARD_VIEWS);
+    vout.stages.y = ceil(angle * NUM_BILLBOARD_VIEWS);
+
+    // calc billboard width and height
+    const float scale = length(vin.world[0].xyz);
+    vout.size = vin.posL.xy * scale;
+
+    // pass blend factor between 2 billboard images
+    vout.blend_dist.x = angle * NUM_BILLBOARD_VIEWS - vout.stages.x;
+
     return vout;
 }

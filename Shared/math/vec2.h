@@ -14,8 +14,6 @@
     Created:  28.11.2025 by DimaSkup
 \**********************************************************************************/
 #pragma once
-#include "math_helpers.h"
-
 
 struct Vec2
 {
@@ -27,16 +25,9 @@ public:
     union
     {
         float xy[2];
-
-        struct
-        {
-            float x, y;
-        };
-
-        struct
-        {
-            float u, v;
-        };
+        struct { float x, y; };
+        struct { float u, v; };
+        struct { float w, h; };
     };
 
 
@@ -44,80 +35,38 @@ public:
     // constructors
     //-----------------------------------------------------
     Vec2() {}
-
-    Vec2(const float x_, const float y_) :
-        x(x_), y(y_) {}
-
-    Vec2(const Vec2& v) :
-        x(v.x), y(v.y) {}
-
-    Vec2(const float* arr) :
-        x(arr[0]), y(arr[1]) {}
-
-    //-----------------------------------------------------
-    // operators
-    //-----------------------------------------------------
-
-    // assignment
-    inline Vec2& operator = (const Vec2& v)
-    {
-        x = v.x;
-        y = v.y;
-        return *this;
-    }
-
-    inline Vec2& operator = (const Vec2&& v) noexcept
-    {
-        x = v.x;
-        y = v.y;
-        return *this;
-    }
-
-    inline Vec2& operator += (const Vec2& v)
-    {
-        x += v.x;
-        y += v.y;
-
-        return *this;
-    }
-
-    inline Vec2& operator -= (const Vec2& v)
-    {
-        x -= v.x;
-        y -= v.y;
-        return *this;
-    }
-
-    inline Vec2& operator *= (const float s)
-    {
-        x *= s;
-        y *= s;
-        return *this;
-    }
-
-    inline Vec2& operator /= (const float s)
-    {
-        // prevent division by zero
-        const float inv = (s == 0.0f) ? 1.0f : 1.0f / s;
-
-        x *= inv;
-        y *= inv;
-    }
-
-    // comparison
-    inline bool operator == (const Vec2& v) const
-    {
-        return FloatEqual(x, v.x) && FloatEqual(y, v.y);
-    }
-
-    inline bool operator != (const Vec2& v) const
-    {
-        return !(*this == v);
-    }
-
-    // negation
-    inline Vec2 operator - () const
-    {
-        return Vec2(-x, -y);
-    }
+    Vec2(const float x_, const float y_) : x(x_), y(y_) {}
+    Vec2(const Vec2& v)                  : x(v.x), y(v.y) {}
+    Vec2(const float* arr)               : x(arr[0]), y(arr[1]) {}
 };
+
+
+//---------------------------------------------------------
+// a vector of 2 integers
+//---------------------------------------------------------
+class Vec2i
+{
+public:
+    union {
+        struct { int x, y; };
+        struct { int w, h; };
+    };
+
+public:
+    Vec2i() {}
+    Vec2i(int i)          : x(i), y(i) {}
+    Vec2i(int x_, int y_) : x(x_), y(y_) {}
+};
+
+//---------------------------------------------------------
+// converters
+//---------------------------------------------------------
+inline Vec2 ToVec2(const Vec2i& v)
+{
+    return Vec2((float)v.x, (float)v.y);
+}
+
+inline Vec2i ToVec2i(const Vec2& v)
+{
+    return Vec2i((int)v.x, (int)v.y);
+}

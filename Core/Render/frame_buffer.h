@@ -19,11 +19,15 @@ namespace Core
     
 struct FrameBufSpec
 {
-    UINT        width = 0;
-    UINT        height = 0;
-    DXGI_FORMAT format = DXGI_FORMAT(0);   // texture surface format
-    float       screenNear = 0.0f;
-    float       screenDepth = 0.0f;
+    char        name[16];
+    UINT        width;
+    UINT        height;
+    DXGI_FORMAT texFormat;   // texture surface format
+    DXGI_FORMAT rtvFormat;
+    DXGI_FORMAT srvFormat;
+    DXGI_FORMAT dsvFormat;
+    float       nearZ;
+    float       farZ;
 };
 
 ///////////////////////////////////////////////////////////
@@ -48,26 +52,25 @@ public:
 
     void Shutdown();
 
-    void Bind();
-    void ClearBuffers(float r, float g, float b, float a);
-
+    void BindAndClear();
+    void Unbind();
 
     //
     // inline getters
     //
-    inline bool IsInit()                                      const { return isInit_; }
+    bool IsInit()                                      const { return isInit_; }
 
-    inline ID3D11ShaderResourceView*  GetSRV()                const { return pShaderResourceView_; }
-    inline ID3D11ShaderResourceView** GetAddressOfSRV()             { return &pShaderResourceView_; }
+    ID3D11ShaderResourceView*  GetSRV()                const { return pShaderResourceView_; }
+    ID3D11ShaderResourceView** GetAddressOfSRV()             { return &pShaderResourceView_; }
 
-    inline const DirectX::XMMATRIX&   GetProjMatrix()         const { return projection_; }
-    inline const DirectX::XMMATRIX&   GetOrthoMatrix()        const { return orthoMatrix_; }
+    const DirectX::XMMATRIX&   GetProjMatrix()         const { return projection_; }
+    const DirectX::XMMATRIX&   GetOrthoMatrix()        const { return orthoMatrix_; }
 
-    inline UINT  GetWidth()     const { return specification_.width; }
-    inline UINT  GetHeight()    const { return specification_.height; }
-    inline float GetAspect()    const { return (float)GetWidth() / (float)GetHeight(); }
-    inline float GetNearZ()     const { return specification_.screenNear; }
-    inline float GetFarZ()      const { return specification_.screenDepth; }
+    UINT  GetWidth()     const { return spec_.width; }
+    UINT  GetHeight()    const { return spec_.height; }
+    float GetAspect()    const { return (float)GetWidth() / (float)GetHeight(); }
+    float GetNearZ()     const { return spec_.nearZ; }
+    float GetFarZ()      const { return spec_.farZ; }
 
 
 private:
@@ -79,8 +82,8 @@ private:
     void SetupViewportAndMatrices();
 
 private:
-    FrameBufSpec              specification_;
-    ID3D11Texture2D*          pRenderTargetTexture_ = nullptr;
+    FrameBufSpec              spec_;                            // params of this frame buffer
+    ID3D11Texture2D*          pRenderTargetTex_     = nullptr;
     ID3D11RenderTargetView*   pRenderTargetView_    = nullptr;
     ID3D11ShaderResourceView* pShaderResourceView_  = nullptr;
     ID3D11Texture2D*          pDepthStencilBuffer_  = nullptr;

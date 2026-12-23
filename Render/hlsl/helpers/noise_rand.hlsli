@@ -46,6 +46,33 @@ float noise(float2 co)
 }
 
 //---------------------------
+
+float Hash(float2 p)
+{
+    p = frac(p * float2(443.897, 441.423));
+    p += dot(p, p + 19.19);
+    return frac(p.x * p.y);
+}
+
+float noise3(float2 uv)
+{
+    float2 i = floor(uv);
+    float2 f = frac(uv);
+
+    float a = Hash(i);
+    float b = Hash(i + float2(1, 0));
+    float c = Hash(i + float2(0, 1));
+    float d = Hash(i + float2(1, 1));
+
+    float2 u = f * f * (3.0 - 2.0 * f);
+
+    return lerp(
+        lerp(a, b, u.x),
+        lerp(c, d, u.x),
+        u.y);
+}
+
+//---------------------------
 // simple hash-based 2d random (fast, decent quality)
 //---------------------------
 float rand(float2 co)

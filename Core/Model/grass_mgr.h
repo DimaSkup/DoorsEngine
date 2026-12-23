@@ -16,24 +16,27 @@
 \**********************************************************************************/
 #pragma once
 #include <cvector.h>
-#include <Mesh/vertex.h>
-#include <Mesh/vertex_buffer.h>
-#include <Mesh/index_buffer.h>
-#include <geometry/rect3d.h>
+#include <Core/Mesh/vertex.h>
+#include <Core/Mesh/vertex_buffer.h>
+#include <Core/Mesh/index_buffer.h>
+#include <math/rect3d.h>
 
 #define NUM_GRASS_CHANNELS 4
 #define MAX_LEN_DENSITY_MASK_PATH 64
 
+//---------------------------------------------------------
 // forward declarations for global scope (pointer use only)
+//---------------------------------------------------------
 class Frustum;
 
 
 namespace Core
 {
 
+//---------------------------------------------------------
 // forward declarations for Core namespace (pointer use only)
+//---------------------------------------------------------
 class Model;
-
 
 //---------------------------------------------------------
 // params for initialization of a new grass field
@@ -109,7 +112,7 @@ struct GrassField
     uint32      grassCount;                 // number of ALL grass instances of this field
 
     Rect3d      worldBox;                   // field position and size in 3d space
-
+    Sphere      worldSphere;                // a sphere around this grass field
   
     cvector<GrassCell> cells;               // grass sectors
     cvector<Rect3d>    cellsWorldBoxes;     // world AABB of each cell

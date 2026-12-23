@@ -51,7 +51,7 @@ bool CreateTexturesFromFiles(
 #if DEBUG || _DEBUG
         if (!FileSys::Exists(texNames[i].c_str()))
         {
-            LogErr(LOG, "there is no texture file: %s", texNames[i].c_str());
+            LogErr(LOG, ERR_NO_RESOURCE_BY_NAME, texNames[i].c_str());
             return false;
         }
 #endif
@@ -72,7 +72,7 @@ bool CreateTexturesFromFiles(
         loadInfo.pSrcInfo       = 0;
 
         // convert str => wide str
-        StrHelper::StrToWide(texNames[i].c_str(), wSrcFilepath);
+        ConvStrToWide(texNames[i].c_str(), wSrcFilepath);
 
         HRESULT hr = D3DX11CreateTextureFromFile(
             pDevice,
@@ -195,16 +195,8 @@ Texture::Texture()
 //---------------------------------------------------------
 Texture::Texture(const char* path, const char* name)
 {
-    if (StrHelper::IsEmpty(path))
-    {
-        LogErr(LOG, "tex path is empty");
-        return;
-    }
-    if (StrHelper::IsEmpty(name))
-    {
-        LogErr(LOG, "tex name is empty");
-        return;
-    }
+    assert(path && path[0] != '\0');
+    assert(name && name[0] != '\0');
 
     LoadFromFile(path);
     name_ = name;
@@ -220,6 +212,10 @@ Texture::Texture(
     const size numTextures,
     const DXGI_FORMAT format)
 {
+    assert(name && name[0] != '\0');
+    assert(texturesNames);
+    assert(numTextures > 0);
+
     cvector<ID3D11Texture2D*> srcTextures;
     ID3D11Texture2D*          textureArr = nullptr;
     ID3D11ShaderResourceView* texArrSRV = 0;
@@ -228,10 +224,6 @@ Texture::Texture(
 
     try
     {
-        CAssert::True(!StrHelper::IsEmpty(name), "input name for the texture object is empty");
-        CAssert::True(texturesNames != nullptr,  "input arr of paths to textures == nullptr");
-        CAssert::True(numTextures > 0,           "input number of textures filenames must be > 0");
-        
         bool res = CreateTexturesFromFiles(texturesNames, numTextures, format, srcTextures);
         CAssert::True(res, "can't create individual textures from files");
 
@@ -285,20 +277,11 @@ Texture::Texture(const Color& color)
 // --------------------------------------------------------
 // Desc:   create a width_x_height texture and fill it with input color data
 // --------------------------------------------------------
-Texture::Texture(const Color* pData, const UINT width, const UINT height)
+Texture::Texture(const Color* pRawPixelsArr, const UINT width, const UINT height)
 {
-    if (!pData)
-    {
-        LogErr(LOG, "input data arr == nullptr");
-        return;
-    }
-    if (width == 0 || height == 0)
-    {
-        LogErr(LOG, "width or height is zero (%u x %u)", width, height);
-        return;
-    }
-
-    InitColorTexture(pData, width, height);
+    assert(pRawPixelsArr);
+    assert(width > 0 && height > 0);
+    InitColorTexture(pRawPixelsArr, width, height);
 }
 
 // --------------------------------------------------------
@@ -358,12 +341,11 @@ Texture::~Texture()
 //---------------------------------------------------------
 void Texture::SetName(const char* name)
 {
-    if (StrHelper::IsEmpty(name))
+    if (IsStrEmpty(name))
     {
-        LogErr(LOG, "empty name");
+        LogErr(LOG, ERR_EMPTY_NAME);
         return;
     }
-
     name_ = name;
 }
 
@@ -383,13 +365,12 @@ bool Texture::Init(
     const uint height,
     const bool mipMapped)
 {
+    assert(name && name[0] != '\0');
+    assert(data);
+    assert(width > 0 && height > 0);
+
     try
     {
-        // check input params
-        CAssert::True(!StrHelper::IsEmpty(name),   "input name for the texture is empty");
-        CAssert::True(data != nullptr,             "input ptr to texture data == nullptr");
-        CAssert::True((width > 0) && (height > 0), "input img dimensions is wrong (must be > 0)");
-
         // release memory from prev data (if we have any)
         Release();
        
@@ -602,19 +583,10 @@ void Texture::Copy(ID3D11Resource* const pSrcTexResource)
 //---------------------------------------------------------
 bool Texture::CreateCubeMap(const char* name, const CubeMapInitParams& params)
 {
-    if (StrHelper::IsEmpty(params.directory))
-    {
-        LogErr(LOG, "empty directory path");
-        return false;
-    }
-    if (StrHelper::IsEmpty(name))
-    {
-        LogErr(LOG, "empty cubemap name (from dir: %s)", params.directory);
-        return false;
-    }
+    assert(name && name[0] != '\0');
+    assert(params.directory && params.directory[0] != '\0');
 
     LogDbg(LOG, "load 6 textures for cubemap from directory: %s", params.directory);
-
 
     HRESULT                         hr = S_OK;
     ID3D11Texture2D*                pTex     = nullptr;
@@ -722,17 +694,19 @@ bool Texture::CreateCubeMap(const char* name, const CubeMapInitParams& params)
 //---------------------------------------------------------
 // Desc:  load a texture from file by input path and store texture obj into the manager;
 //---------------------------------------------------------
-void Texture::LoadFromFile(const char* path)
+void Texture::LoadFromFile(const char* filepath)
 {
+    assert(filepath && filepath[0] != '\0');
+
     Img::ImageReader imageReader;
-    Img::DXTextureData data(path, &pTexture_, &pTextureView_);
+    Img::DXTextureData data(filepath, &pTexture_, &pTextureView_);
 
     bool bResult = imageReader.LoadTextureFromFile(GetDevice(), data);
 
     if (!bResult)
     {
         // if failed to load, we create a 1x1 color texture instead
-        LogErr(LOG, "can't load a texture from file: %s", path);
+        LogErr(LOG, "can't load a texture from file: %s", filepath);
 
         Init1x1ColorTexture(Colors::UnloadedTextureColor);
         width_ = 1;
@@ -741,7 +715,7 @@ void Texture::LoadFromFile(const char* path)
         return;
     }
 
-    name_ = path;
+    name_ = filepath;
     width_ = data.textureWidth;
     height_ = data.textureHeight;
 }
@@ -760,21 +734,12 @@ void Texture::Init1x1ColorTexture(const Color& color)
 //         fill it with input color data
 //---------------------------------------------------------
 void Texture::InitColorTexture(
-    const Color* pData,
+    const Color* pRawPixelsArr,
     const UINT width,
     const UINT height)
 {
-    if (!pData)
-    {
-        LogErr(LOG, "input color data arr == nullptr");
-        return;
-    }
-    if (width == 0 || height == 0)
-    {
-        LogErr(LOG, "wrong input width (%zu) or height (%zu)", width, height);
-        return;
-    }
-
+    assert(pRawPixelsArr);
+    assert(width > 0 && height > 0);
 
     width_ = width;
     height_ = height;
@@ -798,7 +763,7 @@ void Texture::InitColorTexture(
     texDesc.MiscFlags          = 0;
 
     // setup initial data and create a texture
-    initialData.pSysMem = pData;
+    initialData.pSysMem = pRawPixelsArr;
     initialData.SysMemPitch = width * sizeof(Color);
 
     HRESULT hr = pDevice->CreateTexture2D(&texDesc, &initialData, &p2DTexture);

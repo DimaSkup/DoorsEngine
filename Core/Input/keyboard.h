@@ -19,9 +19,10 @@ public:
 	void Update();
 	bool WasPressedBefore(const unsigned char keycode);
 	
-	inline bool IsPressed(const unsigned char keycode) const { return keyStates_[keycode]; }
-	inline bool IsAnyPressed()                         const { return !pressedKeys_.empty(); }
-	inline bool HasReleasedEvents()                    const { return !eventsReleased_.empty(); }
+	bool IsPressed(const unsigned char keycode) const { return keyStates_[keycode]; }
+    bool HasEvents()                            const { return IsAnyPressed() || IsAnyReleased(); }
+	bool IsAnyPressed()                         const { return !pressedKeys_.empty(); }
+	bool IsAnyReleased()                        const { return !eventsReleased_.empty(); }
 
 	const std::list<eKeyCodes>& GetPressedKeysList()   const { return pressedKeys_; }
 
@@ -30,12 +31,12 @@ public:
 
 	int ReadReleasedKey();
 
-	inline void EnableAutoRepeatKeys()                       { autoRepeatKeys_ = true; }
-	inline void DisableAutoRepeatKeys()                      { autoRepeatKeys_ = false; }
-	inline void EnableAutoRepeatChars()                      { autoRepeatChars_ = true; }
-	inline void DisableAutoRepeatChars()                     { autoRepeatChars_ = false; }
-	inline bool IsKeysAutoRepeat()                     const { return autoRepeatKeys_; }
-	inline bool IsCharsAutoRepeat()                    const { return autoRepeatChars_; }
+	void EnableAutoRepeatKeys()                       { autoRepeatKeys_ = true; }
+	void DisableAutoRepeatKeys()                      { autoRepeatKeys_ = false; }
+	void EnableAutoRepeatChars()                      { autoRepeatChars_ = true; }
+	void DisableAutoRepeatChars()                     { autoRepeatChars_ = false; }
+	bool IsKeysAutoRepeat()                     const { return autoRepeatKeys_; }
+	bool IsCharsAutoRepeat()                    const { return autoRepeatChars_; }
 
 private:
 	bool autoRepeatKeys_  = false;
@@ -49,6 +50,4 @@ private:
 	// (NOTE: we used it only for handling of released keys
 	// since pressed keys are stores in the pressedKeys_ list)
 	std::list<KeyboardEvent> eventsReleased_;    
-
-	//std::queue<unsigned char> charBuffer_;
 };

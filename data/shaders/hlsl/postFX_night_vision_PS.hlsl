@@ -1,11 +1,10 @@
 //==================================================================================
 // Desc:  a pixel shader for a night vision (green filter + noise) post effect
 //==================================================================================
-#include "const_buffers/cb_time.hlsli"
-#include "helpers/noise_rand.hlsli"
-#include "const_buffers/cbps_post_fx2.hlsli"
+#include "const_buffers/cb_per_frame.hlsli"
+#include "const_buffers/cb_post_fx2.hlsli"
 #include "const_buffers/post_fx_params_enum.hlsli"
-
+#include "helpers/noise_rand.hlsli"
 
 //---------------------------
 // GLOBALS
@@ -38,7 +37,7 @@ float4 PS(PS_IN pin) : SV_Target
 	float4 color = float4(lum * 0.7, lum * 0.8 + n, (lum + n) * 0.6, 1);
 	
 	// add scanlines
-	float scan = sin(pin.tex.y * resolutionY ) * 0.5;
+	float scan = sin(pin.tex.y * resolutionY) * 0.5;
 	color *= (1.0 - scanline * (0.25 + 0.75 * scan));
 
 	return color;

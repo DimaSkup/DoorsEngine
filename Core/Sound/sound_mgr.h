@@ -37,6 +37,7 @@ public:
     void    Shutdown();
 
     Sound*  GetSound(const SoundID id);
+    Sound*  GetSound(const char* name);
     SoundID GetSoundIdByName(const char* name);
 
 private:
@@ -52,8 +53,6 @@ private:
     cvector<SoundID>   ids_;
     cvector<SoundName> names_;
     cvector<Sound*>    sounds_;
-
-    char               soundsDirectory_[13] = { "data/sounds/" };
 };
 
 //---------------------------------------------------------

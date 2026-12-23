@@ -15,7 +15,6 @@
 #include <CoreCommon/pch.h>
 #include "model_loader.h"
 #include "model.h"
-#include "FileSystemPaths.h"
 #include <Mesh/material_mgr.h>
 #include <Mesh/material_reader.h>
 
@@ -25,54 +24,44 @@ namespace Core
 //---------------------------------------------------------
 // helpers forward declaration
 //---------------------------------------------------------
-void ReadHeaderAndAllocMem(FILE* pFile, Model& model);
-void ReadMaterials        (FILE* pFile, Model& model, const char* path);
-void ReadSubsets          (FILE* pFile, Model& model);
-void ReadAABBs            (FILE* pFile, Model& model);
-void ReadVertices         (FILE* pFile, Model& model);
-void ReadIndices          (FILE* pFile, Model& model);
+void ReadHeaderAndAllocMem(FILE* fp, Model& model);
+void ReadMaterials        (FILE* fp, Model& model, const char* path);
+void ReadSubsets          (FILE* fp, Model& model);
+void ReadAABBs            (FILE* fp, Model& model);
+void ReadVertices         (FILE* fp, Model& model);
+void ReadIndices          (FILE* fp, Model& model);
 
 
 //---------------------------------------------------------
 // Desc:   init input model with data loaded from file
 //---------------------------------------------------------
-bool ModelLoader::Load(const char* filePath, Model* pModel)
+bool ModelLoader::Load(const char* filepath, Model* pModel)
 {
-    // check input args
-    if (StrHelper::IsEmpty(filePath))
-    {
-        LogErr(LOG, "empty filepath");
-        return false;
-    }
-    if (!pModel)
-    {
-        LogErr(LOG, "ptr to model == NULL");
-        return false;
-    }
-
+    assert(filepath && filepath[0] != '\0');
+    assert(pModel);
 
     // open file for reading
     char path[512]{ '\0' };
     strcat(path, g_RelPathAssetsDir);
-    strcat(path, filePath);
+    strcat(path, filepath);
 
-    FILE* pFile = fopen(path, "rb");
-    if (!pFile)
+    FILE* fp = fopen(path, "rb");
+    if (!fp)
     {
-        LogErr(LOG, "can't open a file for model loading: %s", path);
+        LogErr(LOG, ERR_OPEN_FILE, path);
         return false;
     }
 
-    LogMsg(LOG, "load model: %s", filePath);
+    LogMsg(LOG, "load model: %s", filepath);
 
-    ReadHeaderAndAllocMem(pFile, *pModel);
-    ReadMaterials        (pFile, *pModel, path);
-    ReadSubsets          (pFile, *pModel);
-    ReadAABBs            (pFile, *pModel);
-    ReadVertices         (pFile, *pModel);
-    ReadIndices          (pFile, *pModel);
+    ReadHeaderAndAllocMem(fp, *pModel);
+    ReadMaterials        (fp, *pModel, path);
+    ReadSubsets          (fp, *pModel);
+    ReadAABBs            (fp, *pModel);
+    ReadVertices         (fp, *pModel);
+    ReadIndices          (fp, *pModel);
 
-    fclose(pFile);
+    fclose(fp);
     return true;
 }
 
@@ -80,22 +69,22 @@ bool ModelLoader::Load(const char* filePath, Model* pModel)
 // Desc:   read common params for this model
 //         and allocate memory for model's vertices, indices, and meshes (subsets)
 //---------------------------------------------------------
-void ReadHeaderAndAllocMem(FILE* pFile, Model& model)
+void ReadHeaderAndAllocMem(FILE* fp, Model& model)
 {
-    assert(pFile);
+    assert(fp);
 
     int numVertices, numIndices, numSubsets;
 
     // skip chunk/block header
-    fscanf(pFile, "%s", g_String);
+    fscanf(fp, "%s", g_String);
 
-    fscanf(pFile, "\nName: %s", g_String);
+    fscanf(fp, "\nName: %s", g_String);
     model.SetName(g_String);
 
-    fscanf(pFile, "\nMeshes:   %d", &numSubsets);
-    fscanf(pFile, "\nVertices: %d", &numVertices);
-    fscanf(pFile, "\nIndices:  %d", &numIndices);
-    fscanf(pFile, "\n\n");
+    fscanf(fp, "\nMeshes:   %d", &numSubsets);
+    fscanf(fp, "\nVertices: %d", &numVertices);
+    fscanf(fp, "\nIndices:  %d", &numIndices);
+    fscanf(fp, "\n\n");
 
     // allocate memory for the model and some temp data
     model.AllocMem(numVertices, numIndices, numSubsets);
@@ -104,10 +93,10 @@ void ReadHeaderAndAllocMem(FILE* pFile, Model& model)
 //---------------------------------------------------------
 // Desc:   load materials from file and bind them to this model
 //---------------------------------------------------------
-void ReadMaterials(FILE* pFile, Model& model, const char* relFilePath)
+void ReadMaterials(FILE* fp, Model& model, const char* relFilePath)
 {
-    assert(pFile);
-    assert(!StrHelper::IsEmpty(relFilePath));
+    assert(fp);
+    assert(relFilePath && relFilePath[0] != '\0');
 
     char relMatFilePath[256]{ '\0' };
     char matFileName[128]{'\0'};
@@ -117,10 +106,9 @@ void ReadMaterials(FILE* pFile, Model& model, const char* relFilePath)
     int count = 0;
 
     // skip chunk/block header
-    fgets(g_String, sizeof(g_String), pFile);
-
+    fgets(g_String, sizeof(g_String), fp);
     
-    count = fscanf(pFile, "MatFile: %s\n", matFileName);
+    count = fscanf(fp, "MatFile: %s\n", matFileName);
     assert(count == 1);
 
     // generate a relative path to the materials file
@@ -132,56 +120,58 @@ void ReadMaterials(FILE* pFile, Model& model, const char* relFilePath)
     matReader.Read(relMatFilePath);
 
     // setup material ID for each subset (mesh)
-    count = fscanf(pFile, "NumMaterials: %d\n", &numMats);
+    count = fscanf(fp, "NumMaterials: %d\n", &numMats);
     assert(count == 1);
 
     Subset* subsets = model.GetSubsets();
 
     for (int i = 0; i < numMats; ++i)
     {
-        count = fscanf(pFile, "Subset%d_MatName: %s\n", &meshIdx, matName);
+        count = fscanf(fp, "Subset%d_MatName: %s\n", &meshIdx, matName);
         assert(count == 2);
 
         subsets[i].materialId = g_MaterialMgr.GetMatIdByName(matName);
     }
 
-    fscanf(pFile, "\n\n");
+    fscanf(fp, "\n\n");
 }
 
 //---------------------------------------------------------
 // read in each subset (mesh) data of this model
 //---------------------------------------------------------
-void ReadSubsets(FILE* pFile, Model& model)
+void ReadSubsets(FILE* fp, Model& model)
 {
+    assert(fp);
+
     // skip block comment
     int c;
-    while ((c = fgetc(pFile)) != EOF && c != '\n')
+    while ((c = fgetc(fp)) != EOF && c != '\n')
         continue;
 
     Subset* subsets = model.GetSubsets();
 
     for (int i = 0; i < model.GetNumSubsets(); ++i)
     {
-        fscanf(pFile, "\nSubsetID: %"    SCNu16, &subsets[i].id);
-        fscanf(pFile, "\nVertexStart: %" SCNu32, &subsets[i].vertexStart);
-        fscanf(pFile, "\nVertexCount: %" SCNu32, &subsets[i].vertexCount);
-        fscanf(pFile, "\nIndexStart: %"  SCNu32, &subsets[i].indexStart);
-        fscanf(pFile, "\nIndexCount: %"  SCNu32, &subsets[i].indexCount);
-        fscanf(pFile, "\nName: %s",              subsets[i].name);
-        fscanf(pFile, "\n");
+        fscanf(fp, "\nSubsetID: %"    SCNu16, &subsets[i].id);
+        fscanf(fp, "\nVertexStart: %" SCNu32, &subsets[i].vertexStart);
+        fscanf(fp, "\nVertexCount: %" SCNu32, &subsets[i].vertexCount);
+        fscanf(fp, "\nIndexStart: %"  SCNu32, &subsets[i].indexStart);
+        fscanf(fp, "\nIndexCount: %"  SCNu32, &subsets[i].indexCount);
+        fscanf(fp, "\nName: %s",              subsets[i].name);
+        fscanf(fp, "\n");
     }
 }
 
 //---------------------------------------------------------
 // Desc:   read AABB for the whole model and for each mesh
 //---------------------------------------------------------
-void ReadAABBs(FILE* pFile, Model& model)
+void ReadAABBs(FILE* fp, Model& model)
 {
-    assert(pFile);
+    assert(fp);
 
     // skip block comment
     int sym;
-    while ((sym = fgetc(pFile)) != EOF && sym != '\n')
+    while ((sym = fgetc(fp)) != EOF && sym != '\n')
         continue;
 
     // center, extents
@@ -189,7 +179,7 @@ void ReadAABBs(FILE* pFile, Model& model)
     DirectX::XMFLOAT3 e;
 
     // read model's local AABB
-    int count = fscanf(pFile, "Model: %f %f %f %f %f %f\n", &c.x, &c.y, &c.z, &e.x, &e.y, &e.z);
+    int count = fscanf(fp, "Model: %f %f %f %f %f %f\n", &c.x, &c.y, &c.z, &e.x, &e.y, &e.z);
     assert(count == 6);
     model.SetModelAABB(DirectX::BoundingBox(c, e));
 
@@ -204,34 +194,34 @@ void ReadAABBs(FILE* pFile, Model& model)
     for (int i = 0; i < model.GetNumSubsets(); ++i)
     {
         int idx = 0;
-        count = fscanf(pFile, "Subset_%d: %f %f %f %f %f %f\n", &idx, &c.x, &c.y, &c.z, &e.x, &e.y, &e.z);
+        count = fscanf(fp, "Subset_%d: %f %f %f %f %f %f\n", &idx, &c.x, &c.y, &c.z, &e.x, &e.y, &e.z);
 
         assert(count == 7 && "invalid count of data elements");
         assert(idx == i   && "read data for invalid subset");
 
         model.SetSubsetAABB(i, DirectX::BoundingBox(c, e));
     }
-    fscanf(pFile, "\n");
+    fscanf(fp, "\n");
 }
 
 //---------------------------------------------------------
 // Desc:   read in vertices in binary representation
 //---------------------------------------------------------
-void ReadVertices(FILE* pFile, Model& model)
+void ReadVertices(FILE* fp, Model& model)
 {
-    assert(pFile);
+    assert(fp);
 
     // skip block comment
     int c;
-    while ((c = fgetc(pFile)) != EOF && c != '\n')
+    while ((c = fgetc(fp)) != EOF && c != '\n')
         continue;
 
     Vertex3D* verts = model.GetVertices();
-    int    numVerts = model.GetNumVertices();
+    const int numVerts = model.GetNumVertices();
 
-    if (fread(verts, sizeof(Vertex3D), numVerts, pFile) != numVerts)
+    if (fread(verts, sizeof(Vertex3D), numVerts, fp) != numVerts)
     {
-        assert(!StrHelper::IsEmpty(model.GetName()));
+        assert(!IsStrEmpty(model.GetName()));
         LogErr(LOG, "can't read vertices for model: %s", model.GetName());
     }
 }
@@ -239,18 +229,18 @@ void ReadVertices(FILE* pFile, Model& model)
 //---------------------------------------------------------
 // Desc:   read in indices in binary representation
 //---------------------------------------------------------
-void ReadIndices(FILE* pFile, Model& model)
+void ReadIndices(FILE* fp, Model& model)
 {
-    assert(pFile);
+    assert(fp);
 
-    fscanf(pFile, "%s\n", g_String);     // skip chunk/block header
+    fscanf(fp, "%s\n", g_String);     // skip chunk/block header
 
     UINT*  indices = model.GetIndices();
-    int numIndices = model.GetNumIndices();
+    const int numIndices = model.GetNumIndices();
 
-    if (fread(indices, sizeof(UINT), numIndices, pFile) != numIndices)
+    if (fread(indices, sizeof(UINT), numIndices, fp) != numIndices)
     {
-        assert(!StrHelper::IsEmpty(model.GetName()));
+        assert(!IsStrEmpty(model.GetName()));
         LogErr(LOG, "can't read indices for model: %s", model.GetName());
     }
 }

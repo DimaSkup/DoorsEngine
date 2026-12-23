@@ -39,13 +39,16 @@ float FastDistance3D(const float x, const float y, const float z);
 
 //-----------------------------------------------------
 
+#if 0
 // only for integers
 inline int FastClamp(int x, int lo, int hi)
 {
+	assert(0 && "shit is going on here, FIXME!");
     x = x + ((lo - x) & ((lo - x) >> 31));
     x = x - ((x - hi) & ((x - hi) >> 31));
     return x;
 }
+#endif
 
 // ----------------------------------------------------
 
@@ -91,9 +94,9 @@ inline int powi(const int value, const int power)
 
 // ----------------------------------------------------
 
-inline float lerp(const float a, const float b, const float factor)
+inline float lerp(const float x, const float y, const float s)
 {
-    return (a * factor + (1.0f - factor) * b);
+    return x + s * (y - x);
 }
 
 // ----------------------------------------------------

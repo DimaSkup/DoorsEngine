@@ -5,7 +5,8 @@
 // =================================================================================
 #include "../Common/pch.h"
 #include "Application.h"
-#include <Timers/game_timer.h>
+#include <Core/Texture/texture_mgr.h>
+#include <Core/UI/Text/text_mgr.h>
 
 
 namespace Game
@@ -17,7 +18,6 @@ App::App() : wndContainer_(mainHWND_)
 
 App::~App()
 {
-    SafeDelete(pFacadeEngineToUI_);
 }
 
 //---------------------------------------------------------
@@ -27,7 +27,7 @@ App::~App()
 void App::Init()
 {
     // compute duration of importing process
-    const TimePoint initStartTime = GetTimePoint();
+    const TimePoint initStartTime = g_Timer.GetTimePoint();
 
     // explicitly init Windows Runtime and COM
     HRESULT hr = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
@@ -43,52 +43,37 @@ void App::Init()
 
     engine_.BindRender(pRender);
     engine_.BindECS(&entityMgr_);
-    engine_.BindUI(&userInterface_);
 
     InitWindow();
-    InitRender(engineConfigs_);
+    InitRender();
     InitEngine();
 
-
-
     Core::CGraphics&     graphics = engine_.GetGraphics();
+    Core::SysState&      sysState = engine_.GetSysState();
     Render::D3DClass&    d3d      = pRender->GetD3D();
     ID3D11Device*        pDevice  = d3d.GetDevice();
 
     // after initialization of entine's modules we init the game related stuff
     // (model entities, light source, particle emitters, etc.)
-    game_.Init(&engine_, &entityMgr_, pRender, engineConfigs_);
+    game_.Init(&engine_);
 
-    // create a facade btw the UI and the engine parts
-    pFacadeEngineToUI_ = new UI::FacadeEngineToUI(
-        &engine_,
-        pRender,
-        &entityMgr_,
-        &graphics,
-        &Core::g_ModelMgr.GetTerrain());
+    InitGUI(pDevice, d3d.GetWndWidth(), d3d.GetWndHeight());
 
-    // initialize the main UserInterface class
-    InitGUI(pDevice, d3d.GetWindowWidth(), d3d.GetWindowHeight());
+    engine_.SwitchToEditorMode();
  
-
-    // create a str with duration time about the engine initialization process
-    const TimeDurationMs initDur = GetTimePoint() - initStartTime;
-    const POINT          drawAt  = { 10, 820 };
-
-    char initTime[32]{'\0'};
-    snprintf(initTime, sizeof(initTime), "Engine init time: %.2f sec", initDur.count() * 0.001f);
-
-    userInterface_.AddConstStr(initTime, drawAt);
-
-
     // for some textures do its binding only once
     engine_.BindBindlessTextures("data/bindless_textures.cfg");
+
+    //
+    // create a str with duration time about the engine initialization process
+    //
+    sysState.initTimeSec = g_Timer.GetSecondsSince(initStartTime);
 
     // print into console and log file info about duration of the initialization 
     SetConsoleColor(GREEN);
     LogMsg(" ");
     LogMsg("---------------------------------------------");
-    LogMsg(initTime);
+    LogMsg("Engine + game init time: %.2fsec", sysState.initTimeSec);
     LogMsg("---------------------------------------------");
     SetConsoleColor(RESET);
 }
@@ -98,12 +83,14 @@ void App::Init()
 //---------------------------------------------------------
 bool App::InitWindow()
 {
+    const Core::EngineConfigs& cfgs = engine_.GetConfigs();
+
     // get main params for the window initialization
-    const bool isFullScreen     = engineConfigs_.GetBool("FULL_SCREEN");
-    const std::string wndTitle  = engineConfigs_.GetString("WINDOW_TITLE");
+    const bool isFullScreen     = cfgs.GetBool("FULL_SCREEN");
+    const std::string wndTitle  = cfgs.GetStr("WINDOW_TITLE");
     const std::string wndClass  = "MyWindowClass";
-    const int wndWidth          = engineConfigs_.GetInt("WINDOW_WIDTH");
-    const int wndHeight         = engineConfigs_.GetInt("WINDOW_HEIGHT");
+    const int wndWidth          = cfgs.GetInt("WINDOW_WIDTH");
+    const int wndHeight         = cfgs.GetInt("WINDOW_HEIGHT");
    
     bool result = wndContainer_.renderWindow_.Init(
         hInstance_,
@@ -125,17 +112,16 @@ bool App::InitWindow()
 //---------------------------------------------------------
 void App::InitEngine()
 {
-    const char* wndTitle = engineConfigs_.GetString("WINDOW_TITLE");
-
-    engine_.Init(hInstance_, mainHWND_, engineConfigs_, wndTitle);
+    engine_.Init(hInstance_, mainHWND_);
 }
 
 //---------------------------------------------------------
 // Desc:   prepare params for initialization of the "Render" module and init it
 //---------------------------------------------------------
-bool App::InitRender(const Core::EngineConfigs& cfgs)
+bool App::InitRender()
 {
     Render::CRender* pRender = &Render::g_Render;
+    const Core::EngineConfigs& cfgs = engine_.GetConfigs();
 
     // prepare WVO (world * base_view * ortho) matrix for 2D rendering
     const bool startInGameMode  = cfgs.GetBool("START_IN_GAME_MODE");
@@ -161,8 +147,6 @@ bool App::InitRender(const Core::EngineConfigs& cfgs)
     renderParams.vsyncEnabled   = cfgs.GetBool("VSYNC_ENABLED");
     renderParams.fullscreen     = cfgs.GetBool("FULL_SCREEN");
     renderParams.enable4xMSAA   = cfgs.GetBool("ENABLE_4X_MSAA");
-    renderParams.nearZ          = cfgs.GetFloat("GAME_CAM_NEAR_Z");
-    renderParams.farZ           = cfgs.GetFloat("GAME_CAM_FAR_Z");
 
 
     // init the "Render" module
@@ -172,65 +156,59 @@ bool App::InitRender(const Core::EngineConfigs& cfgs)
         return false;
     }
 
+    // save info about GPU (we show it when render dbg text)
+    Render::D3DClass& d3d = Render::g_Render.GetD3D();
+    Core::SysState& sysState = engine_.GetSysState();
+    d3d.GetVideoCardInfo(sysState.gpuName, sizeof(sysState.gpuName), sysState.vramSizeMb);
+
     return true;
 }
 
 //---------------------------------------------------------
-// Desc: initialize the GUI of the game / engine (interface elements, text, etc.);
+// Desc: initialize the GUI stuff 
 //---------------------------------------------------------
 bool App::InitGUI(
     ID3D11Device* pDevice,
     const int wndWidth,
     const int wndHeight)
 {
+    assert(pDevice);
+    assert(wndWidth > 0);
+    assert(wndHeight > 0);
+
+    using namespace Core;
+
     SetConsoleColor(YELLOW);
     LogMsg("");
     LogMsg("----------------------------------------------------------");
     LogMsg("                    INITIALIZATION: GUI                   ");
     LogMsg("----------------------------------------------------------\n");
 
-    try
-    {
-        char dbgFontDataFilepath[64]{'\0'};
-        char dbgFontTexName[MAX_LEN_TEX_NAME]{'\0'};
-        char gameFontDataFilepath[64]{'\0'};
-        char gameFontTexName[MAX_LEN_TEX_NAME]{'\0'};
+    char dbgFontDataFilepath[64]{'\0'};
+    char gameFontDataFilepath[64]{'\0'};
+    char dbgFontTexName[MAX_LEN_TEX_NAME]{'\0'};
+    char gameFontTexName[MAX_LEN_TEX_NAME]{'\0'};
 
-        strcat(dbgFontDataFilepath, g_RelPathUIDataDir);
-        strcat(dbgFontDataFilepath, engineConfigs_.GetString("DBG_FONT_DATA_PATH"));
+    const Core::EngineConfigs& cfgs = engine_.GetConfigs();
 
-        strcat(gameFontDataFilepath, g_RelPathUIDataDir);
-        strcat(gameFontDataFilepath, engineConfigs_.GetString("GAME_FONT_DATA_PATH"));
+    // generate paths to fonts texture and data file
+    strcat(dbgFontDataFilepath, g_RelPathUIDataDir);
+    strcat(dbgFontDataFilepath, cfgs.GetStr("DBG_FONT_DATA_PATH"));
 
-        strcat(dbgFontTexName,  engineConfigs_.GetString("DBG_FONT_TEX_NAME"));
-        strcat(gameFontTexName, engineConfigs_.GetString("GAME_FONT_TEX_NAME"));
+    strcat(gameFontDataFilepath, g_RelPathUIDataDir);
+    strcat(gameFontDataFilepath, cfgs.GetStr("GAME_FONT_DATA_PATH"));
 
+    strcat(dbgFontTexName,  cfgs.GetStr("DBG_FONT_TEX_NAME"));
+    strcat(gameFontTexName, cfgs.GetStr("GAME_FONT_TEX_NAME"));
 
-        char videoCardName[128]{ '\0' };
-        int videoCardMemory = 0;
+    const TexID dbgFontTexId  = Core::g_TextureMgr.GetTexIdByName(dbgFontTexName);
+    const TexID gameFontTexId = Core::g_TextureMgr.GetTexIdByName(gameFontTexName);
 
-        Render::D3DClass& d3d = Render::g_Render.GetD3D();
-        d3d.GetVideoCardInfo(videoCardName, 128, videoCardMemory);
+    // initialize fonts for the text manager
+    Core::g_Text.InitFont(FONT_TYPE_DEBUG, dbgFontTexId, dbgFontDataFilepath);
+    Core::g_Text.InitFont(FONT_TYPE_GAME, gameFontTexId, gameFontDataFilepath);
 
-        // initialize the user interface
-        userInterface_.Init(
-            pFacadeEngineToUI_,
-            dbgFontDataFilepath,
-            dbgFontTexName,
-            gameFontDataFilepath,
-            gameFontTexName,
-            wndWidth,
-            wndHeight,
-            videoCardMemory,
-            videoCardName);
-
-        return true;
-    }
-    catch (EngineException& e)
-    {
-        LogErr(LOG, e.what());
-        return false;
-    }
+    return true;
 }
 
 //---------------------------------------------------------
@@ -242,12 +220,15 @@ void App::Run()
     {
         if (!engine_.IsPaused())
         {
-            engine_.GetTimer().Tick();
+            g_Timer.Tick();
+
+            game_.ProcessInput();
+            engine_.ProcessInput();
 
             // update game and engine
             Update(
-                engine_.GetTimer().GetDeltaTime(),
-                engine_.GetTimer().GetGameTime());
+                g_Timer.GetDeltaTime(),
+                g_Timer.GetGameTime());
 
             engine_.RenderFrame();
         }
@@ -272,24 +253,22 @@ void App::Update(const float dt, const float gameTime)
     static float sumTime          = 0;
     static float sumUpdateTime    = 0;
 
-    const auto startTimestamp = GetTimePoint();
+    const TimePoint startTimestamp = g_Timer.GetTimePoint();
 
     game_.Update(dt, gameTime);
-    const auto gameUpdatedTimestamp = GetTimePoint();
+    const TimePoint gameUpdatedTimestamp = g_Timer.GetTimePoint();
 
     engine_.Update(dt, gameTime);
-    const auto endTimestamp = GetTimePoint();
-
 
     // calc the duration of the whole update process and its stages
+    const TimeDurationMs durEngineUpdate = g_Timer.GetTimePoint() - gameUpdatedTimestamp;
     const TimeDurationMs durGameUpdate   = gameUpdatedTimestamp - startTimestamp;
-    const TimeDurationMs durEngineUpdate = endTimestamp - gameUpdatedTimestamp;
     const TimeDurationMs updateDuration  = durGameUpdate + durEngineUpdate;
 
-    Core::SystemState& sysState = engine_.GetSystemState();
-    sysState.updateTime       = updateDuration.count();
+    Core::SysState& sysState = engine_.GetSysState();
     sysState.updateTimeGame   = durGameUpdate.count();
     sysState.updateTimeEngine = durEngineUpdate.count();
+    sysState.updateTime       = updateDuration.count();
 
     sumUpdateTime += sysState.updateTime;
     numFramesHalfSec++;
@@ -304,6 +283,13 @@ void App::Update(const float dt, const float gameTime)
         numFramesHalfSec = 0;
         sumTime          = 0;
     }
+}
+
+//---------------------------------------------------------
+// call all the rendering stuff here
+//---------------------------------------------------------
+void App::Render()
+{
 }
 
 //---------------------------------------------------------

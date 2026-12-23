@@ -72,12 +72,12 @@ bool ModelExporter::ExportIntoDE3D(
     }
     if (!targetDir || targetDir[0] == '\0')
     {
-        LogErr(LOG, "target directory path is empty!");
+        LogErr(LOG, ERR_EMPTY_PATH);
         return false;
     }
     if (!targetName || targetName[0] == '\0')
     {
-        LogErr(LOG, "target name is empty!");
+        LogErr(LOG, ERR_EMPTY_NAME);
         return false;
     }
 
@@ -88,7 +88,7 @@ bool ModelExporter::ExportIntoDE3D(
         return false;
     }
 
-    
+
     // generate paths to model and material files (relatively to working dir)
     char relTargetDir[256]{ '\0' };
     char modelFilePath[256]{ '\0' };
@@ -136,7 +136,7 @@ void WriteHeader(FILE* pFile, const Model* pModel, const char* targetName)
 {
     assert(pFile);
     assert(pModel);
-    assert(!StrHelper::IsEmpty(targetName));
+    assert(!IsStrEmpty(targetName));
 
     fprintf(pFile, "***************Header***************\n");
     fprintf(pFile, "Name: %s\n",       targetName);
@@ -153,7 +153,7 @@ void WriteMaterials(FILE* pFile, const Model* pModel, const char* matFilePath)
 {
     assert(pFile);
     assert(pModel);
-    assert(!StrHelper::IsEmpty(matFilePath));
+    assert(!IsStrEmpty(matFilePath));
 
     const Subset* subsets = pModel->GetSubsets();
     const int  numSubsets = pModel->GetNumSubsets();
@@ -402,7 +402,7 @@ void StoreTextures(const Model* pModel, const char* targetDir)
         const TexID* texIds = mat.texIds;
 
         // go through each texture and store it as .dds file
-        for (int texIdx = 0; texIdx < NUM_TEXTURE_TYPES; ++texIdx)
+        for (int texIdx = 0; texIdx < NUM_TEX_TYPES; ++texIdx)
         {
             if (texIds[texIdx] == INVALID_TEX_ID)
                 continue;

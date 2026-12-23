@@ -36,33 +36,11 @@ enum eModelLodLevel : uint8
 
 //---------------------------------------------------------
 
-enum eModelType : uint8_t
+struct ModelBoundings
 {
-    MODEL_TYPE_Invalid,
-    MODEL_TYPE_Cube,
-    MODEL_TYPE_Cylinder,
-    MODEL_TYPE_Plane,
-    MODEL_TYPE_Pyramid,
-    MODEL_TYPE_Skull,
-    MODEL_TYPE_Sphere,
-    MODEL_TYPE_GeoSphere,
-    MODEL_TYPE_Imported,    // if we load a model from the file
-    MODEL_TYPE_Terrain,
-    MODEL_TYPE_LineBox,     // is used to visualise bounding boxes (AABB)
-    MODEL_TYPE_Sky,         // this model is used to render the sky
-    MODEL_TYPE_Lod,
-};
-
-//---------------------------------------------------------
-
-// is used when we derive axis-aligned bounding box (AABB) from bounding sphere,
-// or vise versa to setup how exactly we want to calculate the bounding shape
-enum eBoundingDeriveType
-{
-    AABB_INSIDE,        // inside of sphere
-    AABB_OUTSIDE,       // outside of sphere
-    SPHERE_INSIDE,      // inside of AABB
-    SPHERE_OUTSIDE,     // outside of AABB
+    DirectX::BoundingSphere  modelBoundSphere_;           // sphere around the whole model
+    DirectX::BoundingBox     modelAABB_;                  // AABB of the whole model
+    DirectX::BoundingBox*    subsetsAABB_ = nullptr;      // AABB of each subset (mesh)
 };
 
 
@@ -184,18 +162,18 @@ public:
 
     // IF YOU DO SOMETHING WITH FIELDS DON'T FORGET TO CHECK WARNING BEFORE THE CLASS!!!
 private:
+
+    // contains all the meshes metadata + VB + IB
+    MeshGeometry             meshes_;  
+
     char                     name_[MAX_LEN_MODEL_NAME] = "inv";
     ModelID                  id_ = 0;
     uint32                   numVertices_ = 0;
     uint32                   numIndices_  = 0;
-    uint16                   numSubsets_ = 0;
 
     D3D11_PRIMITIVE_TOPOLOGY primTopology_ = D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
 
-    MeshGeometry             meshes_;                     // contains all the meshes data
-    DirectX::BoundingSphere  modelBoundSphere_;           // sphere around the whole model
-    DirectX::BoundingBox     modelAABB_;                  // AABB of the whole model
-    DirectX::BoundingBox*    subsetsAABB_ = nullptr;      // AABB of each subset (mesh)
+    ModelBoundings*          pBoundings_ = nullptr;
 
     // keep CPU copies of the meshes data to read from
     Vertex3D*                vertices_ = nullptr;
@@ -221,7 +199,7 @@ inline const UINT*      Model::GetIndices()        const { return indices_; }
 inline int              Model::GetNumVertices()    const { return numVertices_; }
 inline int              Model::GetNumIndices()     const { return numIndices_; }
 
-inline int              Model::GetNumSubsets()     const { return numSubsets_; }
+inline int              Model::GetNumSubsets()     const { return meshes_.numSubsets_; }
 inline Subset*          Model::GetSubsets()              { return meshes_.subsets_; }
 inline const Subset*    Model::GetSubsets()        const { return meshes_.subsets_; }
 
@@ -255,27 +233,27 @@ inline const MeshGeometry& Model::GetMeshes() const
 
 inline const DirectX::BoundingSphere& Model::GetModelBoundSphere() const
 {
-    return modelBoundSphere_;
+    return pBoundings_->modelBoundSphere_;
 }
 
 inline const DirectX::BoundingBox& Model::GetModelAABB() const
 {
-    return modelAABB_;
+    return pBoundings_->modelAABB_;
 }
 
 inline const DirectX::BoundingBox* Model::GetSubsetsAABB() const
 {
-    return subsetsAABB_;
+    return pBoundings_->subsetsAABB_;
 }
 
 inline void Model::SetModelBoundSphere(const DirectX::BoundingSphere& sphere)
 {
-    modelBoundSphere_ = sphere;
+    pBoundings_->modelBoundSphere_ = sphere;
 }
 
 inline void Model::SetModelAABB(const DirectX::BoundingBox& aabb)
 {
-    modelAABB_ = aabb;
+    pBoundings_->modelAABB_ = aabb;
 }
 
 inline void Model::SetSubsetAABB(const SubsetID id, const DirectX::BoundingBox& aabb)
@@ -321,4 +299,4 @@ inline D3D11_PRIMITIVE_TOPOLOGY Model::GetPrimTopology() const
     return primTopology_;
 }
 
-} // namespace Core
+} // namespace

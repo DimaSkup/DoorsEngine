@@ -20,7 +20,7 @@ struct VS_OUT
     float3   posW          : POSITION;       // particle (point) center position in world
     float2   uv0           : TEXCOORD0;
     float2   uv1           : TEXCOORD1;
-    float2   sizeW         : TEXCOORD2;           // width and height of the particle
+    float2   sizeW         : TEXCOORD2;      // width and height of the particle
 };
 
 //---------------------------

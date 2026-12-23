@@ -78,7 +78,6 @@ public:
     IndexBuffer<UINT>      ib_;
     Subset*                subsets_ = nullptr;       // data about each mesh of model
     DirectX::XMMATRIX*     localSpaceMatrices_ = nullptr;
-    uint16                 vertexStride_ = 0;
     uint16                 numSubsets_ = 0;
 };
 

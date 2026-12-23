@@ -29,5 +29,5 @@ float4 PS(PS_IN pin) : SV_Target
     sepia.g = dot(color.rgb, float3(0.349, 0.686, 0.168));
     sepia.b = dot(color.rgb, float3(0.272, 0.534, 0.131));
 
-    return float4(saturate(sepia), 1.0);
+    return saturate(float4(sepia, 1.0));
 }

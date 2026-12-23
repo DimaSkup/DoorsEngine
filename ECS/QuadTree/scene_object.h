@@ -19,8 +19,8 @@
 \**********************************************************************************/
 #pragma once
 
-#include <geometry/rect3d.h>
-#include <geometry/sphere.h>
+#include <math/rect3d.h>
+#include <math/sphere.h>
 #include <bit_flags.h>
 
 
