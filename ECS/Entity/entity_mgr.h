@@ -209,18 +209,17 @@ public:
     void AddColliderComponent(
         const EntityID id,
         const DirectX::BoundingSphere& localSphere,
-        const DirectX::BoundingSphere& worldSphere);
-
-    void AddColliderComponent(
-        const EntityID id,
         const DirectX::BoundingBox& localBox,
-        const DirectX::BoundingBox& worldBox);
+        const eColliderType type);
 
+    // add multiple records
     void AddColliderComponent(
         const EntityID* ids,
         const size numEntts,
-        const DirectX::BoundingBox& localBox,
-        const DirectX::BoundingBox* worldBoxes);
+        const DirectX::BoundingSphere* localSpheres,
+        const DirectX::BoundingBox* localBoxes,
+        const eColliderType* types);
+
 
     void AddCameraComponent         (const EntityID id, const CameraData& data);
     void AddPlayerComponent         (const EntityID id);
@@ -341,7 +340,7 @@ private:
 //---------------------------------------------------------
 // global instance
 //---------------------------------------------------------
-extern EntityMgr g_EnttMgr;
+//extern EntityMgr g_EnttMgr;
 
 
 //==================================================================================

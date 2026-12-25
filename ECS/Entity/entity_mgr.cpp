@@ -26,7 +26,7 @@ namespace ECS
 //---------------------------------------------------------
 // global instance
 //---------------------------------------------------------
-EntityMgr g_EnttMgr;
+//EntityMgr g_EnttMgr;
 
 //---------------------------------------------------------
 
@@ -421,8 +421,6 @@ void EntityMgr::CreateQuadTreeObjects(const EntityID* ids, const size numEntts)
     assert(ids);
     assert(numEntts > 0);
 
-    ColliderSystem& boundSys = colliderSys_;
-
     for (index i = 0; i < numEntts; ++i)
     {
         const EntityID id = ids[i];
@@ -430,13 +428,12 @@ void EntityMgr::CreateQuadTreeObjects(const EntityID* ids, const size numEntts)
         sceneObjectsIds_.push_back(id);
         sceneObjects_.push_back(SceneObject());
 
-        SceneObject& obj = sceneObjects_.back();
+        Rect3d worldBox;
+        Sphere worldSphere;
+        colliderSys_.GetWorldBoxAndSphere(ids[i], worldBox, worldSphere);
 
-        obj.Init(
-            &quadTree_,
-            id,
-            boundSys.GetWorldSphere(id),
-            boundSys.GetWorldBoxRect3d(id));
+        SceneObject& obj = sceneObjects_.back();
+        obj.Init(&quadTree_, id, worldSphere, worldBox);
     }
 }
 
@@ -782,53 +779,36 @@ void EntityMgr::AddLightComponent(const EntityID id, const SpotLight& initData)
 }
 
 //---------------------------------------------------------
-// Desc:  add bounding component to a single entity
-//        (adds bounding sphere)
+// Desc:  add a COLLIDER component to a single entity
 //---------------------------------------------------------
 void EntityMgr::AddColliderComponent(
     const EntityID id,
     const DirectX::BoundingSphere& localSphere,
-    const DirectX::BoundingSphere& worldSphere)
-{
-    if (!colliderSys_.Add(id, localSphere, worldSphere))
-    {
-        LogErr(LOG, "can't add BOUNDING component to entts: %" PRIu32, id);
-        return;
-    }
-
-    SetHasComponent(id, ColliderComponent);
-}
-//---------------------------------------------------------
-// Desc:   add bounding component to a single entity
-//         so it will have some bounding shape
-//---------------------------------------------------------
-void EntityMgr::AddColliderComponent(
-    const EntityID id,
     const DirectX::BoundingBox& localBox,
-    const DirectX::BoundingBox& worldBox)
+    const eColliderType type)
 {
-    if (!colliderSys_.Add(id, localBox, worldBox))
+    // add a component in terms of arrays
+    if (!colliderSys_.Add(&id, 1, &localSphere, &localBox, &type))
     {
-        LogErr(LOG, "can't add BOUNDING component to entts: %" PRIu32, id);
+        LogErr(LOG, "can't add Collider component to entt: %" PRIu32, id);
         return;
     }
 
     SetHasComponent(id, ColliderComponent);
 }
-
 //---------------------------------------------------------
-// Desc:   apply the same set of AABBs to each input entity
-//         (for instance: we have 100 the same trees so each will have the same set of AABBs) 
+// Desc:  add a COLLIDER component to multiple entities at once
 //---------------------------------------------------------
 void EntityMgr::AddColliderComponent(
     const EntityID* ids,
     const size numEntts,
-    const DirectX::BoundingBox& localBox,
-    const DirectX::BoundingBox* worldBoxes)
+    const DirectX::BoundingSphere* localSpheres,
+    const DirectX::BoundingBox* localBoxes,
+    const eColliderType* types)
 {
-    if (!colliderSys_.Add(ids, numEntts, localBox, worldBoxes))
+    if (!colliderSys_.Add(ids, numEntts, localSpheres, localBoxes, types))
     {
-        LogErr(LOG, "can't add BOUNDING component to entts: %s", GetEnttsIDsAsString(ids, numEntts).c_str());
+        LogErr(LOG, "can't add Collider component");
         return;
     }
 
@@ -1086,8 +1066,8 @@ void EntityMgr::DumpEntt(const EntityID id, const eComponentType comp) const
     {
         case ColliderComponent:
         {
-            const Rect3d localBox    = colliderSys_.GetLocalBoxRect3d(id);
-            const Rect3d worldBox    = colliderSys_.GetWorldBoxRect3d(id);
+            const Rect3d localBox    = colliderSys_.GetLocalBox(id);
+            const Rect3d worldBox    = colliderSys_.GetWorldBox(id);
             const Sphere localSphere = colliderSys_.GetLocalSphere(id);
             const Sphere worldSphere = colliderSys_.GetWorldSphere(id);
 

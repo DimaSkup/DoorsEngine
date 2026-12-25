@@ -5,8 +5,6 @@
 #include <ECS/Entity/entity_mgr.h>
 #include "event_mgr.h"
 
-namespace Game
-{
 
 // abstract base class for all the game levels
 class GameLevelBase
@@ -37,5 +35,3 @@ protected:
 
     char levelName_[32];
 };
-
-} // namespace

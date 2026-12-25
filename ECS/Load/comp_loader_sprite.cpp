@@ -67,10 +67,6 @@ void ComponentLoaderSprite::Load(const char* filepath, EntityMgr* pEnttMgr)
     // read declaration of each sprite
     while (fgets(buf, sizeof(buf), fp))
     {
-        // skip a comment
-        if (buf[0] == ';')
-            continue;
-
         // expect beginning of a declaration...
         if (strncmp(buf, "sprite", 6) != 0)
             continue;
@@ -81,7 +77,7 @@ void ComponentLoaderSprite::Load(const char* filepath, EntityMgr* pEnttMgr)
 
         const EntityID spriteId = pEnttMgr->nameSys_.GetIdByName(enttName);
         if (spriteId == INVALID_ENTT_ID)
-            LogFatal(LOG, "%s%s", ERR_NO_ENTT_BY_NAME, enttName);
+            LogFatal(LOG, ERR_NO_ENTT_BY_NAME, enttName);
 
         //-----------------------------
 

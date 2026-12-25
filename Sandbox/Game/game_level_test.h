@@ -3,8 +3,6 @@
 
 #include "game_level_base.h"
 
-namespace Game
-{
 
 class GameLevelTest : public GameLevelBase
 {
@@ -23,5 +21,3 @@ private:
     // sounds related stuff
     HANDLE eventStepLDone = nullptr;
 };
-
-}

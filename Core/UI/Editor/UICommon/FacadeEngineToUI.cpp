@@ -378,12 +378,12 @@ bool FacadeEngineToUI::RotateEnttByQuat(const EntityID id, const Vec4& q)
 // =============================================================================
 Rect3d FacadeEngineToUI::GetEnttColliderLocalBox(const EntityID id) const
 {
-    return pEnttMgr_->colliderSys_.GetLocalBoxRect3d(id);
+    return pEnttMgr_->colliderSys_.GetLocalBox(id);
 }
 
 Rect3d FacadeEngineToUI::GetEnttColliderWorldBox(const EntityID id) const
 {
-    return pEnttMgr_->colliderSys_.GetWorldBoxRect3d(id);
+    return pEnttMgr_->colliderSys_.GetWorldBox(id);
 }
 
 Sphere FacadeEngineToUI::GetEnttColliderLocalSphere(const EntityID id) const

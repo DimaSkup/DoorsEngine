@@ -41,7 +41,7 @@ void LuaErr(const char* fmt, ...);
 void LuaRunInterpreter();
 
 // scripts initialization
-void LoadLuaScripts(const char* levelDirPath);
+void LoadLuaScripts();
 void LuaLoadScript(const char* filepath);
 
 void LuaCall(const char* func);

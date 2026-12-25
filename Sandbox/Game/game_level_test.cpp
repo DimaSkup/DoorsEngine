@@ -6,9 +6,6 @@
 #include <Core/Sound/sound.h>
 
 
-namespace Game
-{
-
 //---------------------------------------------------------
 // Desc:  initialize this level
 //---------------------------------------------------------
@@ -53,5 +50,3 @@ void GameLevelTest::OnKeyboardEvent()
 {
     
 }
-
-} // namespace

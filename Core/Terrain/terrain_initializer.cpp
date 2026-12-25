@@ -117,10 +117,10 @@ bool TerrainInitHeight(Terrain& terrain, const TerrainConfig& terrainCfg)
     bool result = true;
    
     // if we want to generate heights
-    if (terrainCfg.generateHeights)
+    if (terrainCfg.bGenerateHeights)
     {
         // use "Fault formation" algorithm
-        if (terrainCfg.useGenFaultFormation)
+        if (terrainCfg.bUseGenFaultFormation)
         {
             result = terrain.GenHeightFaultFormation(
                 terrainCfg.terrainLength,
@@ -158,7 +158,7 @@ bool TerrainInitHeight(Terrain& terrain, const TerrainConfig& terrainCfg)
         }
     }
 
-    if (terrainCfg.saveHeightMap)
+    if (terrainCfg.bSaveHeightMap)
         terrain.SaveHeightMap(terrainCfg.pathSaveHeightMap);
 
     return result;
@@ -173,7 +173,7 @@ bool TerrainInitHeight(Terrain& terrain, const TerrainConfig& terrainCfg)
 bool TerrainInitTileMap(Terrain& terrain, const TerrainConfig& terrainCfg)
 {
     // if we want to generate a new texture map
-    if (terrainCfg.generateTextureMap)
+    if (terrainCfg.bGenerateTextureMap)
     {
         // load tiles which will be used to generate texture map for terrain
         terrain.LoadTile(LOWEST_TILE,  terrainCfg.pathLowestTile);
@@ -222,7 +222,7 @@ bool TerrainInitTileMap(Terrain& terrain, const TerrainConfig& terrainCfg)
     }
 
     // save the tile map if we want
-    if (terrainCfg.saveTextureMap)
+    if (terrainCfg.bSaveTextureMap)
         terrain.SaveTextureMap(terrainCfg.pathSaveTextureMap);
 
     return true;
@@ -237,11 +237,11 @@ bool TerrainInitTileMap(Terrain& terrain, const TerrainConfig& terrainCfg)
 bool TerrainInitLightMap(Terrain& terrain, const TerrainConfig& terrainCfg)
 {
     // if we don't wan't to use any lightmaps
-    if (!terrainCfg.useLightmap)
+    if (!terrainCfg.bUseLightmap)
         return true;
 
     // if we want to generate a new light map
-    if (terrainCfg.generateLightMap)
+    if (terrainCfg.bGenerateLightMap)
     {
         // setup the terrain's lighting
         terrain.SetLightingType(terrainCfg.lightingType);
@@ -272,7 +272,7 @@ bool TerrainInitLightMap(Terrain& terrain, const TerrainConfig& terrainCfg)
     }
 
     // save the light map into file if we want
-    if (terrainCfg.saveLightMap)
+    if (terrainCfg.bSaveLightMap)
         terrain.SaveLightMap(terrainCfg.pathSaveLightMap);
 
 

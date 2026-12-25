@@ -14,6 +14,7 @@
 \**********************************************************************************/
 #include "../Common/pch.h"
 #include "lua_lib_player.h"
+#include "../Game/game.h"
 #include <ECS/Entity/entity_mgr.h>
 
 
@@ -27,17 +28,43 @@ static int SetRunning(lua_State* L)
 {
     assert(L);
     const bool bRunning = (bool)luaL_checkinteger(L, 1);
-    ECS::g_EnttMgr.playerSys_.SetIsRunning(bRunning);
+    Game->GetECS()->playerSys_.SetIsRunning(bRunning);
 
     return 0;   // number of results
 }
 
 //---------------------------------------------------------
-// the library functions
+// setup movement direction for the player
+//---------------------------------------------------------
+static int SetMoveDir(lua_State* L)
+{
+    assert(L);
+    const float dirX = (float)luaL_checknumber(L, 1);
+    const float dirY = (float)luaL_checknumber(L, 2);
+    const float dirZ = (float)luaL_checknumber(L, 3);
+
+    Game->GetECS()->playerSys_.SetMoveDir({ dirX, dirY, dirZ });
+    return 0;   // number of results;
+}
+
+//---------------------------------------------------------
+// try to jump
+//---------------------------------------------------------
+static int Jump(lua_State* L)
+{
+    assert(L);
+    Game->GetECS()->playerSys_.Move(ECS::ePlayerState::JUMP);
+    return 0;   // number of results;
+}
+
+//---------------------------------------------------------
+// register the library functions
 //---------------------------------------------------------
 static const struct luaL_Reg s_LibFunx[] =
 {
     { "SetRunning", SetRunning },
+    { "SetMoveDir", SetMoveDir },
+    { "Jump", Jump },
 
     {NULL, NULL}
 };

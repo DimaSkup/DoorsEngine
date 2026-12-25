@@ -18,13 +18,9 @@
 
 #include <ECS/Entity/entity_mgr.h>
 
-namespace Game
-{
 
 class GrassInitializer
 {
 public:
     bool Init(const char* cfgFilepath, ECS::EntityMgr& mgr);
 };
-
-}

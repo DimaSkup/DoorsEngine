@@ -24,8 +24,6 @@
 #pragma warning (disable : 4996)
 
 
-namespace Game
-{
 
 using SkyBoxParams   = Core::SkyModel::SkyBoxParams;
 using SkyPlaneParams = Core::SkyPlane::SkyPlaneParams;
@@ -225,5 +223,3 @@ void ReadSkyPlaneParams(FILE* fp, SkyPlaneParams& params)
     assert(params.texRepeat > 0);
     assert(params.brightness >= 0 && params.brightness <= 1);
 }
-
-} // namespace

@@ -365,7 +365,7 @@ inline Vec3 Vec3Normalize(Vec3&& v)
 
 //---------------------------------------------------------
 
-inline void Vec3Normalize(const Vec3& v, Vec3& outNormalizedVec)
+inline void Vec3Normalize(const Vec3& v, Vec3& dstVec)
 {
     const float len = Vec3Length(v);
 
@@ -373,9 +373,9 @@ inline void Vec3Normalize(const Vec3& v, Vec3& outNormalizedVec)
         return;
 
     const float invLen = 1.0f / len;
-    outNormalizedVec.x *= invLen;
-    outNormalizedVec.y *= invLen;
-    outNormalizedVec.z *= invLen;
+    dstVec.x = v.x * invLen;
+    dstVec.y = v.y * invLen;
+    dstVec.z = v.z * invLen;
 }
 
 //---------------------------------------------------------

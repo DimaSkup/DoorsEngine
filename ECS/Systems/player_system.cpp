@@ -20,6 +20,8 @@ using namespace DirectX;
 namespace ECS
 {
 
+static Vec3 vel = { 0,0,0 };
+
 // static array for internal purposes
 static cvector<EntityID> s_Ids;
 
@@ -54,18 +56,30 @@ PlayerSystem::PlayerSystem(
 }
 
 //---------------------------------------------------------
+// setup new movement direction, and update player's velocity
+//---------------------------------------------------------
+void PlayerSystem::SetMoveDir(const Vec3 direction)
+{
+    const int speedMul[2] = { 1, 10 };      // if free fly mode (no clip) then x10 to speed
+    const float speed = data_.speed[SPEED_CURR] * speedMul[IsFreeFlyMode()];
+
+    // normalize the movement direction vector and scale it according to player's speed
+    Vec3Normalize(direction, data_.velocity);
+    data_.velocity.x *= speed;
+    data_.velocity.y *= speed;
+    data_.velocity.z *= speed;
+
+    vel = data_.velocity;
+
+    //printf("SetMoveDir: vel: %.2f %.2f %.2f\n", data_.velocity.x, data_.velocity.y, data_.velocity.z);
+}
+
+//---------------------------------------------------------
 // Desc:    update the player's states
 // Args:    - deltaTime: the time since the prev frame
 //---------------------------------------------------------
 void PlayerSystem::Update(const float deltaTime)
 {
-    const uint64 states   = data_.playerStates;
-    const int speedMul    = 1 + 9 * IsFreeFlyMode();  // move faster if we are in free fly
-    const float speed     = data_.speed[SPEED_CURR] * deltaTime * speedMul;
-    float horizontalSpeed = 0;
-
-    XMVECTOR offset = { 0,0,0 };
-
     static float distInJump = 0;
     static bool  inJump   = false;
     static float jumpTime = 0;
@@ -73,38 +87,38 @@ void PlayerSystem::Update(const float deltaTime)
 
     const EntityID playerID = playerID_;
 
+    Vec3 playerPos = pTransformSys_->GetPosVec3(playerID);
+    const Vec3 look = pTransformSys_->GetDirVec3(playerID);
 
-    if (states & MOVE_FORWARD)
-    {
-        offset += pTransformSys_->GetDirXmVec(playerID);
-        horizontalSpeed = speed;
-    }
-    if (states & MOVE_BACK)
-    {
-        offset -= pTransformSys_->GetDirXmVec(playerID);
-        horizontalSpeed = speed;
-    }
-    if (states & MOVE_RIGHT)
-    {
-        offset += data_.rightVec;
-        horizontalSpeed = speed;
-    }
-    if (states & MOVE_LEFT)
-    {
-        offset -= data_.rightVec;
-        horizontalSpeed = speed;
-    }
-    if (states & MOVE_UP)
-    {
-        // if we in free fly mode we just move up/down (freely move by Y-axis)
-        offset += { 0, 1, 0 };
-    }
-    if (states & MOVE_DOWN)
-    {
-        offset -= { 0, 1, 0 };
-    }
+    //
+    // calculate offset of the player for this frame according to its movement direction
+    //
+    Vec3 offset = { 0,0,0 };
 
-    if (states & JUMP)
+    offset.x += (vel.z * look.x);
+    offset.y += (vel.z * look.y);
+    offset.z += (vel.z * look.z);
+
+    offset.x += (vel.x * XMVectorGetX(data_.rightVec));
+    offset.y += (vel.x * XMVectorGetY(data_.rightVec));
+    offset.z += (vel.x * XMVectorGetZ(data_.rightVec));
+
+    offset.y += vel.y;
+
+    vel = { 0,0,0 };
+
+    //
+    // offset the player
+    //
+    playerPos.x += (offset.x * deltaTime);
+    playerPos.y += (offset.y * deltaTime);
+    playerPos.z += (offset.z * deltaTime);
+
+
+    //
+    // compute jump
+    //
+    if (data_.playerStates & JUMP)
     {
         // if we weren't in jump before
         if (!inJump)
@@ -124,8 +138,6 @@ void PlayerSystem::Update(const float deltaTime)
         distInJump       = 0;
     }
 
-
-    // compute jump
     if (inJump)
     {
         constexpr float th     = 0.3f;        // time to reach the peak height
@@ -152,16 +164,7 @@ void PlayerSystem::Update(const float deltaTime)
             distInJump = 0;
         }
     }
-
-    // normalize the movement direction vector and scale it according to player's speed
-    offset = XMVector3Normalize(offset);
-    offset = XMVectorMultiply(XMVectorReplicate(speed), offset);
-
-    // compute player's new position
-    Vec3 playerPos = pTransformSys_->GetPosVec3(playerID);
-    playerPos.x += XMVectorGetX(offset);
-    playerPos.y += XMVectorGetY(offset);
-    playerPos.z += XMVectorGetZ(offset);
+ 
 
     if (inJump)
     {
@@ -198,7 +201,7 @@ void PlayerSystem::Update(const float deltaTime)
     }
 
     // reset all the movement states
-    data_.playerStates &= ~(GetFlagsMove());
+    //data_.playerStates &= ~(GetFlagsMove());
 }
 
 //---------------------------------------------------------
@@ -229,7 +232,7 @@ void PlayerSystem::SetFreeFlyMode(const bool mode)
 //---------------------------------------------------------
 void PlayerSystem::ToggleFlashLight()
 {
-    data_.playerStates ^= data_.playerStates;
+    //data_.playerStates = ~data_.playerStates;
 }
 
 //---------------------------------------------------------

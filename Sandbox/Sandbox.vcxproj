@@ -179,6 +179,7 @@
     <ClCompile Include="Game\game_level_test.cpp" />
     <ClCompile Include="Initializers\grass_initializer.cpp" />
     <ClCompile Include="Initializers\sky_initializer.cpp" />
+    <ClCompile Include="Lua\lua_lib_event.cpp" />
     <ClCompile Include="Lua\lua_lib_player.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Use</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Use</PrecompiledHeader>
@@ -217,6 +218,7 @@
     <ClInclude Include="Initializers\sky_initializer.h" />
     <ClInclude Include="Common\pch.h" />
     <ClInclude Include="Initializers\game_initializer.h" />
+    <ClInclude Include="Lua\lua_lib_event.h" />
     <ClInclude Include="Lua\lua_lib_player.h" />
     <ClInclude Include="Lua\lua_stuff.h" />
   </ItemGroup>

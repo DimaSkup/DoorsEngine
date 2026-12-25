@@ -17,8 +17,6 @@
 //#include <Core/Engine/engine_configs.h>
 #include <ECS/Entity/entity_mgr.h>
 
-namespace Game
-{
 
 //---------------------------------------------------------
 // paths to config files for initialization of different parts of the engine/game
@@ -57,5 +55,3 @@ public:
 
     void InitShadowMap(Core::Engine* pEngine);
 };
-
-}

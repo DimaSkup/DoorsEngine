@@ -115,12 +115,12 @@ inline const cvector<EntityID>& ParticleSystem::GetAllEmitters() const
 
 inline Rect3d ParticleSystem::GetEmitterLocalAABB(const EntityID id) const
 {
-    return pBoundingSys_->GetLocalBoxRect3d(id);
+    return pBoundingSys_->GetLocalBox(id);
 }
 
 inline Rect3d ParticleSystem::GetEmitterWorldAABB(const EntityID id) const
 {
-    return pBoundingSys_->GetWorldBoxRect3d(id);
+    return pBoundingSys_->GetWorldBox(id);
 }
 
 inline const cvector<Particle>& ParticleSystem::GetParticlesOfEmitter(const EntityID id)

@@ -88,15 +88,15 @@ struct TerrainConfig
     float   heightScale   = 0.4f;                   // scale factor for terrain heights
 
 
-    uint16   generateTextureMap          :1 = 1;     // do we use any terrain texture map generation or load it from file?
-    uint16   generateHeights             :1 = 1;     // do we use any terrain heights generation algorithm or load it from file?
-    uint16   generateLightMap            :1 = 1;
-    uint16   useGenFaultFormation        :1 = 1;     // what kind of heights generator will we use?
-    uint16   useGenMidpointDisplacement  :1 = 0;
-    uint16   saveTextureMap              :1 = 1;
-    uint16   saveHeightMap               :1 = 1;
-    uint16   saveLightMap                :1 = 1;
-    uint16   useLightmap                 :1 = 1;
+    uint16   bGenerateTextureMap          :1 = 1;     // do we use any terrain texture map generation or load it from file?
+    uint16   bGenerateHeights             :1 = 1;     // do we use any terrain heights generation algorithm or load it from file?
+    uint16   bGenerateLightMap            :1 = 1;
+    uint16   bUseGenFaultFormation        :1 = 1;     // what kind of heights generator will we use?
+    uint16   bUseGenMidpointDisplacement  :1 = 0;
+    uint16   bSaveTextureMap              :1 = 1;
+    uint16   bSaveHeightMap               :1 = 1;
+    uint16   bSaveLightMap                :1 = 1;
+    uint16   bUseLightmap                 :1 = 1;
 
     // params related to the "Fault formation" algorithm of heights generation
     int     numIterations   = 64;      

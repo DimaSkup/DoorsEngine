@@ -4,14 +4,23 @@
 #include "game_level_base.h"
 
 
-namespace Game
-{
+// to make life easier...
+#define Game CGame::Instance()
 
-class Game
+class CGame
 {
+private:
+    CGame() {}
+
+    // copy constructor and assignment is prohibited
+    CGame(const CGame&);
+    CGame& operator= (const CGame&);
+
 public:
-    Game() {}
-    ~Game();
+    // this is a singleton
+    static CGame* Instance();
+
+    ~CGame();
 
     bool Init(Core::Engine* pEngine);
 
@@ -20,6 +29,9 @@ public:
 
     // handle input
     void HandleTriggers(const float dt, const float gameTime);
+
+    EventMgr* GetEventMgr() { return &eventMgr_; }
+    ECS::EntityMgr* GetECS() { return pEnttMgr_; }
 
 private:
     void HandleGameEventMouse();
@@ -38,5 +50,3 @@ private:
     float deltaTime_ = 0;
     float gameTime_ = 0;
 };
-
-} // namespace

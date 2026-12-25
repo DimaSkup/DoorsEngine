@@ -30,6 +30,10 @@ private:
     static const uint MAX_NUM_PLAYER_WEAPONS = 8;
 
 public:
+
+    void SetMoveDir(const Vec3 direction);
+
+public:
     PlayerSystem(
         TransformSystem* pTransformSys,
         CameraSystem*    pCameraSys,
@@ -40,6 +44,8 @@ public:
 
     PlayerData& GetData() { return data_; }
     void SetPlayer(const EntityID id) { playerID_ = id; }
+
+    
 
     void          SetActiveWeaponId(const EntityID id)       { data_.activeWeaponId = id; }
     EntityID      GetActiveWeaponId()                  const { return data_.activeWeaponId; }
@@ -133,10 +139,9 @@ public:
     // camera
     void SetCamera(const EntityID id) { cameraId_ = id; }
 
-public:
+private:
     PlayerData       data_;
 
-private:
     TransformSystem* pTransformSys_ = nullptr;
     HierarchySystem* pHierarchySys_ = nullptr;
     WeaponSystem*    pWeaponSys_    = nullptr;
@@ -158,14 +163,14 @@ private:
 //==================================================================================
 inline void PlayerSystem::SetCurrActTime(const float time)
 {
-    if (time < 0) return;
-    data_.currActTime = time;
+    if (time >= 0)
+        data_.currActTime = time;
 }
 
 inline void PlayerSystem::SetEndActTime(const float time)
 {
-    if (time < 0) return;
-    data_.endActTime = time;
+    if (time >= 0)
+        data_.endActTime = time;
 }
 
 //---------------------------------------------------------

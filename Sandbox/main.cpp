@@ -10,7 +10,7 @@ int main()
 	_CrtSetDbgFlag(_CRTDBG_ALLOC_MEM_DF | _CRTDBG_LEAK_CHECK_DF);
 #endif
 
-	Game::App app;
+	App app;
 
     // ATTENTION: put the declation of logger before all the others; it is necessary to create a logger text file
     InitLogger("log.txt");

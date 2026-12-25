@@ -5,41 +5,36 @@
 // Created:      26.09.24
 // =================================================================================
 #pragma once
-
 #include <types.h>
 #include <cvector.h>
-#include <DirectXCollision.h>
 
 namespace ECS
 {
+
+enum eColliderType
+{
+    COLLIDER_BOX = 0,
+    COLLIDER_SPHERE,
+
+    NUM_COLLIDER_TYPES,
+};
 
 // =================================================================================
 // HELPER DATA TYPES
 // =================================================================================
 struct ColliderData
 {
-    ColliderData()
-    {
-    }
+    Vec3 localCenter;
+    Vec3 localExtents;
 
-    ColliderData(
-        const DirectX::BoundingBox& _localBox,
-        const DirectX::BoundingBox& _worldBox,
-        const DirectX::BoundingSphere& _localSphere,
-        const DirectX::BoundingSphere& _worldSphere)
-        :
-        localBox(_localBox),
-        worldBox(_worldBox),
-        localSphere(_localSphere),
-        worldSphere(_worldSphere)
-    {
-    }
+    Vec3 worldCenter;
+    Vec3 worldExtents;
 
-    DirectX::BoundingBox    localBox;
-    DirectX::BoundingBox    worldBox;
-    DirectX::BoundingSphere localSphere;
-    DirectX::BoundingSphere worldSphere;
-}; 
+    float radiusL;      // radius of a bounding sphere in local space
+    float radiusW;      // radius of a bounding sphere in world space
+
+    eColliderType type;
+};
 
 // =================================================================================
 // ECS COMPONENT
@@ -51,6 +46,15 @@ struct Collider
         // add "invalid" collider
         ids.push_back(INVALID_ENTT_ID);
         data.push_back(ColliderData());
+        ColliderData& c = data.back();
+
+        c.localCenter  = { 0,0,0 };
+        c.worldCenter  = { 0,0,0 };
+        c.localExtents = { 1,1,1 };
+        c.worldExtents = { 1,1,1 };
+        c.radiusL      = 1.0f;
+        c.radiusW      = 1.0f;
+        c.type         = COLLIDER_BOX;
     }
 
     cvector<EntityID>     ids;

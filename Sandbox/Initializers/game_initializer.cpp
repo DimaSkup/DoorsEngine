@@ -35,8 +35,6 @@
 using namespace Core;
 using namespace DirectX;
 
-namespace Game
-{
 
 //---------------------------------------------------------
 // Desc:  read in paths to files with declarations of textures, materials, models, sounds, etc.
@@ -177,10 +175,12 @@ void GameInitializer::InitTerrain(ECS::EntityMgr& mgr, const char* filepath)
     // setup bounding params
     const Vec3 c = terrain.GetAABB().MidPoint();  // center
     const Vec3 e = terrain.GetAABB().Extents();
-    const DirectX::BoundingBox aabb = { ToFloat3(c), ToFloat3(e) };
+
+    const DirectX::BoundingBox   aabb = { ToFloat3(c), ToFloat3(e) };
+    const DirectX::BoundingSphere sph = { ToFloat3(c), Vec3Length(e) };
 
     mgr.AddTransformComponent(enttId, DirectX::XMFLOAT3{0, 0, 0});
-    mgr.AddColliderComponent (enttId, aabb, aabb);
+    mgr.AddColliderComponent (enttId, sph, aabb, ECS::COLLIDER_BOX);
     mgr.AddMaterialComponent (enttId, terrain.materialID_);
 
     terrain.GetLodMgr().SetDistanceToLOD(2, 300);
@@ -448,17 +448,13 @@ void CreateTreesEntities(
 #endif
 
 
-    // setup boundings 
+    // add collider
     BoundingBox localBox = tree.GetModelAABB();
-    cvector<BoundingBox> worldBoxes(numEntts);
+    BoundingSphere localSph;
+    BoundingSphere::CreateFromBoundingBox(localSph, localBox);
 
     for (index i = 0; i < numEntts; ++i)
-    {
-        const XMVECTOR vPos = XMLoadFloat3(&positions[i]);
-        localBox.Transform(worldBoxes[i], scales[i], rotationQuats[i], vPos);
-    }
-
-    mgr.AddColliderComponent(enttsIds, numEntts, localBox, worldBoxes.data());
+        mgr.AddColliderComponent(enttsIds[i], localSph, localBox, ECS::COLLIDER_BOX);
 
 #if ATTACH_TREES_TO_QT
     mgr.AttachEnttsToQuadTree(enttsIds, numEntts);
@@ -527,6 +523,7 @@ void ReadTreesParams(const char* buf, NatureParams& params)
 void CreateNature(const char* filename, ECS::EntityMgr& enttMgr, Render::CRender& render)
 {
     assert(filename && filename[0] != '\0');
+
     LogDbg(LOG, "generate nature: trees, bushes, etc.");
 
     char buf[128]{ '\0' };
@@ -536,7 +533,7 @@ void CreateNature(const char* filename, ECS::EntityMgr& enttMgr, Render::CRender
     FILE* fp = fopen(filename, "r");
     if (!fp)
     {
-        LogFatal(LOG, "can't open a config file for nature generation: %s", filename);
+        LogFatal(LOG, ERR_OPEN_FILE, filename);
     }
 
     while (fgets(buf, sizeof(buf), fp))
@@ -704,7 +701,3 @@ void LoadModelsAndEntities(
     CreateNature(natureFilepath, enttMgr, render);
 #endif
 }
-
-
-
-} // namespace

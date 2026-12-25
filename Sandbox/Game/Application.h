@@ -10,13 +10,8 @@
 #include <Core/Engine/event_handler.h>
 #include <Core/Engine/engine.h>
 #include <Core/Window/window_container.h>
-//#include "Engine/engine_configs.h"
-
 #include "Game.h"
 
-
-namespace Game
-{
 
 class App
 {
@@ -38,7 +33,6 @@ public:
 private:
     HINSTANCE hInstance_ = GetModuleHandle(NULL);
 
-    Game                   game_;
     Core::Engine           engine_;
     ECS::EntityMgr         entityMgr_;
 
@@ -47,5 +41,3 @@ private:
     Core::EventHandler     eventHandler_;
     Core::WindowContainer  wndContainer_;
 };
-
-} // namespace Game

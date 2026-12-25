@@ -2,9 +2,6 @@
 
 #include "game_level_base.h"
 
-namespace Game
-{
-
 class GameLevelNew : public GameLevelBase
 {
 public:
@@ -21,6 +18,3 @@ public:
 private:
     void UpdatePlayerActions(const float dt);
 };
-
-
-} // namespace

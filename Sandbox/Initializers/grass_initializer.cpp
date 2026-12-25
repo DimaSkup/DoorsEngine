@@ -20,9 +20,6 @@
 #pragma warning (disable : 4996)
 
 
-namespace Game
-{
-
 //---------------------------------------------------------
 // helper structures for initialization
 //---------------------------------------------------------
@@ -331,5 +328,3 @@ void ReadGrassFieldParams(
     LogMsg("\tdensity mask RGB:              %s", outData.densityMaskRGB);
     LogMsg("\tdensity mask Alpha:            %s", outData.densityMaskAlpha);
 }
-
-} // namespace

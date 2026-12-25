@@ -14,15 +14,15 @@ namespace Render
 {
 
 // some static stuff
-static const char* ERR_NO_RS_BY_NAME            = "no raster state by name: %s";
-static const char* ERR_NO_BS_BY_NAME            = "no blend state by name: %s";
-static const char* ERR_NO_DSS_BY_NAME           = "no depth-stencil state by name: %s";
-static const char* ERR_EMPTY_VALUE              = "empty string value";
-static const char* ERR_INVALID_PARAM_TYPE       = "invalid param type: %d";
+static const char ERR_NO_RS_BY_NAME[]          = "no raster state by name: %s";
+static const char ERR_NO_BS_BY_NAME[]          = "no blend state by name: %s";
+static const char ERR_NO_DSS_BY_NAME[]         = "no depth-stencil state by name: %s";
+static const char ERR_EMPTY_VALUE[]            = "empty string value";
+static const char ERR_INVALID_PARAM_TYPE[]     = "invalid param type: %d";
 
-static const char* ERR_INVALID_RS_PARAM_TYPE    = "invalid rasterizer state ([%u] '%s') param type (%d)";
-static const char* ERR_INVALID_BS_PARAM_TYPE    = "invalid blend state ([%u] '%s') param type (%d)";
-static const char* ERR_INVALID_DSS_PARAM_TYPE   = "invalid depth-stencil state ([%u] '%s') param type (%d)";
+static const char ERR_INVALID_RS_PARAM_TYPE[]  = "invalid rasterizer state ([%u] '%s') param type (%d)";
+static const char ERR_INVALID_BS_PARAM_TYPE[]  = "invalid blend state ([%u] '%s') param type (%d)";
+static const char ERR_INVALID_DSS_PARAM_TYPE[] = "invalid depth-stencil state ([%u] '%s') param type (%d)";
 
 //---------------------------------------------------------
 // constructor and destructor
@@ -122,7 +122,7 @@ RsID RenderStates::AddRs(const char* name, D3D11_RASTERIZER_DESC& desc)
     hr = pDevice_->CreateRasterizerState(&desc, &pRS);
     if (FAILED(hr))
     {
-        LogErr(LOG, "can't create raster state: %s", name);
+        LogErr(LOG, "can't create a raster state: %s", name);
         return 0;
     }
     rsPtrs_.push_back(pRS);
@@ -300,7 +300,7 @@ void RenderStates::UpdateCustomRsParam(const eRsParamType type, const int value)
     }
     if (type != RS_DEPTH_BIAS)
     {
-        LogErr(LOG, "you can't setup this rs param with integer value (param_type: %d, value: %d)", (int)type, value);
+        LogErr(LOG, ERR_INVALID_PARAM_TYPE, (int)type);
         return;
     }
 
@@ -323,19 +323,21 @@ void RenderStates::UpdateCustomRsParam(const eRsParamType type, const float valu
         return;
     }
 
-    if (type != RS_DEPTH_BIAS_CLAMP && type != RS_SLOPE_SCALED_DEPTH_BIAS)
-    {
-        LogErr(LOG, "you can't setup this rs param with float value (param_type: %d, value: %d)", (int)type, value);
-        return;
-    }
-
     RsParams& params = rsParams_[customRsId];
 
     if (type == RS_DEPTH_BIAS_CLAMP)
+    {
         params.depthBiasClamp = value;
-
+    }
     else if (type == RS_SLOPE_SCALED_DEPTH_BIAS)
+    {
         params.slopeScaledDepthBias = value;
+    }
+    else
+    {
+        LogErr(LOG, ERR_INVALID_PARAM_TYPE, (int)type);
+        return;
+    }
 
     UpdateRs(customRsId, GetRsDescByParams(params));
 }
@@ -446,7 +448,7 @@ void RenderStates::SetBs(const char* bsName)
 //---------------------------------------------------------
 ID3D11BlendState* RenderStates::GetBs(const BsID id)
 {
-    if (!IsBsExist(id))
+    if (IsBsExist(id))
         return bsPtrs_[id];
 
     LogErr(LOG, ERR_INVALID_ID, id);
@@ -508,8 +510,10 @@ void RenderStates::UpdateCustomBsParam(const eBsParamType type, const bool value
         case BLEND_IS_ENABLED:            params.isBlendEnabled = value;     break;
 
         default:
-            LogErr(LOG, "you can't setup this bs param with bool value (param_type: %d, value: %d)", (int)type, value);
+        {
+            LogErr(LOG, ERR_INVALID_PARAM_TYPE, (int)type);
             return;
+        }
     }
 
     UpdateBs(customBsId, GetBsDescByParams(params));
@@ -563,8 +567,10 @@ void RenderStates::UpdateCustomBsParam(const eBsParamType type, const char* valu
             break;
 
         default:
-            LogErr(LOG, "you can't setup this bs param with bool value (param_type: %d, value: %d)", (int)type, value);
+        {
+            LogErr(LOG, ERR_INVALID_PARAM_TYPE, (int)type);
             return;
+        }
     }
 
     UpdateBs(customBsId, GetBsDescByParams(params));
@@ -803,7 +809,7 @@ void RenderStates::UpdateCustomDssParam(const eDssParamType type, const char* va
             break;
 
         default:
-            LogErr(LOG, "invalid depth-stencil param type: %d", (int)type);
+            LogErr(LOG, ERR_INVALID_PARAM_TYPE, (int)type);
             return;
     }
 
@@ -1225,7 +1231,7 @@ bool RenderStates::GetDssParamBool(const DssID id, const eDssParamType type) con
 //---------------------------------------------------------
 void RenderStates::PrintDumpRs(void) const
 {
-    LogMsg(LOG, "dump loaded rasterizer states:");
+    LogMsg(LOG, "dump rasterizer states:");
     LogMsg(" - loaded states: %d", (int)rsIds_.size());
 
     for (index i = 0; i < rsIds_.size(); ++i)
@@ -1237,7 +1243,7 @@ void RenderStates::PrintDumpRs(void) const
 //---------------------------------------------------------
 void RenderStates::PrintDumpBs(void) const
 {
-    LogMsg(LOG, "dump loaded blend states:");
+    LogMsg(LOG, "dump blend states:");
     LogMsg(" - loaded states: %d", (int)bsIds_.size());
 
     for (index i = 0; i < bsIds_.size(); ++i)
@@ -1249,7 +1255,7 @@ void RenderStates::PrintDumpBs(void) const
 //---------------------------------------------------------
 void RenderStates::PrintDumpDss(void) const
 {
-    LogMsg(LOG, "dump loaded depth-stencil states:");
+    LogMsg(LOG, "dump depth-stencil states:");
     LogMsg(" - loaded states: %d", (int)dssIds_.size());
 
     for (index i = 0; i < dssIds_.size(); ++i)

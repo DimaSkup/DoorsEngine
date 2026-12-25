@@ -22,6 +22,7 @@
 #include "../Load/comp_loader_sprite.h"
 #include "../Load/comp_loader_hierarchy.h"
 #include "../Load/comp_loader_camera.h"
+#include "../Load/comp_loader_collider.h"
 
 #include <timer.h>
 #include <DirectXMath.h>
@@ -36,6 +37,7 @@ namespace ECS
 void RegEntts     (const char* filepath, EntityMgr* pEnttMgr);
 void LoadCameras  (const char* filepath, EntityMgr* pEnttMgr);
 void LoadModels   (const char* filepath, EntityMgr* pEnttMgr);
+void LoadColliders(const char* filepath, EntityMgr* pEnttMgr);
 void LoadParticles(const char* filepath, EntityMgr* pEnttMgr);
 void LoadLights   (const char* filepath, EntityMgr* pEnttMgr);
 void LoadWeapons  (const char* filepath, EntityMgr* pEnttMgr);
@@ -63,6 +65,9 @@ void EntityLoader::Load(const char* dirPath, EntityMgr* pEnttMgr)
 
     snprintf(filepath, sizeof(filepath), "%s/components/models.cfg", dirPath);
     LoadModels(filepath, pEnttMgr);
+
+    snprintf(filepath, sizeof(filepath), "%s/components/collider.cfg", dirPath);
+    LoadColliders(filepath, pEnttMgr);
 
     snprintf(filepath, sizeof(filepath), "%s/components/particles.cfg", dirPath);
     LoadParticles(filepath, pEnttMgr);
@@ -183,6 +188,22 @@ void LoadModels(const char* filepath, EntityMgr* pEnttMgr)
 
     SetConsoleColor(MAGENTA);
     LogMsg("Loading of models took: %.3f ms", g_Timer.GetMillisecondsSince(start));
+    SetConsoleColor(RESET);
+}
+
+//---------------------------------------------------------
+// Desc:  load colliders' data from a file,
+//        and bind the Collider component to related entities
+//---------------------------------------------------------
+void LoadColliders(const char* filepath, EntityMgr* pEnttMgr)
+{
+    const TimePoint start = g_Timer.GetTimePoint();
+
+    ComponentLoaderCollider loader;
+    loader.Load(filepath, pEnttMgr);
+
+    SetConsoleColor(MAGENTA);
+    LogMsg("Loading of colliders took: %.3f ms", g_Timer.GetMillisecondsSince(start));
     SetConsoleColor(RESET);
 }
 

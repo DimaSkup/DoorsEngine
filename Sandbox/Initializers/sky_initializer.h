@@ -15,11 +15,7 @@
     Created:  02.04.2026  by DimaSkup
 \**********************************************************************************/
 #pragma once
-
 #include <ECS/Entity/entity_mgr.h>
-
-namespace Game
-{
 
 class SkyInitializer
 {
@@ -27,4 +23,3 @@ public:
     bool Init(const char* cfgFilepath, ECS::EntityMgr& enttMgr);
 };
 
-}

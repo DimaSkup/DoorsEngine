@@ -29,20 +29,34 @@
 #include "game_level_new.h"
 #include "event_handlers.h"
 
+// LUA stuff
+#include "../Lua/lua_stuff.h"
+#include "../Lua/lua_lib_event.h"
+#include "../Lua/lua_lib_player.h"
+
 using namespace Core;
 
 
-namespace Game
+//---------------------------------------------------------
+// Game is a singleton;
+// so return a ptr to its only one instance
+//---------------------------------------------------------
+CGame* CGame::Instance()
 {
+    static CGame instance;
+    return &instance;
+}
 
-Game::~Game()
+//---------------------------------------------------------
+//---------------------------------------------------------
+CGame::~CGame()
 {
 }
 
 //---------------------------------------------------------
 // Desc:    init all the game related stuff
 //---------------------------------------------------------
-bool Game::Init(Core::Engine* pEngine)
+bool CGame::Init(Core::Engine* pEngine)
 {
     assert(pEngine);
     assert(pEngine->GetECS());
@@ -112,6 +126,7 @@ bool Game::Init(Core::Engine* pEngine)
     //-----------------------------------------------------
 
     RegEvents();
+    InitLua();
 
     //-----------------------------------------------------
 
@@ -180,7 +195,7 @@ void TestText(const float gameTime, Core::Engine* pEngine)
 //---------------------------------------------------------
 // process input from keyboard and mouse
 //---------------------------------------------------------
-void Game::ProcessInput()
+void CGame::ProcessInput()
 {
     if (!pEngine_->IsGameMode())
         return;
@@ -194,7 +209,7 @@ void Game::ProcessInput()
 // Args:    dt       - the time passed since the previous frame
 //          gameTime - time passed since the start of the game session
 //---------------------------------------------------------
-bool Game::Update(const float dt, const float gameTime)
+bool CGame::Update(const float dt, const float gameTime)
 {
     // update timings
     deltaTime_ = dt;
@@ -212,6 +227,13 @@ bool Game::Update(const float dt, const float gameTime)
 
     HandleTriggers(dt, gameTime);
 
+    // handle events from the events bus
+    while (const Event* e = eventMgr_.GetNextEvent())
+    {
+        assert(e->id != INVALID_EVENT_ID);
+        eventMgr_.TriggerEvent(e->id, &e->data);
+    }
+
     //TestText(gameTime, pEngine_);
 
     return true;
@@ -223,7 +245,7 @@ bool Game::Update(const float dt, const float gameTime)
 // Args:  dt       - delta time
 //        gameTime - time passed since start of the game session 
 //---------------------------------------------------------
-void Game::HandleTriggers(const float dt, const float gameTime)
+void CGame::HandleTriggers(const float dt, const float gameTime)
 {
     // check intersection of the player with triggers
     ECS::EntityMgr*                 pEnttMgr = pEngine_->GetECS();
@@ -251,7 +273,7 @@ void Game::HandleTriggers(const float dt, const float gameTime)
 //---------------------------------------------------------
 // Desc:   handle events from keyboard when we are int the game mode
 //---------------------------------------------------------
-void Game::HandleGameEventKeyboard()
+void CGame::HandleGameEventKeyboard()
 {
     Keyboard& keyboard = pEngine_->GetKeyboard();
 
@@ -324,7 +346,7 @@ void Game::HandleGameEventKeyboard()
 // Desc:   hangle mouse input events
 // Args:   dt - delta time
 //---------------------------------------------------------
-void Game::HandleGameEventMouse()
+void CGame::HandleGameEventMouse()
 {
     Mouse& mouse = pEngine_->GetMouse();
 
@@ -375,9 +397,21 @@ void Game::HandleGameEventMouse()
 }
 
 //---------------------------------------------------------
+// initialize all the LUA related stuff
 //---------------------------------------------------------
-void Game::InitLua()
+void CGame::InitLua()
 {
+    g_pLuaState = luaL_newstate();
+    lua_State* L = g_pLuaState;
+
+    // load scripts by itself
+    LoadLuaScripts();
+
+    luaL_openlibs(L);           // opens the std libs
+
+    LuaLoadPlayerLib(L);           // opens custom libs
+    LuaLoadEventLib(L);           
+
 #if 0
     {
         { "PLAYER_JUMP", ECS::ePlayerState::JUMP },
@@ -386,11 +420,10 @@ void Game::InitLua()
 #endif
 }
 
-
 //---------------------------------------------------------
 // register events and bind handlers/listeners (Lua-functions) to them
 //---------------------------------------------------------
-void Game::RegEvents()
+void CGame::RegEvents()
 {
     eventMgr_.Subscribe("toggle_flashlight",       "PlayerToggleFlashLight");
     eventMgr_.Subscribe("player_single_shot",      "PlayerShot");
@@ -398,7 +431,12 @@ void Game::RegEvents()
     eventMgr_.Subscribe("player_single_shot",      "PlayerPlayAnimWeaponShot");
     eventMgr_.Subscribe("player_switch_weapon",    "PlayerSwitchWeapon");
     eventMgr_.Subscribe("player_reload_weapon",    "PlayerReloadWeapon");
+
+
     eventMgr_.Subscribe("player_move",             "PlayerMove");
+    eventMgr_.Subscribe("player_run",              "PlayerRun");
+    eventMgr_.Subscribe("player_jump",             "PlayerJump");
+
     eventMgr_.Subscribe("player_shot_single",      "PlayerShot");
     eventMgr_.Subscribe("player_shot_multiple",    "PlayerMultipleShots");
     eventMgr_.Subscribe("fire_anomaly",            "HandleFireAnomaly");
@@ -407,5 +445,3 @@ void Game::RegEvents()
     eventMgr_.Subscribe("collide_radiation_zone",  "OnCollideRadiationZone");
     eventMgr_.Subscribe("leave_radiation_zone",    "OnLeaveRadiationZone");
 }
-
-} // namespace

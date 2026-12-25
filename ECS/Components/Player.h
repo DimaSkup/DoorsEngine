@@ -32,6 +32,7 @@ enum ePlayerState
 // ECS component
 struct PlayerData
 {
+    Vec3 velocity = { 0,0,0 };
     float speed[NUM_SPEED_TYPES];
 
     

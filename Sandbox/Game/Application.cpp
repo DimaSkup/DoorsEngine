@@ -9,8 +9,6 @@
 #include <Core/UI/Text/text_mgr.h>
 
 
-namespace Game
-{
 
 App::App() : wndContainer_(mainHWND_)
 {
@@ -55,7 +53,7 @@ void App::Init()
 
     // after initialization of entine's modules we init the game related stuff
     // (model entities, light source, particle emitters, etc.)
-    game_.Init(&engine_);
+    Game->Init(&engine_);
 
     InitGUI(pDevice, d3d.GetWndWidth(), d3d.GetWndHeight());
 
@@ -222,7 +220,7 @@ void App::Run()
         {
             g_Timer.Tick();
 
-            game_.ProcessInput();
+            Game->ProcessInput();
             engine_.ProcessInput();
 
             // update game and engine
@@ -255,7 +253,7 @@ void App::Update(const float dt, const float gameTime)
 
     const TimePoint startTimestamp = g_Timer.GetTimePoint();
 
-    game_.Update(dt, gameTime);
+    Game->Update(dt, gameTime);
     const TimePoint gameUpdatedTimestamp = g_Timer.GetTimePoint();
 
     engine_.Update(dt, gameTime);
@@ -299,5 +297,3 @@ void App::Close()
     eventHandler_.DetachAllEventListeners();
     wndContainer_.renderWindow_.UnregisterWindowClass(hInstance_);
 }
-
-}; // namespace Game

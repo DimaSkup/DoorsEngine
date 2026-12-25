@@ -84,16 +84,16 @@ void CameraSystem::FocusOnEntity(const EntityID camId, const EntityID targetId)
     if (!HasEntt(camId))
         return;
 
-    const BoundingSphere& sph = pColliderSys_->GetWorldBoundSphere(targetId);
+    const Sphere& sph = pColliderSys_->GetWorldSphere(targetId);
 
     // rotate the camera towards the selected entt
-    const Vec3 lookAt = ToVec3(sph.Center);
+    const Vec3 lookAt = sph.center;
     SetLookAtPoint(camId, lookAt);
 
     // place the camera at some distance from the selected entt
     const Vec3          camPos = GetPos(camId);
     const Vec3         lookDir = Vec3Normalize(lookAt - camPos);
-    const float distFromLookAt = sph.Radius * 2.0f;
+    const float distFromLookAt = sph.radius * 2.0f;
 
     SetPos(camId, lookAt - lookDir * distFromLookAt);
     pTransformSys_->SetDir(camId, lookDir);

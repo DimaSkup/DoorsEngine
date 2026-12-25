@@ -2,8 +2,6 @@
 #pragma once
 #include "game_level_base.h"
 
-namespace Game
-{
 
 class GameLevelStalker : public GameLevelBase
 {
@@ -45,5 +43,3 @@ private:
     SoundID thunderSoundIds_[4] = { 0 };
     SoundID rainSoundId_ = 0;
 };
-
-} // namespace

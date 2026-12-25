@@ -19,8 +19,6 @@
 #include <types.h>
 #include <cvector.h>
 
-namespace Game
-{
 
 struct EventData
 {
@@ -110,24 +108,23 @@ private:
 public:
     EventMgr();
 
-    cvector<Event>& GetDelayedEvents();
-    const Event*    GetNextEvent();
-    void            PostEvent(const EventID eventId, const float delay, const EventData* pData);
-    void            PostEvent(const char* eventName, const float delay, const EventData* pData);
-                    
-    EventID         GetEventIdByName(const char* eventName) const;
-    const char*     GetEventNameById(const EventID id) const;
-                    
-    EventID         Subscribe  (const char* eventName, const char* listenerFuncName);
-    void            Unsubscribe(const char* eventName, const char* listenerFuncName);
-                    
-    void            TriggerEvent(const EventID id, const EventData* pData);
-
-    void            ClearEventsQueue();
+    cvector<Event>&  GetDelayedEvents();
+    const Event*     GetNextEvent();
+    void             PostEvent(const EventID eventId, const float delay, const EventData* pData);
+    void             PostEvent(const char* eventName, const float delay, const EventData* pData);
+                     
+    EventID          GetEventIdByName(const char* eventName) const;
+    const char*      GetEventNameById(const EventID id) const;
+                     
+    EventID          Subscribe  (const char* eventName, const char* listenerFuncName);
+    void             Unsubscribe(const char* eventName, const char* listenerFuncName);
+                     
+    void             TriggerEvent(const EventID id, const EventData* pData);
+                     
+    void             ClearEventsQueue();
+    const EventData* GetEventData() const { return pEventData_; }
                  
 private:         
     index        GetIdxByName(const char* eventName) const;
     index        GetIdxById(const EventID id) const;
 };
-
-} // namespace

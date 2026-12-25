@@ -62,7 +62,7 @@ struct FrustumCullingTmpData
         enttsWorlds.resize(numRenderableEntts);
     }
 
-    cvector<BoundingSphere> boundSpheres;
+    cvector<Sphere>         boundSpheres;
     cvector<index>          idxsToVisEntts;
     cvector<XMMATRIX>       enttsWorlds;
     cvector<XMFLOAT3>       positions;
@@ -642,10 +642,8 @@ void CGraphics::FrustumCullingEntts(const Frustum& worldFrustum)
     {
         tmpData.idxsToVisEntts[numVisEntts] = idx;
 
-        const XMFLOAT3& c = tmpData.boundSpheres[idx].Center;
-        const float     r = tmpData.boundSpheres[idx].Radius;
-
-        numVisEntts += worldFrustum.TestSphere(Sphere(c.x, c.y, c.z, r));
+        // increment the number (index) only if we passed frustum culling
+        numVisEntts += worldFrustum.TestSphere(tmpData.boundSpheres[idx]);
     }
 
     // store ids of visible entts

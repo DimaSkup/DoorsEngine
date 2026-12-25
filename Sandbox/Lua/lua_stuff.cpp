@@ -65,18 +65,14 @@ void LuaRunInterpreter()
 //---------------------------------------------------------
 // initial load / hot reload of all the LUA-scripts
 //---------------------------------------------------------
-void LoadLuaScripts(const char* levelDirPath)
+void LoadLuaScripts()
 {
-    assert(levelDirPath && levelDirPath[0] != '\0');
-
     LogMsg(LOG, "load/reload LUA scripts: start");
 
     int count = 0;
     char buf[128];
     char scriptFilename[128];
-
-    char filepath[128];
-    snprintf(filepath, sizeof(filepath), "%s/scripts/scripts.cfg", levelDirPath);
+    const char filepath[] = "data/scripts/scripts.cfg";
 
     FILE* fp = fopen(filepath, "r");
     if (!fp)
@@ -104,10 +100,10 @@ void LoadLuaScripts(const char* levelDirPath)
 
         // generate a script's path relatively to the working dir
         char fullRelPath[128];
-        snprintf(fullRelPath, sizeof(fullRelPath), "%s/scripts/%s", levelDirPath, scriptFilename);
+        snprintf(fullRelPath, sizeof(fullRelPath), "data/scripts/%s", scriptFilename);
 
 
-        LuaLoadScript(scriptFilename);
+        LuaLoadScript(fullRelPath);
     }
 
     fclose(fp);

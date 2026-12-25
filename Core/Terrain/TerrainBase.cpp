@@ -52,40 +52,38 @@ bool TerrainBase::LoadSetupFile(const char* filepath, TerrainConfig& outConfigs)
         return false;
     }
 
-    int           count = 0;
-    int           tempBool = 0;
-    constexpr int bufsize = 256;
-    char          buf[bufsize]{ '\0' };
-    char          tmpChars[64]{'\0'};
-    float         fl[4]{0};
+    int  count = 0;
+    int  tempBool = 0;
+    char buf[256]{ '\0' };
+    char lightingType[16];
 
     LogDbg(LOG, "Start: read in the terrain setup file");
 
     // read in terrain common data
-    FileReadStr(fp, "Name_tex_map_0:          %s\n", outConfigs.texDiffName0);
-    FileReadStr(fp, "Name_tex_map_1:          %s\n", outConfigs.texDiffName1);
-    FileReadStr(fp, "Name_tex_map_2:          %s\n", outConfigs.texDiffName2);
-    FileReadStr(fp, "Name_tex_map_3:          %s\n", outConfigs.texDiffName3);
-    FileReadStr(fp, "Name_alpha_map:          %s\n", outConfigs.texAlphaName);
+    FileReadStr(fp, "Name_tex_map_0:",          outConfigs.texDiffName0);
+    FileReadStr(fp, "Name_tex_map_1:",          outConfigs.texDiffName1);
+    FileReadStr(fp, "Name_tex_map_2:",          outConfigs.texDiffName2);
+    FileReadStr(fp, "Name_tex_map_3:",          outConfigs.texDiffName3);
+    FileReadStr(fp, "Name_alpha_map:",          outConfigs.texAlphaName);
 
-    FileReadStr(fp, "Path_height_map:         %s\n", outConfigs.pathHeightMap);
-    FileReadStr(fp, "Name_detail_map:         %s\n", outConfigs.texNameDetailMap);
-    FileReadStr(fp, "Name_light_map:          %s\n", outConfigs.texNameLightmap);
-    FileReadStr(fp, "Path_nature_density_map: %s\n", outConfigs.pathNatureDensityMap);
+    FileReadStr(fp, "Path_height_map:",         outConfigs.pathHeightMap);
+    FileReadStr(fp, "Name_detail_map:",         outConfigs.texNameDetailMap);
+    FileReadStr(fp, "Name_light_map:",          outConfigs.texNameLightmap);
+    FileReadStr(fp, "Path_nature_density_map:", outConfigs.pathNatureDensityMap);
 
-    FileReadStr(fp, "Name_normal_map_0:       %s\n", outConfigs.texNormName0);
-    FileReadStr(fp, "Name_normal_map_1:       %s\n", outConfigs.texNormName1);
-    FileReadStr(fp, "Name_normal_map_2:       %s\n", outConfigs.texNormName2);
-    FileReadStr(fp, "Name_normal_map_3:       %s\n", outConfigs.texNormName3);
+    FileReadStr(fp, "Name_normal_map_0:",       outConfigs.texNormName0);
+    FileReadStr(fp, "Name_normal_map_1:",       outConfigs.texNormName1);
+    FileReadStr(fp, "Name_normal_map_2:",       outConfigs.texNormName2);
+    FileReadStr(fp, "Name_normal_map_3:",       outConfigs.texNormName3);
 
-    FileReadStr(fp, "Name_specular_map_0:     %s\n", outConfigs.texSpecName0);
-    FileReadStr(fp, "Name_specular_map_1:     %s\n", outConfigs.texSpecName1);
-    FileReadStr(fp, "Name_specular_map_2:     %s\n", outConfigs.texSpecName2);
-    FileReadStr(fp, "Name_specular_map_3:     %s\n", outConfigs.texSpecName3);
+    FileReadStr(fp, "Name_specular_map_0:",     outConfigs.texSpecName0);
+    FileReadStr(fp, "Name_specular_map_1:",     outConfigs.texSpecName1);
+    FileReadStr(fp, "Name_specular_map_2:",     outConfigs.texSpecName2);
+    FileReadStr(fp, "Name_specular_map_3:",     outConfigs.texSpecName3);
 
     // width==depth, height_scale
-    FileReadInt  (fp, "Terrain_length: %d\n", &outConfigs.terrainLength);
-    FileReadFloat(fp, "Height_scaling: %f\n", &outConfigs.heightScale);
+    FileReadInt  (fp, "Terrain_length:",        &outConfigs.terrainLength);
+    FileReadFloat(fp, "Height_scaling:",        &outConfigs.heightScale);
 
     // setup data fields
     terrainLength_ = outConfigs.terrainLength;
@@ -94,146 +92,150 @@ bool TerrainBase::LoadSetupFile(const char* filepath, TerrainConfig& outConfigs)
     // --------------------------------
 
     // do we want to generate terrain texture (tile) map?
-    fgets(buf, bufsize, fp);
+    fgets(buf, sizeof(buf), fp);
     count = sscanf(buf, "Generate_texture_map: %d", &tempBool);
     assert(count == 1);
-    outConfigs.generateTextureMap = (uint16)tempBool;
+    outConfigs.bGenerateTextureMap = (bool)tempBool;
 
     // do we want to generate terrain heights?
-    fgets(buf, bufsize, fp);
+    fgets(buf, sizeof(buf), fp);
     count = sscanf(buf, "Generate_heights: %d", &tempBool);
     assert(count == 1);
-    outConfigs.generateHeights = (uint16)tempBool;
+    outConfigs.bGenerateHeights = (bool)tempBool;
 
     // do we want to generate lightmap for the terrain?
-    fgets(buf, bufsize, fp);
+    fgets(buf, sizeof(buf), fp);
     sscanf(buf, "Generate_lightmap: %d", &tempBool);
-    outConfigs.generateLightMap = (uint16)tempBool;
+    outConfigs.bGenerateLightMap = (bool)tempBool;
 
     // --------------------------------
 
     // do we want to store generated texture_map/height_map/light_map into the files?
-    fgets(buf, bufsize, fp);
+    fgets(buf, sizeof(buf), fp);
     sscanf(buf, "Save_texture_map: %d", &tempBool);
-    outConfigs.saveTextureMap = (uint16)tempBool;
+    outConfigs.bSaveTextureMap = (bool)tempBool;
 
-    fgets(buf, bufsize, fp);
+    fgets(buf, sizeof(buf), fp);
     sscanf(buf, "Save_height_map: %d", &tempBool);
-    outConfigs.saveHeightMap = (uint16)tempBool;
+    outConfigs.bSaveHeightMap = (bool)tempBool;
 
-    fgets(buf, bufsize, fp);
+    fgets(buf, sizeof(buf), fp);
     sscanf(buf, "Save_light_map: %d", &tempBool);
-    outConfigs.saveLightMap = (uint16)tempBool;
+    outConfigs.bSaveLightMap = (bool)tempBool;
 
-    fgets(buf, bufsize, fp);
+    fgets(buf, sizeof(buf), fp);
     sscanf(buf, "Use_lightmap: %d", &tempBool);
-    outConfigs.useLightmap = (uint16)tempBool;
+    outConfigs.bUseLightmap = (uint16)tempBool;
 
     // --------------------------------
 
-    fgets(buf, bufsize, fp);
+    fgets(buf, sizeof(buf), fp);
     sscanf(buf, "Use_gen_fault_formation: %d", &tempBool);
-    outConfigs.useGenFaultFormation = (uint16)tempBool;
+    outConfigs.bUseGenFaultFormation = (uint16)tempBool;
 
-    fgets(buf, bufsize, fp);
+    fgets(buf, sizeof(buf), fp);
     sscanf(buf, "Use_gen_midpoint_displacement: %d", &tempBool);
-    outConfigs.useGenMidpointDisplacement = (uint16)tempBool;
+    outConfigs.bUseGenMidpointDisplacement = (uint16)tempBool;
 
     // --------------------------------
 
     // read in params for heights generation
-    fgets(buf, bufsize, fp);
+    fgets(buf, sizeof(buf), fp);
     sscanf(buf, "Fault_formation_iterations: %d", &outConfigs.numIterations);
 
-    fgets(buf, bufsize, fp);
+    fgets(buf, sizeof(buf), fp);
     sscanf(buf, "Fault_formation_min_delta: %d", &outConfigs.minDelta);
 
-    fgets(buf, bufsize, fp);
+    fgets(buf, sizeof(buf), fp);
     sscanf(buf, "Fault_formation_max_delta: %d", &outConfigs.maxDelta);
 
-    fgets(buf, bufsize, fp);
+    fgets(buf, sizeof(buf), fp);
     sscanf(buf, "Fault_formation_filter: %f", &outConfigs.filter);
 
-    fgets(buf, bufsize, fp);
+    fgets(buf, sizeof(buf), fp);
     sscanf(buf, "Midpoint_displacement_roughness: %f", &outConfigs.roughness);
 
     // --------------------------------
 
     // read in params for texture map
-    fgets(buf, bufsize, fp);
+    fgets(buf, sizeof(buf), fp);
     sscanf(buf, "Generated_texture_map_size: %d", &outConfigs.textureMapSize);
 
-    fgets(buf, bufsize, fp);
+    fgets(buf, sizeof(buf), fp);
     sscanf(buf, "Path_lowest_tile: %s", outConfigs.pathLowestTile);
 
-    fgets(buf, bufsize, fp);
+    fgets(buf, sizeof(buf), fp);
     sscanf(buf, "Path_low_tile: %s", outConfigs.pathLowTile);
 
-    fgets(buf, bufsize, fp);
+    fgets(buf, sizeof(buf), fp);
     sscanf(buf, "Path_high_tile: %s", outConfigs.pathHighTile);
 
-    fgets(buf, bufsize, fp);
+    fgets(buf, sizeof(buf), fp);
     sscanf(buf, "Path_highest_tile: %s", outConfigs.pathHighestTile);
 
-    fgets(buf, bufsize, fp);
+    fgets(buf, sizeof(buf), fp);
     sscanf(buf, "Path_save_height_map: %s", outConfigs.pathSaveHeightMap);
 
-    fgets(buf, bufsize, fp);
+    fgets(buf, sizeof(buf), fp);
     sscanf(buf, "Path_save_texture_map: %s", outConfigs.pathSaveTextureMap);
 
-    fgets(buf, bufsize, fp);
+    fgets(buf, sizeof(buf), fp);
     sscanf(buf, "Path_save_light_map: %s", outConfigs.pathSaveLightMap);
 
 
     // lightmap generation params
-    fgets(buf, bufsize, fp);
-    sscanf(buf, "Lighting_type: %s", tmpChars);
+    fgets(buf, sizeof(buf), fp);
+    sscanf(buf, "Lighting_type: %s", lightingType);
 
-    if (strcmp(tmpChars, "HEIGHT_BASED") == 0)
+    if (strcmp(lightingType, "HEIGHT_BASED") == 0)
         outConfigs.lightingType = HEIGHT_BASED;
 
-    else if (strcmp(tmpChars, "LIGHTMAP") == 0)
+    else if (strcmp(lightingType, "LIGHTMAP") == 0)
         outConfigs.lightingType = LIGHTMAP;
 
-    else if (strcmp(tmpChars, "SLOPE_LIGHT") == 0)
+    else if (strcmp(lightingType, "SLOPE_LIGHT") == 0)
         outConfigs.lightingType = SLOPE_LIGHT;
 
+    else
+        LogErr(LOG, "unknown lighting type: %s", lightingType);
 
-    fgets(buf, bufsize, fp);
+
+
+    fgets(buf, sizeof(buf), fp);
     sscanf(buf, "Light_direction_x: %d",      &outConfigs.lightDirX);
 
-    fgets(buf, bufsize, fp);
+    fgets(buf, sizeof(buf), fp);
     sscanf(buf, "Light_direction_z: %d",      &outConfigs.lightDirZ);
 
-    fgets(buf, bufsize, fp);
+    fgets(buf, sizeof(buf), fp);
     sscanf(buf, "Light_min_brightness: %f",   &outConfigs.lightMinBrightness);
 
-    fgets(buf, bufsize, fp);
+    fgets(buf, sizeof(buf), fp);
     sscanf(buf, "Light_max_brightness: %f",   &outConfigs.lightMaxBrightness);
 
-    fgets(buf, bufsize, fp);
+    fgets(buf, sizeof(buf), fp);
     sscanf(buf, "Light_shadow_softness: %f",  &outConfigs.shadowSoftness);
 
 
     // load geomipmapping params
-    fgets(buf, bufsize, fp);
+    fgets(buf, sizeof(buf), fp);
     sscanf(buf, "Geomipmapping_patch_size: %d", &outConfigs.patchSize);
 
 
     // read material colors
-    FileReadFloat4(fp, "Material_ambient: %f %f %f %f\n",    outConfigs.ambient);
-    FileReadFloat4(fp, "Material_diffuse: %f %f %f %f\n",    outConfigs.diffuse);
+    FileReadFloat4(fp, "Material_ambient:",      outConfigs.ambient);
+    FileReadFloat4(fp, "Material_diffuse:",      outConfigs.diffuse);
 
-    FileReadFloat3(fp, "Material_specular: %f %f %f\n",      outConfigs.specular);
-    FileReadFloat (fp, "Material_glossiness: %f\n",         &outConfigs.glossiness);
-    FileReadFloat4(fp, "Material_reflection: %f %f %f %f\n", outConfigs.reflect);
+    FileReadFloat3(fp, "Material_specular:",     outConfigs.specular);
+    FileReadFloat (fp, "Material_glossiness:",  &outConfigs.glossiness);
+    FileReadFloat4(fp, "Material_reflection:",   outConfigs.reflect);
 
 
     // read LODs distances
-    FileReadInt(fp, "Distance_lod_0: %d\n", &outConfigs.distToLod0);
-    FileReadInt(fp, "Distance_lod_1: %d\n", &outConfigs.distToLod1);
-    FileReadInt(fp, "Distance_lod_2: %d\n", &outConfigs.distToLod2);
-    FileReadInt(fp, "Distance_lod_3: %d\n", &outConfigs.distToLod3);
+    FileReadInt   (fp, "Distance_lod_0:",       &outConfigs.distToLod0);
+    FileReadInt   (fp, "Distance_lod_1:",       &outConfigs.distToLod1);
+    FileReadInt   (fp, "Distance_lod_2:",       &outConfigs.distToLod2);
+    FileReadInt   (fp, "Distance_lod_3:",       &outConfigs.distToLod3);
 
 
     // close the setup file

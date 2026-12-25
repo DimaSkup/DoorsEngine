@@ -17,6 +17,7 @@
 #include "../Systems/transform_system.h"
 #include <math/rect3d.h>
 #include <math/sphere.h>
+#include <DirectXCollision.h>
 
 namespace ECS
 {
@@ -33,51 +34,37 @@ public:
     void UpdateWorldBoundings(const EntityID id);
     void UpdateWorldBoundings(const EntityID* ids, const size count);
 
-    // add one record
-    bool Add(
-        const EntityID id,
-        const DirectX::BoundingSphere& localSphere,
-        const DirectX::BoundingSphere& worldSphere);
-
-    bool Add(
-        const EntityID id,
-        const DirectX::BoundingBox& localBox,
-        const DirectX::BoundingBox& worldBox);
-
     // add multiple records
     bool Add(
         const EntityID* ids,
         const size numEntts,
-        const DirectX::BoundingSphere& localSphere,
-        const DirectX::BoundingSphere* worldSpheres);
+        const DirectX::BoundingSphere* localSpheres,
+        const DirectX::BoundingBox* localBoxes,
+        const eColliderType* types);
 
-    bool Add(
-        const EntityID* ids,
-        const size numEntts,
-        const DirectX::BoundingBox& localBox,
-        const DirectX::BoundingBox* worldBoxes);
 
     const ColliderData& GetColliderData(const EntityID id) const;
+
+    const eColliderType GetColliderTypeByName(const char* typeName) const;
 
     void GetBoundSpheres(
         const EntityID* ids,
         const size numEntts,
-        cvector<DirectX::BoundingSphere>& outSpheres);
+        cvector<Sphere>& outSpheres);
 
-    const DirectX::BoundingBox&    GetLocalBoundBox   (const EntityID id) const;
-    const DirectX::BoundingBox&    GetWorldBoundBox   (const EntityID id) const;
-    const DirectX::BoundingSphere& GetLocalBoundSphere(const EntityID id) const;
-    const DirectX::BoundingSphere& GetWorldBoundSphere(const EntityID id) const;
+    const DirectX::BoundingBox    GetLocalBoundBox   (const EntityID id) const;
+    const DirectX::BoundingBox    GetWorldBoundBox   (const EntityID id) const;
+    const DirectX::BoundingSphere GetLocalBoundSphere(const EntityID id) const;
+    const DirectX::BoundingSphere GetWorldBoundSphere(const EntityID id) const;
 
-    Rect3d                         GetLocalBoxRect3d  (const EntityID id) const;
-    Rect3d                         GetWorldBoxRect3d  (const EntityID id) const;
-    Sphere                         GetLocalSphere     (const EntityID id) const;
-    Sphere                         GetWorldSphere     (const EntityID id) const;
+    Rect3d                        GetLocalBox        (const EntityID id) const;
+    Rect3d                        GetWorldBox        (const EntityID id) const;
+    Sphere                        GetLocalSphere     (const EntityID id) const;
+    Sphere                        GetWorldSphere     (const EntityID id) const;
 
     void GetWorldBoxAndSphere(const EntityID id, Rect3d& outRect, Sphere& outSphere) const;
 
     // for debug
-    bool AssertHasComponent(const EntityID* ids, const size count) const;
     void PrintDump(const bool bShowDetailedInfo) const;
 
 private:
@@ -88,7 +75,7 @@ private:
 
     // private data...
     Collider*        pColliderComponent_;
-    TransformSystem* pTransSys_;
+    TransformSystem* pTransformSys_;
 };
 
 
@@ -120,6 +107,20 @@ inline const ColliderData& ColliderSystem::GetColliderData(const EntityID id) co
     return pColliderComponent_->data[GetIdx(id)];
 }
 
+inline const eColliderType ColliderSystem::GetColliderTypeByName(const char* typeName) const
+{
+    assert(typeName && typeName[0] != '\0');
+
+    if (strcmp(typeName, "box") == 0)
+        return COLLIDER_BOX;
+
+    else if (strcmp(typeName, "sphere") == 0)
+        return COLLIDER_SPHERE;
+
+    LogErr(LOG, "unknown collider type: %s", typeName);
+    return NUM_COLLIDER_TYPES;
+}
+
 //--------------------------------------------------------
 // (for internal purposes)
 // get collider data of entity by id
@@ -134,14 +135,20 @@ inline ColliderData& ColliderSystem::GetData(const EntityID id) const
 //        1. in local space
 //        2. in world space
 //--------------------------------------------------------
-inline const DirectX::BoundingBox& ColliderSystem::GetLocalBoundBox(const EntityID id) const
+inline const DirectX::BoundingBox ColliderSystem::GetLocalBoundBox(const EntityID id) const
 {
-    return GetColliderData(id).localBox;
+    const ColliderData& data = GetData(id);
+    const Vec3& c = data.localCenter;
+    const Vec3& e = data.localExtents;
+    return DirectX::BoundingBox({ c.x, c.y, c.z }, { e.x, e.y, e.z });
 }
 
-inline const DirectX::BoundingBox& ColliderSystem::GetWorldBoundBox(const EntityID id) const
+inline const DirectX::BoundingBox ColliderSystem::GetWorldBoundBox(const EntityID id) const
 {
-    return GetColliderData(id).worldBox;
+    const ColliderData& data = GetData(id);
+    const Vec3& c = data.worldCenter;
+    const Vec3& e = data.worldExtents;
+    return DirectX::BoundingBox({ c.x, c.y, c.z }, { e.x, e.y, e.z });
 }
 
 //--------------------------------------------------------
@@ -149,14 +156,18 @@ inline const DirectX::BoundingBox& ColliderSystem::GetWorldBoundBox(const Entity
 //        1. in local space
 //        2. in world space
 //--------------------------------------------------------
-inline const DirectX::BoundingSphere& ColliderSystem::GetLocalBoundSphere(const EntityID id) const
+inline const DirectX::BoundingSphere ColliderSystem::GetLocalBoundSphere(const EntityID id) const
 {
-    return GetColliderData(id).localSphere;
+    const ColliderData& data = GetData(id);
+    const Vec3& c = data.localCenter;
+    return DirectX::BoundingSphere({ c.x, c.y, c.z }, data.radiusL);
 }
 
-inline const DirectX::BoundingSphere& ColliderSystem::GetWorldBoundSphere(const EntityID id) const
+inline const DirectX::BoundingSphere ColliderSystem::GetWorldBoundSphere(const EntityID id) const
 {
-    return GetColliderData(id).worldSphere;
+    const ColliderData& data = GetData(id);
+    const Vec3& c = data.worldCenter;
+    return DirectX::BoundingSphere({ c.x, c.y, c.z }, data.radiusW);
 }
 
 //--------------------------------------------------------
@@ -164,22 +175,16 @@ inline const DirectX::BoundingSphere& ColliderSystem::GetWorldBoundSphere(const 
 //        1. in local space
 //        2. in world space
 //--------------------------------------------------------
-inline Rect3d ColliderSystem::GetLocalBoxRect3d(const EntityID id) const
+inline Rect3d ColliderSystem::GetLocalBox(const EntityID id) const
 {
-    const DirectX::BoundingBox& box = GetLocalBoundBox(id);
-    const DirectX::XMFLOAT3&      c = box.Center;
-    const DirectX::XMFLOAT3&      e = box.Extents;
-
-    return Rect3d({c.x, c.y, c.z}, {e.x, e.y, e.z});
+    const ColliderData& data = GetData(id);
+    return Rect3d(data.localCenter, data.localExtents);
 }
 
-inline Rect3d ColliderSystem::GetWorldBoxRect3d(const EntityID id) const
+inline Rect3d ColliderSystem::GetWorldBox(const EntityID id) const
 {
-    const DirectX::BoundingBox& box = GetWorldBoundBox(id);
-    const DirectX::XMFLOAT3&      c = box.Center;
-    const DirectX::XMFLOAT3&      e = box.Extents;
-
-    return Rect3d({c.x, c.y, c.z}, {e.x, e.y, e.z});
+    const ColliderData& data = GetData(id);
+    return Rect3d(data.worldCenter, data.worldExtents);
 }
 
 //--------------------------------------------------------
@@ -189,14 +194,14 @@ inline Rect3d ColliderSystem::GetWorldBoxRect3d(const EntityID id) const
 //--------------------------------------------------------
 inline Sphere ColliderSystem::GetLocalSphere(const EntityID id) const
 {
-    const DirectX::BoundingSphere& s = GetLocalBoundSphere(id);
-    return Sphere{ s.Center.x, s.Center.y, s.Center.z, s.Radius };
+    const ColliderData& data = GetData(id);
+    return Sphere{ data.localCenter, data.radiusL };
 }
 
 inline Sphere ColliderSystem::GetWorldSphere(const EntityID id) const
 {
-    const DirectX::BoundingSphere& s = GetWorldBoundSphere(id);
-    return Sphere{ s.Center.x, s.Center.y, s.Center.z, s.Radius };
+    const ColliderData& data = GetData(id);
+    return Sphere{ data.worldCenter, data.radiusW };
 }
 
 //--------------------------------------------------------
@@ -208,14 +213,8 @@ inline void ColliderSystem::GetWorldBoxAndSphere(
     Sphere& outSphere) const
 {
     const ColliderData& data = GetColliderData(id);
-
-    const DirectX::BoundingBox&    b = data.worldBox;
-    const DirectX::XMFLOAT3&       c = b.Center;
-    const DirectX::XMFLOAT3&       e = b.Extents;
-    const DirectX::BoundingSphere& s = data.worldSphere;
-
-    outRect   = Rect3d{ c.x-e.x, c.x+e.x, c.y-e.y, c.y+e.y, c.z-e.z, c.z+e.z };
-    outSphere = Sphere{ s.Center.x, s.Center.y, s.Center.z, s.Radius };
+    outRect   = Rect3d(data.worldCenter, data.worldExtents);
+    outSphere = Sphere(data.worldCenter, data.radiusW);
 }
 
 } // namespace ECS

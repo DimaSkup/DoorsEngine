@@ -21,8 +21,6 @@
 #pragma warning (disable : 4996)
 
 
-namespace Game
-{
 
 //---------------------------------------------------------
 // static stuff
@@ -91,7 +89,10 @@ void GameEvent::RemoveListener(const char* funcName)
 void GameEvent::Notify(const EventData* pData)
 {
     for (int i = 0; i < GetNumListeners(); ++i)
+    {
+        assert(listeners_[i].name[0] != '\0');
         LuaCall(listeners_[i].name);
+    }
 }
 
 //---------------------------------------------------------
@@ -102,7 +103,7 @@ int GameEvent::GetNumListeners() const
     int count = 0;
 
     for (int i = 0; i < MAX_NUM_LISTENERS; ++i)
-        count += (listeners_[0].name[0] != '\0');
+        count += (listeners_[i].name[0] != '\0');
 
     return count;
 }
@@ -333,5 +334,3 @@ void EventMgr::ClearEventsQueue()
     tail = 0;
     memset(&s_EventsQueue_, 0, sizeof(s_EventsQueue_));
 }
-
-} // namespace

@@ -59,48 +59,19 @@ BoundingBox ComputeMergedAABB(const BoundingBox* AABBs, const size count)
     return outAABB;
 }
 
-//--------------------------------------------------------
-// Desc:  compute a bounding sphere AROUND input axis-aligned bounding box
-//--------------------------------------------------------
-inline BoundingSphere CreateSphereFromBox(const BoundingBox& aabb)
-{
-    const XMFLOAT3& e = aabb.Extents;
-    return BoundingSphere{ aabb.Center, sqrtf(SQR(e.x) + SQR(e.y) + SQR(e.z)) };
-}
-
-//--------------------------------------------------------
-// Desc:  compute a bounding sphere from input arr of axis-aligned bounding boxes
-//--------------------------------------------------------
-inline BoundingSphere CreateSphereFromBoxes(const BoundingBox* AABBs, const size count)
-{
-    assert(AABBs);
-    assert(count > 0);
-    return CreateSphereFromBox(ComputeMergedAABB(AABBs, count));
-}
-
-//--------------------------------------------------------
-// Desc:  compute a axis-aligned bounding box AROUND input bounding sphere
-//--------------------------------------------------------
-inline BoundingBox CreateBoxFromSphere(const BoundingSphere& sphere)
-{
-    const float r = sphere.Radius;
-    return BoundingBox(sphere.Center, XMFLOAT3(r, r, r));
-}
-
-
 //==================================================================================
 // BOUNDING SYSTEM IMPLEMENTATION
 //==================================================================================
 ColliderSystem::ColliderSystem(Collider* pComponent, TransformSystem* pTransSys) :
     pColliderComponent_(pComponent),
-    pTransSys_(pTransSys)
+    pTransformSys_(pTransSys)
 {
     assert(pComponent);
     assert(pTransSys);
 
     // alloc memory ahead
-    pComponent->ids.reserve(32);
-    pComponent->data.reserve(32);
+    pComponent->ids.reserve(128);
+    pComponent->data.reserve(128);
 }
 
 //---------------------------------------------------------
@@ -120,23 +91,12 @@ void ColliderSystem::TranslateWorldBoundings(const EntityID* ids, const size cou
     for (index i = 0; i < count; ++i)
     {
         ColliderData& data = pColliderComponent_->data[GetIdx(ids[i])];
-        const XMFLOAT3  pos = pTransSys_->GetPosFloat3(ids[i]);
+        const XMFLOAT3 pos = pTransformSys_->GetPosFloat3(ids[i]);
 
-        // translate world AABB
-        const XMFLOAT3& localBoxC = data.localBox.Center;
-        XMFLOAT3&       worldBoxC = data.worldBox.Center;
-
-        worldBoxC.x = localBoxC.x + pos.x;
-        worldBoxC.y = localBoxC.y + pos.y;
-        worldBoxC.z = localBoxC.z + pos.z;
-
-        // translate world sphere
-        const XMFLOAT3& localSphereC = data.localSphere.Center;
-        XMFLOAT3&       worldSphereC = data.worldSphere.Center;
-
-        worldSphereC.x = localSphereC.x + pos.x;
-        worldSphereC.y = localSphereC.y + pos.y;
-        worldSphereC.z = localSphereC.z + pos.z;
+        // translate the center (in world space)
+        data.worldCenter.x = data.localCenter.x + pos.x;
+        data.worldCenter.y = data.localCenter.y + pos.y;
+        data.worldCenter.z = data.localCenter.z + pos.z;
     }
 }
 
@@ -159,203 +119,132 @@ void ColliderSystem::UpdateWorldBoundings(const EntityID* ids, const size count)
 
     for (index i = 0; i < count; ++i)
     {
+        const DirectX::XMMATRIX& W = pTransformSys_->GetWorld(ids[i]);
+
         ColliderData& data = GetData(ids[i]);
-        const XMMATRIX& W  = pTransSys_->GetWorld(ids[i]);
+        const Vec3& c = data.localCenter;
+        const Vec3& e = data.localExtents;
 
-        data.localBox.Transform(data.worldBox, W);
-        data.localSphere.Transform(data.worldSphere, W);
+        // in local space
+        const DirectX::BoundingSphere sphL = DirectX::BoundingSphere({ c.x, c.y, c.z }, data.radiusL);
+        const DirectX::BoundingBox    boxL = DirectX::BoundingBox({ c.x, c.y, c.z }, { e.x, e.y, e.z });
+
+        // in world space
+        DirectX::BoundingSphere sphW;
+        DirectX::BoundingBox boxW;
+
+        // transform a local box with the world matrix
+        sphL.Transform(sphW, W);
+        boxL.Transform(boxW, W);
+
+        data.worldCenter  = { boxW.Center.x,  boxW.Center.y,  boxW.Center.z };
+        data.worldExtents = { boxW.Extents.x, boxW.Extents.y, boxW.Extents.z };
+        data.radiusW      = sphW.Radius;
     }
 }
 
 //---------------------------------------------------------
-// Desc:  add only one entt with only one bounding SPHERE
-//---------------------------------------------------------
-bool ColliderSystem::Add(
-    const EntityID id,
-    const BoundingSphere& localSphere,     // in local space
-    const BoundingSphere& worldSphere)     // in world space
-{
-    Collider& comp = *pColliderComponent_;
-
-    // check if we already have a record with such ID
-    if (comp.ids.binary_search(id))
-    {
-        LogErr(LOG, "there is already a record with entity: %" PRIu32, id);
-        return false;
-    }
-
-    const BoundingBox localBox = CreateBoxFromSphere(localSphere);
-    const BoundingBox worldBox = CreateBoxFromSphere(worldSphere);
-
-    // if we just need to push back
-    if (id > comp.ids.back())
-    {
-        comp.ids.push_back(id);
-        comp.data.push_back(ColliderData(localBox, worldBox, localSphere, worldSphere));
-    }
-
-    // execute sorted insertion of ID and initial data
-    else
-    {
-        const index idx = comp.ids.get_insert_idx(id);
-        comp.ids.insert_before(idx, id);
-        comp.data.insert_before(idx, ColliderData(localBox, worldBox, localSphere, worldSphere));
-    }
-
-    return true;
-}
-
-//---------------------------------------------------------
-// Desc:  add only one entt with only one axis-aligned bounding box (AABB)
-//---------------------------------------------------------
-bool ColliderSystem::Add(
-    const EntityID id,
-    const BoundingBox& localBox,     // in local space
-    const BoundingBox& worldBox)     // in world space
-{
-    Collider& comp = *pColliderComponent_;
-
-    // check if we already have a record with such ID
-    if (comp.ids.binary_search(id))
-    {
-        LogErr(LOG, "there is already a record with entity: %" PRIu32, id);
-        return false;
-    }
-
-    const BoundingSphere localSph = CreateSphereFromBox(localBox);
-    const BoundingSphere worldSph = CreateSphereFromBox(worldBox);
-
-    // if we just need to push back
-    if (id > comp.ids.back())
-    {
-        comp.ids.push_back(id);
-        comp.data.push_back(ColliderData(localBox, worldBox, localSph, worldSph));
-    }
-
-    // execute sorted insertion of ID and initial data
-    else
-    {
-        const index idx = comp.ids.get_insert_idx(id);
-        comp.ids.insert_before(idx, id);
-        comp.data.insert_before(idx, ColliderData(localBox, worldBox, localSph, worldSph));
-    }
-    
-    return true;
-}
-
-//---------------------------------------------------------
-// Desc:  add THE SAME local bounding sphere, but DIFFERENT world bounding sphere
-//        for each input entity
-// 
-// Args:  - ids:        array of entities IDs
-//        - numEntts:   how many entities in the input arr
-//        - localSphere:    bounding sphere in local space
-//        - worldSpheres:   arr of bounding spheres in world space
+// add colliders to multiple entities at once
 //---------------------------------------------------------
 bool ColliderSystem::Add(
     const EntityID* ids,
     const size numEntts,
-    const DirectX::BoundingSphere& localSphere,
-    const DirectX::BoundingSphere* worldSpheres)
+    const DirectX::BoundingSphere* localSpheres,
+    const DirectX::BoundingBox* localBoxes,
+    const eColliderType* types)
 {
     assert(ids);
     assert(numEntts > 0);
-    assert(worldSpheres);
+    assert(localSpheres);
+    assert(localBoxes);
+    assert(types);
 
     Collider& comp = *pColliderComponent_;
-    BoundingBox localBox = CreateBoxFromSphere(localSphere);
-    BoundingBox worldBox;
 
-    // check that there are no records with input ids yet
-    if (comp.ids.binary_search(ids, numEntts))
-    {
-        LogErr(LOG, "there is already a record with some input id");
-        return false;
-    }
-
-    comp.ids.get_insert_idxs(ids, numEntts, s_Idxs);
-
-    // sorted intertion of IDs and initial data
-    for (index i = 0; i < numEntts; ++i)
-        comp.ids.insert_before(s_Idxs[i]+i, ids[i]);
 
     for (index i = 0; i < numEntts; ++i)
     {
-        worldBox = CreateBoxFromSphere(worldSpheres[i]);
-        comp.data.insert_before(s_Idxs[i]+i, ColliderData(localBox, worldBox, localSphere, worldSpheres[i]));
-    }
+        assert(types[i] >= 0 && types[i] < NUM_COLLIDER_TYPES);
 
-    return true;
-}
+        const EntityID id = ids[i];
+        const DirectX::XMMATRIX& W = pTransformSys_->GetWorld(id);
 
-//---------------------------------------------------------
-// Desc:  add THE SAME local bounding box, but DIFFERENT world bounding box
-//        for each input entity
-// 
-// Args:  - ids:        array of entities IDs
-//        - numEntts:   how many entities in the input arr
-//        - localBox:       AABB in local space
-//        - worldBoxes:     arr of AABBs in world space
-//---------------------------------------------------------
-bool ColliderSystem::Add(
-    const EntityID* ids,
-    const size numEntts,
-    const DirectX::BoundingBox& localBox,
-    const DirectX::BoundingBox* worldBoxes)
-{
-    assert(ids);
-    assert(numEntts > 0);
-    assert(worldBoxes);
+        // calc boundaries in world space
+        DirectX::BoundingBox    worldBox;
+        DirectX::BoundingSphere worldSphere;
+        localBoxes[i].Transform(worldBox, W);
+        localSpheres[i].Transform(worldSphere, W);
 
-    Collider& comp = *pColliderComponent_;
-  
 
-    // check that there are no records with input IDs yet
-    if (comp.ids.binary_search(ids, numEntts))
-    {
-        LogErr(LOG, "there is already a record with some input ID");
-        return false;
-    }
+        // if we just need to push back
+        if (id > comp.ids.back())
+        {
+            comp.ids.push_back(id);
+            comp.data.push_back(ColliderData {
 
-    const BoundingSphere localSph = CreateSphereFromBox(localBox);
-    BoundingSphere worldSph;
+                .localCenter  = { localBoxes[i].Center.x,  localBoxes[i].Center.y,  localBoxes[i].Center.z },
+                .localExtents = { localBoxes[i].Extents.x, localBoxes[i].Extents.y, localBoxes[i].Extents.z },
+                .worldCenter  = { worldBox.Center.x,  worldBox.Center.y,  worldBox.Center.z },
+                .worldExtents = { worldBox.Extents.x, worldBox.Extents.y, worldBox.Extents.z },
 
-    comp.ids.get_insert_idxs(ids, numEntts, s_Idxs);
+                .radiusL      = localSpheres[i].Radius,
+                .radiusW      = worldSphere.Radius,
+                .type         = types[i],
 
-    // sorted insertion of IDs and initial data
-    for (index i = 0; i < numEntts; ++i)
-        comp.ids.insert_before(s_Idxs[i]+i, ids[i]);
+            });
+        }
 
-    for (index i = 0; i < numEntts; ++i)
-    {
-        worldSph = CreateSphereFromBox(worldBoxes[i]);
-        comp.data.insert_before(s_Idxs[i]+i, ColliderData(localBox, worldBoxes[i], localSph, worldSph));
+        // execute sorted insertion of ID and initial data
+        else
+        {
+            const index idx = comp.ids.get_insert_idx(id);
+            assert(comp.ids[idx] != id);
+
+            comp.ids.insert_before(idx, id);
+            comp.data.insert_before(idx, ColliderData {
+
+                .localCenter  = { localBoxes[i].Center.x,  localBoxes[i].Center.y,  localBoxes[i].Center.z },
+                .localExtents = { localBoxes[i].Extents.x, localBoxes[i].Extents.y, localBoxes[i].Extents.z },
+                .worldCenter  = { worldBox.Center.x,  worldBox.Center.y,  worldBox.Center.z },
+                .worldExtents = { worldBox.Extents.x, worldBox.Extents.y, worldBox.Extents.z },
+
+                .radiusL      = localSpheres[i].Radius,
+                .radiusW      = worldSphere.Radius,
+                .type         = types[i],
+
+            });
+        }
     }
 
     return true;
 }
 
 //--------------------------------------------------------
-// Desc:  get bounding sphere for each input entity so we will be able
-//        to execute basic frustum culling test using these sphere
+// Desc:  gather bounding spheres in world space for each input entity
 //--------------------------------------------------------
 void ColliderSystem::GetBoundSpheres(
     const EntityID* ids,
     const size numEntts,
-    cvector<BoundingSphere>& outSpheres)
+    cvector<Sphere>& outSpheres)
 {
-    assert(ids && numEntts > 0);
-
-#if DEBUG || _DEBUG
-    AssertHasComponent(ids, numEntts);
-#endif
+    assert(ids);
+    assert(numEntts > 0);
 
     Collider& comp = *pColliderComponent_;
     comp.ids.get_idxs(ids, numEntts, s_Idxs);
+
+#if DEBUG || _DEBUG
+    // check if all the indices are valid
+    for (int i = 0; const index idx : s_Idxs)
+        assert(comp.ids.is_valid_index(idx) && comp.ids[idx] == ids[i]);
+#endif
+
     outSpheres.resize(numEntts);
 
     for (int i = 0; const index idx : s_Idxs)
-        outSpheres[i++] = comp.data[idx].worldSphere;
+    {
+        outSpheres[i++] = { comp.data[idx].worldCenter, comp.data[idx].radiusW };
+    }
 }
 
 //--------------------------------------------------------
@@ -370,16 +259,28 @@ void ColliderSystem::PrintDump(const bool bShowDetailedInfo) const
         printf("\n");
         for (index i = 0; i < comp.ids.size(); ++i)
         {
-            const BoundingBox& lBox = comp.data[i].localBox;
-            const BoundingBox& wBox = comp.data[i].worldBox;
-            const BoundingSphere& localSph = comp.data[i].localSphere;
-            const BoundingSphere& worldSph = comp.data[i].worldSphere;
+            const ColliderData& data = comp.data[i];
 
-            printf("[%d] id: %d  ", (int)i, (int)comp.ids[i]);
-            printf("boxL(%.2f %.2f %.2f, %.2f %.2f %.2f),  ", lBox.Center.x, lBox.Center.y, lBox.Center.z, lBox.Extents.x, lBox.Extents.y, lBox.Extents.z);
-            printf("boxW(%.2f %.2f %.2f, %.2f %.2f %.2f), ",  wBox.Center.x, wBox.Center.y, wBox.Center.z, wBox.Extents.x, wBox.Extents.y, wBox.Extents.z);
-            printf("sphereL(%.2f %.2f %.2f,  r=%.2f),  ",     localSph.Center.x, localSph.Center.y, localSph.Center.z, localSph.Radius);
-            printf("sphereW(%.2f %.2f %.2f,  r=%.2f)\n",      worldSph.Center.x, worldSph.Center.y, worldSph.Center.z, worldSph.Radius);
+            const Vec3& lc = data.localCenter;
+            const Vec3& le = data.localExtents;
+            const Vec3& wc = data.worldCenter;
+            const Vec3& we = data.worldExtents;
+
+            printf("[%d] id: %u\n", (int)i, comp.ids[i]);
+
+            if (data.type == COLLIDER_BOX)
+                printf("\ttype: AABB (box)\n");
+            else if (data.type == COLLIDER_SPHERE)
+                printf("\ttype: sphere\n");
+            else
+                LogErr(LOG, "unknown collider type: %d", data.type);
+
+            printf("\tlocal center  <%.2f %.2f %.2f>\n", lc.x, lc.y, lc.z);
+            printf("\tlocal entents <%.2f %.2f %.2f>\n", le.x, le.y, le.z);
+            printf("\tworld center  <%.2f %.2f %.2f>\n", wc.x, wc.y, wc.z);
+            printf("\tworld extents <%.2f %.2f %.2f>\n", we.x, we.y, we.z);
+            printf("\tlocal radius = %.2f\n", data.radiusL);
+            printf("\tworld radius = %.2f\n", data.radiusW);
         }
         printf("\n");
     }
@@ -390,45 +291,10 @@ void ColliderSystem::PrintDump(const bool bShowDetailedInfo) const
         printf("\n");
         for (index i = 0; i < comp.ids.size(); ++i)
         {
-            printf("[%d] id: %d\n", (int)i, (int)comp.ids[i]);
+            printf("[%d] id: %u\n", (int)i, comp.ids[i]);
         }
         printf("\n");
     }
 }
-
-//---------------------------------------------------------
-// Desc:  printf an error msg if some input entity (by id) doesn't have the component
-// Ret:   true if all entts have the component
-//---------------------------------------------------------
-bool ColliderSystem::AssertHasComponent(const EntityID* ids, const size count) const
-{
-    const cvector<EntityID>& idsArr = pColliderComponent_->ids;
-
-    // check all at once: if everything is ok just go out
-    if (idsArr.binary_search(ids, count))
-        return true;
-
-    //
-    // well... we have some SUS
-    //
-    char invalidIdsStr[1024];
-    memset(invalidIdsStr, 0, sizeof(invalidIdsStr));
-
-    // push id of each entity which hasn't a collider into the error msg
-    for (index i = 0; i < count; ++i)
-    {
-        if (!idsArr.binary_search(ids[i]))
-        {
-            char idStr[16];
-            itoa((int)ids[i], idStr, 10);
-            strcat(invalidIdsStr, idStr);
-            strcat(invalidIdsStr, " ");
-        }
-    }
-
-    LogErr(LOG, "these entities don't have a Bounding component (!!!): %s", invalidIdsStr);
-    return false;
-}
-
 
 } // namespace ECS

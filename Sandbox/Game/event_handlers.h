@@ -3,8 +3,6 @@
 #include <Core/Engine/engine.h>
 #include "event_mgr.h"
 
-namespace Game
-{
 
 void OnEnterTrigger  (Core::Engine* pEngine, const EventData* pData);
 void OnCollideTrigger(Core::Engine* pEngine, const EventData* pData);
@@ -44,5 +42,3 @@ void HandleHouseRadiation       (Core::Engine* pEngine, const EventData* pData);
 void OnEnterRadiationZone       (Core::Engine* pEngine, const EventData* pData);
 void OnCollideRadiationZone     (Core::Engine* pEngine, const EventData* pData);
 void OnLeaveRadiationZone       (Core::Engine* pEngine, const EventData* pData);
-
-} // namespace
