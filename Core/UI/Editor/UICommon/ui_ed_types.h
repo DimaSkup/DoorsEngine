@@ -41,6 +41,7 @@ enum eEnttComponentType
 
     WeaponComponent,            // weapon data
     TriggerComponent,
+    HierarchyComponent,
 
     // NOT IMPLEMENTED YET
     AIComponent,

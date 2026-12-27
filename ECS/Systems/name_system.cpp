@@ -192,6 +192,8 @@ EntityID NameSystem::GetIdByName(const char* name) const
     if (idx != 0)
         return comp.ids[idx];
 
+    Dump();
+
     LogErr(LOG, "no entity by name (%s)", name);
     return INVALID_ENTT_ID;
 }
@@ -275,6 +277,27 @@ bool NameSystem::IsUnique(const char* name) const
     }
 
     return true;
+}
+
+//-----------------------------------------------------
+// for debug
+//-----------------------------------------------------
+void NameSystem::Dump() const
+{
+    Name& comp = *pNameComponent_;
+
+    assert(comp.ids.size() == comp.names.size());
+
+    LogMsg("\n");
+    LogMsg(LOG, "DUMP all the entities names:");
+
+    for (int i = 0; const EntityID id : comp.ids)
+    {
+        LogMsg("\t[%u] %s", id, comp.names[i].name);
+        i++;
+    }
+
+    LogMsg("\n");
 }
 
 } // namespace

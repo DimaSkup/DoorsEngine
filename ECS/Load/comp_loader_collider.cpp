@@ -76,7 +76,10 @@ void ComponentLoaderCollider::Load(const char* filepath, EntityMgr* pEnttMgr)
                                                { extents.x, extents.y, extents.z} );
 
         pEnttMgr->AddColliderComponent(enttId, localSph, localBox, type);
+
+        pEnttMgr->AttachEnttsToQuadTree(&enttId, 1);
     }
+
 
     fclose(fp);
 }

@@ -26,6 +26,9 @@ public:
     NameSystem(Name* pNameComponent);
     ~NameSystem() {}
 
+    // for debug
+    void Dump() const;
+
     bool AddRecord(const EntityID id, const char* name);
 
     bool AddRecords(

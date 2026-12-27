@@ -94,6 +94,7 @@ EntityMgr::EntityMgr() :
 
         { WeaponComponent,              "Weapon component" },
         { TriggerComponent,             "Trigger component" },
+        { HierarchyComponent,           "Hierarchy component" },
 
         { AIComponent,                  "AI component" },
         { HealthComponent,              "Health component" },
@@ -992,6 +993,25 @@ void EntityMgr::AddTriggerComponent(
     SetHasComponent(id, TriggerComponent);
 }
 
+//---------------------------------------------------------
+// Desc:  add a HIERARCHY component to entity by id
+//---------------------------------------------------------
+void EntityMgr::AddHierarchyComponent(const EntityID parentId,
+                                      const EntityID childId,
+                                      const Vec3& relPos)
+{
+    if (!hierarchySys_.AddChild(parentId, childId))
+    {
+        LogErr(LOG, "can't add a HIERARCHY component (parent: [%u] '%s', child: [%u] '%s')",
+                    parentId, nameSys_.GetNameById(parentId),
+                    childId, nameSys_.GetNameById(childId));
+        return;
+    }
+    hierarchySys_.SetRelPos(childId, relPos);
+    SetHasComponent(parentId, HierarchyComponent);
+    SetHasComponent(childId, HierarchyComponent);
+}
+
 
 // ************************************************************************************
 //                               PRIVATE HELPERS
@@ -1002,7 +1022,7 @@ void EntityMgr::AddTriggerComponent(
 //---------------------------------------------------------
 bool EntityMgr::HasComponent(const EntityID id, ECS::eComponentType comp) const
 {
-    return GetComponents(id) & comp;
+    return GetComponents(id) & (1 << comp);
 }
 
 //---------------------------------------------------------
@@ -1104,7 +1124,7 @@ void EntityMgr::DumpEntts() const
         const EntityID id = ids_[i];
 
         printf("[%td]:  ", i);
-        printf("id: %-5d    ", (int)id);
+        printf("id: %-5u    ", id);
         printf("name: %s\n", nameSys_.GetNameById(id));
     }
     printf("\n");

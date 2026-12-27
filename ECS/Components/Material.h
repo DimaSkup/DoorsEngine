@@ -39,6 +39,16 @@ struct MaterialData
 //---------------------------------------------------------
 struct Material
 {
+    Material()
+    {
+        // setup default (invalid) material which has ID == 0 for invalid entity
+        const MaterialID materialsIds[1] = { INVALID_MAT_ID };
+        MaterialData matData(materialsIds, 1);
+
+        enttsIds.push_back(INVALID_ENTT_ID);
+        data.push_back(std::move(matData));
+    }
+
     cvector<EntityID>     enttsIds;
     cvector<MaterialData> data;
 };

@@ -56,9 +56,11 @@
     <ClInclude Include="Load\comp_loader_collider.h" />
     <ClInclude Include="Load\comp_loader_hierarchy.h" />
     <ClInclude Include="Load\comp_loader_light.h" />
+    <ClInclude Include="Load\comp_loader_material.h" />
     <ClInclude Include="Load\comp_loader_model.h" />
     <ClInclude Include="Load\comp_loader_particle_emitter.h" />
     <ClInclude Include="Load\comp_loader_player.h" />
+    <ClInclude Include="Load\comp_loader_rendered.h" />
     <ClInclude Include="Load\comp_loader_sprite.h" />
     <ClInclude Include="Load\comp_loader_weapon.h" />
     <ClInclude Include="QuadTree\quad_tree.h" />
@@ -90,6 +92,7 @@
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Create</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="Load\comp_loader_material.cpp" />
     <ClCompile Include="Entity\entity_mgr.cpp" />
     <ClCompile Include="Entity\entity_load.cpp" />
     <ClCompile Include="Load\comp_loader_camera.cpp" />
@@ -99,6 +102,7 @@
     <ClCompile Include="Load\comp_loader_model.cpp" />
     <ClCompile Include="Load\comp_loader_particle_emitter.cpp" />
     <ClCompile Include="Load\comp_loader_player.cpp" />
+    <ClCompile Include="Load\comp_loader_rendered.cpp" />
     <ClCompile Include="Load\comp_loader_sprite.cpp" />
     <ClCompile Include="Load\comp_loader_weapon.cpp" />
     <ClCompile Include="QuadTree\quad_tree.cpp" />

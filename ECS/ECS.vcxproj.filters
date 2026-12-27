@@ -180,6 +180,12 @@
     <ClInclude Include="Load\comp_loader_collider.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Load\comp_loader_rendered.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Load\comp_loader_material.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Common\pch.cpp">
@@ -276,6 +282,12 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Load\comp_loader_collider.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Load\comp_loader_rendered.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Load\comp_loader_material.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>

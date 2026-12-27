@@ -98,8 +98,7 @@ void ReadAndBindChildren(FILE* fp, EntityMgr* pEnttMgr, const EntityID parentId)
             LogFatal(LOG, "can't find an entt to be a child: %s", childName);
         }
 
-        pEnttMgr->hierarchySys_.AddChild(parentId, childId);
-        pEnttMgr->hierarchySys_.SetRelPos(childId, relPos);
+        pEnttMgr->AddHierarchyComponent(parentId, childId, relPos);
     }
 }
 

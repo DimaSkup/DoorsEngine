@@ -33,14 +33,6 @@ MaterialSystem::MaterialSystem(Material* pMaterialComponent, NameSystem* pNameSy
 {
     assert(pMaterialComponent);
     assert(pNameSys);
-
-    // setup default (invalid) material which has ID == 0 for invalid entity
-    const cvector<MaterialID> materialsIDs(1, INVALID_MAT_ID);
-    const bool                isMeshBasedMaterials = true;
-    MaterialData              matData(materialsIDs.data(), materialsIDs.size());
-
-    pMaterialComponent->enttsIds.push_back(INVALID_ENTT_ID);
-    pMaterialComponent->data.push_back(std::move(matData));
 }
 
 //---------------------------------------------------------
@@ -62,7 +54,7 @@ void MaterialSystem::AddRecord(
 
     if (comp.enttsIds.binary_search(enttId))
     {
-        LogErr(LOG, "there is already an entity by ID: %" PRIu32, enttId);
+        LogErr(LOG, "there is already an entity by ID: %u", enttId);
         return;
     }
 
@@ -91,7 +83,7 @@ void MaterialSystem::SetMaterial(
     // if input submesh id is invalid (is too big)
     if ((vsize)enttSubmeshId >= comp.data[idx].materialsIds.size())
     {
-        LogErr(LOG, "invalid mesh id: %d", (int)enttSubmeshId);
+        LogErr(LOG, ERR_INVALID_ID, enttSubmeshId);
         return;
     }
 
@@ -123,31 +115,33 @@ void MaterialSystem::GetDataByEnttsIds(
         outData[i++] = comp.data[idx];
 }
 
+
 // =================================================================================
 // Private helper methods
 // =================================================================================
+
+//---------------------------------------------------------
+// print an error message into console if there is no entity
+// by particular ID in the Material component
+//---------------------------------------------------------
 void MaterialSystem::CheckEnttsHaveMaterialComponent(
     const EntityID* ids,
     const index* idxs,              // expected idxs of entity IDs in the Material component
     const size numEntts) const
 {
-    // print an error message into console if there is no entity
-    // by particular ID in the Material component
+    assert(ids);
+    assert(idxs);
+    assert(numEntts > 0);
 
-    const Material& comp = *pMaterialComponent_;
+    const char* errMsg = "entt ([%u] name: %s) hasn't a Material component!";
 
     for (index i = 0; i < numEntts; ++i)
     {
-        // if we have not the same ID
-        if (comp.enttsIds[idxs[i]] != ids[i])
+        if (pMaterialComponent_->enttsIds[idxs[i]] != ids[i])
         {
-            LogErr(
-                LOG,
-                "entity (ID: %d; name: %s) doesn't have a material component!",
-                (int)ids[i],
-                pNameSystem_->GetNameById(ids[i]));
+            LogErr(LOG, errMsg, ids[i], pNameSystem_->GetNameById(ids[i]));
         }
     }
 }
 
-} // namespace ECS
+} // namespace

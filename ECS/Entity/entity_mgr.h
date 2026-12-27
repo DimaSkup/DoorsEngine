@@ -248,6 +248,10 @@ public:
         const eTriggerType type,
         const TriggerInitData& initData);
 
+    void AddHierarchyComponent(const EntityID parentId,
+                               const EntityID childId,
+                               const Vec3& relativePos);
+
     // =============================================================================
     // public API: QUERY
     // =============================================================================

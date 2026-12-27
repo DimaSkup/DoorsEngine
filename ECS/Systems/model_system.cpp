@@ -28,11 +28,6 @@ ModelSystem::ModelSystem(Model* pModelComponent) : pModelComponent_(pModelCompon
     assert(pModelComponent);
     assert(pModelComponent->enttsIds.empty());
     assert(pModelComponent->modelIds.empty());
-
-    // add a record for a "dummy/invalid" entity, so when we try to get
-    // data of wrong entity we return this exact data
-    pModelComponent->enttsIds.push_back(INVALID_ENTT_ID);
-    pModelComponent->modelIds.push_back(INVALID_MODEL_ID);
 }
 
 //---------------------------------------------------------

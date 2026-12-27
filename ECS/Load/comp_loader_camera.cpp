@@ -61,14 +61,9 @@ void ComponentLoaderCamera::Load(const char* filepath, EntityMgr* pEnttMgr)
     // read in declaration of each camera
     while (fgets(buf, sizeof(buf), fp))
     {
-        // skip comments
-        if (buf[0] == ';')
-            continue;
-
         // expect a beginning of the camera's declaration
         if (strncmp(buf, "camera", 6) != 0)
             continue;
-
         
         count = sscanf(buf, "camera %s", enttName);
         assert(count == 1);

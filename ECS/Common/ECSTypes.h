@@ -34,6 +34,7 @@ enum eComponentType
 
     WeaponComponent,
     TriggerComponent,
+    HierarchyComponent,
 
     // NOT IMPLEMENTED YET
     AIComponent,

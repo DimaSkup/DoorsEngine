@@ -74,6 +74,16 @@ bool CGame::Init(Core::Engine* pEngine)
     GameInitializer gameInit;
     GameInitPaths initPaths;
 
+
+#if 1
+    // init a quad tree
+    Rect3d worldBox = { 0,512, 1, 127, 0,512 };
+    const float maxWorldHeight = 160;
+    const int quadTreeDepth = 6;
+    worldBox.y1 = Max(worldBox.y1, maxWorldHeight);
+    pEnttMgr_->quadTree_.Init(worldBox, quadTreeDepth);
+#endif
+
     gameInit.ReadGameInitPaths(levelName, initPaths);
     gameInit.InitAssets(initPaths, pEngine_);
     gameInit.InitEntities(*pEnttMgr_, initPaths);

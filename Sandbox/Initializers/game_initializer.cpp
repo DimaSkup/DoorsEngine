@@ -185,13 +185,6 @@ void GameInitializer::InitTerrain(ECS::EntityMgr& mgr, const char* filepath)
 
     terrain.GetLodMgr().SetDistanceToLOD(2, 300);
 
-    // init a quad tree
-    Rect3d worldBox = terrain.GetAABB();
-    const float maxWorldHeight = 160;
-    const int quadTreeDepth = 6;
-    worldBox.y1 = Max(worldBox.y1, maxWorldHeight);
-    mgr.quadTree_.Init(worldBox, quadTreeDepth);
-
     SetConsoleColor(MAGENTA);
     LogMsg("Init of terrain took: %.3f ms", g_Timer.GetMillisecondsSince(start));
     SetConsoleColor(RESET);

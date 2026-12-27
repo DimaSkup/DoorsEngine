@@ -14,6 +14,7 @@
 \**********************************************************************************/
 #pragma once
 
+#include <consts.h>
 #include <log.h>
 #include "../Components/material.h"
 #include "../Systems/name_system.h"
@@ -63,10 +64,10 @@ inline index MaterialSystem::GetIdx(const EntityID id) const
     const Material& comp = *pMaterialComponent_;
     const index idx = comp.enttsIds.get_idx(id);
 
-    if (comp.enttsIds.is_valid_index(idx))
+    if (comp.enttsIds.is_valid_index(idx) && comp.enttsIds[idx] == id)
         return idx;
 
-    LogErr(LOG, "there is no entity by ID: %d", (int)id);
+    LogErr(LOG, ERR_INVALID_ID, id);
     return 0;
 }
 

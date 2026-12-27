@@ -49,7 +49,7 @@ void ComponentLoaderModel::Load(const char* filepath, EntityMgr* pEnttMgr)
             LogFatal(LOG, "can't bind a model to entity: no model by name '%s'", modelName);
 
         LogErr(LOG, "OPTIMIZE BINDING OF THE MODELS!!!");
-        pEnttMgr->modelSys_.AddRecords(&enttId, modelId, 1);
+        pEnttMgr->AddModelComponent(enttId, modelId);
     }
 
     fclose(fp);

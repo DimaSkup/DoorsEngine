@@ -23,6 +23,8 @@
 #include "../Load/comp_loader_hierarchy.h"
 #include "../Load/comp_loader_camera.h"
 #include "../Load/comp_loader_collider.h"
+#include "../Load/comp_loader_rendered.h"
+#include "../Load/comp_loader_material.h"
 
 #include <timer.h>
 #include <DirectXMath.h>
@@ -44,6 +46,8 @@ void LoadWeapons  (const char* filepath, EntityMgr* pEnttMgr);
 void LoadPlayer   (const char* filepath, EntityMgr* pEnttMgr);
 void LoadSprites  (const char* filepath, EntityMgr* pEnttMgr);
 void LoadHierarchy(const char* filepath, EntityMgr* pEnttMgr);
+void LoadRendered (const char* filepath, EntityMgr* pEnttMgr);
+void LoadMaterials(const char* filepath, EntityMgr* pEnttMgr);
 
 //---------------------------------------------------------
 // Desc:  load entities loading its data from files in directory 
@@ -86,6 +90,12 @@ void EntityLoader::Load(const char* dirPath, EntityMgr* pEnttMgr)
 
     snprintf(filepath, sizeof(filepath), "%s/components/hierarchy.cfg", dirPath);
     LoadHierarchy(filepath, pEnttMgr);
+
+    snprintf(filepath, sizeof(filepath), "%s/components/render.cfg", dirPath);
+    LoadRendered(filepath, pEnttMgr);
+
+    snprintf(filepath, sizeof(filepath), "%s/components/materials.cfg", dirPath);
+    LoadMaterials(filepath, pEnttMgr);
 }
 
 //---------------------------------------------------------
@@ -300,6 +310,38 @@ void LoadHierarchy(const char* filepath, EntityMgr* pEnttMgr)
     
     SetConsoleColor(MAGENTA);
     LogMsg("Loading of hierarchy took: %.3f ms", g_Timer.GetMillisecondsSince(start));
+    SetConsoleColor(RESET);
+}
+
+//---------------------------------------------------------
+// Desc:  load entities rendering data from a file,
+//        and bind the Rendered component to related entitites
+//---------------------------------------------------------
+void LoadRendered(const char* filepath, EntityMgr* pEnttMgr)
+{
+    const TimePoint start = g_Timer.GetTimePoint();
+
+    ComponentLoaderRendered loader;
+    loader.Load(filepath, pEnttMgr);
+
+    SetConsoleColor(MAGENTA);
+    LogMsg("Loading of rendered took: %.3f ms", g_Timer.GetMillisecondsSince(start));
+    SetConsoleColor(RESET);
+}
+
+//---------------------------------------------------------
+// Desc:  load entities materials data from a file,
+//        and bind the Material component to related entitites
+//---------------------------------------------------------
+void LoadMaterials(const char* filepath, EntityMgr* pEnttMgr)
+{
+    const TimePoint start = g_Timer.GetTimePoint();
+
+    ComponentLoaderMaterial loader;
+    loader.Load(filepath, pEnttMgr);
+
+    SetConsoleColor(MAGENTA);
+    LogMsg("Loading of materials (component) took: %.3f ms", g_Timer.GetMillisecondsSince(start));
     SetConsoleColor(RESET);
 }
 
