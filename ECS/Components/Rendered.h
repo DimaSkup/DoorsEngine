@@ -14,6 +14,11 @@ namespace ECS
 
 struct Rendered
 {
+    Rendered()
+    {
+        ids.reserve(128);
+    }
+
     cvector<EntityID> ids;                    // renderable entities (can be visible)
     cvector<EntityID> visibleEnttsIDs;        // currently visible entts (models) for this frame
     cvector<EntityID> visiblePointLightsIDs;  // currently visible point light sources

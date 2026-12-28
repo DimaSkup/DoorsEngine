@@ -33,7 +33,7 @@ public:
 
     //-----------------------------------------------------
 
-    void                      AddEmitter     (const EntityID id);
+    bool                      AddEmitter     (const EntityID id);
     void                      Update         (const float dt);
 
     ParticlesRenderData&      GetParticlesToRender();

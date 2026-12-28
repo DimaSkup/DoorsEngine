@@ -142,6 +142,7 @@ public:
     virtual Sphere GetEnttColliderLocalSphere(const EntityID id) const = 0;
     virtual Sphere GetEnttColliderWorldSphere(const EntityID id) const = 0;
 
+    virtual bool   SetEnttLocalCollider(const EntityID id, const Vec3 center, const Vec3 extents, const float radius) = 0;
 
     // =============================================================================
     // get light entity data by ID

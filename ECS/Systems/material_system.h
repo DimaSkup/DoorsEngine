@@ -28,7 +28,7 @@ public:
     MaterialSystem(Material* pMaterialComponent, NameSystem* pNameSys);
     ~MaterialSystem() {};
 
-    void AddRecord(
+    bool AddRecord(
         const EntityID enttID,
         const MaterialID* materialsIDs,
         const size numSubmeshes);
@@ -43,11 +43,6 @@ public:
     void GetDataByEnttsIds(const cvector<EntityID>& ids, cvector<MaterialData>& outData);
 
 private:
-    void CheckEnttsHaveMaterialComponent(
-        const EntityID* ids,
-        const index* idxs,
-        const size numEntts) const;
-
     index GetIdx(const EntityID id) const;
 
 private:
@@ -61,10 +56,10 @@ private:
 //---------------------------------------------------------
 inline index MaterialSystem::GetIdx(const EntityID id) const
 {
-    const Material& comp = *pMaterialComponent_;
-    const index idx = comp.enttsIds.get_idx(id);
+    const Material& m = *pMaterialComponent_;
+    const index idx = m.enttsIds.get_idx(id);
 
-    if (comp.enttsIds.is_valid_index(idx) && comp.enttsIds[idx] == id)
+    if (m.enttsIds.is_valid_index(idx) && m.enttsIds[idx] == id)
         return idx;
 
     LogErr(LOG, ERR_INVALID_ID, id);

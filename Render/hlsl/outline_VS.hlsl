@@ -38,7 +38,8 @@ VS_OUT VS(VS_IN vin)
     float3 normalW = normalize(mul(vin.normalL, (float3x3)gWorld));
     
     float4 posClip = mul(float4(posW, 1.0), gViewProj);
-    
+
+    // fix that bitch to have the same outline width
     float3 normalEndW = posW + normalW;
     float4 normalClip = normalize(mul(float4(normalEndW, 1.0), gViewProj));
     

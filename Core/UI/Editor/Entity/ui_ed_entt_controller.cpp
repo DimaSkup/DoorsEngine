@@ -326,6 +326,16 @@ void EnttEditorController::ExecCmd(const CmdBase* pCmd)
             controllerLight_.ExecCmd(pCmd, g_EditorState.selectedEnttId);
             break;
         }
+
+        // collider
+        case CHANGE_COLLIDER_LOCAL_CENTER:
+        case CHANGE_COLLIDER_LOCAL_BOX_EXTENTS:
+        case CHANGE_COLLIDER_LOCAL_SPHERE_RADIUS:
+        {
+            controllerCollider_.ExecCmd(pCmd, g_EditorState.selectedEnttId);
+            break;
+        }
+
         case CHANGE_PARTICLES_COLOR:
         case CHANGE_PARTICLES_EXTERNAL_FORCE:
         case CHANGE_PARTICLES_SPAWN_NUM_PER_SECOND:

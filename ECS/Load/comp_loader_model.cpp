@@ -27,13 +27,17 @@ void ComponentLoaderModel::Load(const char* filepath, EntityMgr* pEnttMgr)
     if (!fp)
         LogFatal(LOG, ERR_OPEN_FILE, filepath);
 
+    // skip comments section
+    do {
+        fgets(buf, sizeof(buf), fp);
+    } while (buf[0] == ';');
 
     // read in each binding of model to entity
     while (fgets(buf, sizeof(buf), fp))
     {
-        // skip a comment
-        if (buf[0] == ';')
-            continue;
+        // we've done here
+        if (buf[0] == '}')
+            break;
 
         count = sscanf(buf, "%s %s", enttName, modelName);
         assert(count == 2);
@@ -43,14 +47,15 @@ void ComponentLoaderModel::Load(const char* filepath, EntityMgr* pEnttMgr)
         const ModelID modelId = pEnttMgr->GetFacade()->GetModelIdByName(modelName);
 
         if (enttId == INVALID_ENTT_ID)
-            LogFatal(LOG, "can't bind a model to entity: no entt by name '%s'", enttName);
+            LogFatal(LOG, ERR_NO_ENTT_BY_NAME, enttName);
 
         if (modelId == INVALID_MODEL_ID)
-            LogFatal(LOG, "can't bind a model to entity: no model by name '%s'", modelName);
+            LogFatal(LOG, ERR_NO_RESOURCE_BY_NAME, modelName);
 
-        LogErr(LOG, "OPTIMIZE BINDING OF THE MODELS!!!");
         pEnttMgr->AddModelComponent(enttId, modelId);
     }
+
+    LogErr(LOG, "OPTIMIZE BINDING OF THE MODELS!!!");
 
     fclose(fp);
 }

@@ -16,6 +16,7 @@
 #include "../Common/pch.h"
 #include "entity_mgr.h"
 #include "entity_load.h"
+#include "entity_save.h"
 
 #pragma warning (disable : 4996)
 
@@ -37,6 +38,8 @@ int EntityMgr::lastEntityID_ = 1;
 static cvector<EntityID> s_Ids;
 static cvector<index>    s_Idxs;
 
+static const char ERR_ADD_COMPONENT[]         = "can't add '%s' component";
+static const char ERR_ADD_COMPONENT_TO_ENTT[] = "can't add '%s' component to entt: %u";
 
 //---------------------------------------------------------
 // default constructor
@@ -92,14 +95,14 @@ EntityMgr::EntityMgr() :
         { AnimationComponent,           "Animation" },
         { SpriteComponent,              "Sprite" },
 
-        { WeaponComponent,              "Weapon component" },
-        { TriggerComponent,             "Trigger component" },
-        { HierarchyComponent,           "Hierarchy component" },
+        { WeaponComponent,              "Weapon" },
+        { TriggerComponent,             "Trigger" },
+        { HierarchyComponent,           "Hierarchy" },
 
-        { AIComponent,                  "AI component" },
-        { HealthComponent,              "Health component" },
-        { DamageComponent,              "Damage component" },
-        { EnemyComponent,               "Enemy component" },
+        { AIComponent,                  "AI" },
+        { HealthComponent,              "Health" },
+        { DamageComponent,              "Damage" },
+        { EnemyComponent,               "Enemy" },
     };
 
     if (componentNames_.size() != NUM_COMPONENTS)
@@ -134,6 +137,9 @@ void EntityMgr::LoadEntts(const char* levelDir)
 
     EntityLoader loader;
     loader.Load(levelDir, this);
+
+    EntitySaver saver;
+    saver.Save("data/levels/save_test/", this);
 }
 
 //---------------------------------------------------------
@@ -141,31 +147,7 @@ void EntityMgr::LoadEntts(const char* levelDir)
 void SaveEntts(const char* levelDir);
 
 
-
-//---------------------------------------------------------
-// Desc:  join all the input ids into a single str and separate it with glue
-//---------------------------------------------------------
-std::string GetEnttsIDsAsString(
-    const EntityID* ids,
-    const size numEntts,
-    const std::string& glue = ", ")
-{
-    std::stringstream ss;
-
-    for (index i = 0; i < numEntts; ++i)
-        ss << ids[i] << glue;
-
-    return ss.str();
-}
-
-//---------------------------------------------------------
-// Desc:   return a string: "prefix + arr_of_ids"
-//---------------------------------------------------------
-inline std::string GetErrMsg(const std::string& prefix, const EntityID* ids, const size numEntts)
-{
-    return prefix + GetEnttsIDsAsString(ids, numEntts);
-}
-
+#if 0
 ///////////////////////////////////////////////////////////
 
 std::string GetErrMsgFailedAddComponent(const char* componentName, const EntityID id)
@@ -190,6 +172,7 @@ std::string GetErrMsgNoEntt(const EntityID id)
 {
     return "no entity by Id: " + std::to_string(id);
 }
+#endif
 
 // ************************************************************************************
 //                     PUBLIC CREATION/DESTROYMENT API
@@ -545,8 +528,8 @@ void EntityMgr::AddNameComponent(
 {
     if (!nameSys_.AddRecords(ids, names, numEntts))
     {
-        std::string errMsg = GetErrMsg("can't add a NAME component to entts: ", ids, numEntts);
-        LogErr(LOG, errMsg.c_str());
+        LogErr(LOG, ERR_ADD_COMPONENT, GetComponentName(NameComponent));
+        return;
     }
 
     SetHasComponent(ids, numEntts, NameComponent);
@@ -592,16 +575,17 @@ void EntityMgr::AddTransformComponent(
     const DirectX::XMVECTOR* rotQuats,
     const float* scales)
 {
-    try
+    assert(ids);
+    assert(numEntts > 0);
+    assert(ids_.binary_search(ids, numEntts));
+
+    if (!transformSys_.AddRecords(ids, positions, rotQuats, scales, numEntts))
     {
-        transformSys_.AddRecords(ids, positions, rotQuats, scales, numEntts);
-        SetHasComponent(ids, numEntts, TransformComponent);
+        LogErr(LOG, ERR_ADD_COMPONENT, GetComponentName(TransformComponent));
+        return;
     }
-    catch (EngineException& e)
-    {
-        LogErr(LOG, e.what());
-        LogErr(LOG, "can't add TRANSFORM component to entts: %s", GetEnttsIDsAsString(ids, numEntts).c_str());
-    }
+
+    SetHasComponent(ids, numEntts, TransformComponent);
 }
 
 //---------------------------------------------------------
@@ -623,20 +607,21 @@ void EntityMgr::AddMoveComponent(
 void EntityMgr::AddMoveComponent(
     const EntityID* ids,
     const DirectX::XMFLOAT3* translations,
-    const DirectX::XMVECTOR* rotationQuats,
+    const DirectX::XMVECTOR* rotQuats,
     const float* uniformScaleFactors,
     const size numEntts)
 {
-    try
+    assert(ids);
+    assert(numEntts > 0);
+    assert(ids_.binary_search(ids, numEntts));
+
+    if (!moveSys_.AddRecords(ids, translations, rotQuats, uniformScaleFactors, numEntts))
     {
-        moveSys_.AddRecords(ids, translations, rotationQuats, uniformScaleFactors, numEntts);
-        SetHasComponent(ids, numEntts, MoveComponent);
+        LogErr(LOG, ERR_ADD_COMPONENT, GetComponentName(MoveComponent));
+        return;
     }
-    catch (EngineException& e)
-    {
-        LogErr(LOG, e.what());
-        LogErr(LOG, "can't add MOVE component to entts: %s", GetEnttsIDsAsString(ids, numEntts).c_str());
-    }
+
+    SetHasComponent(ids, numEntts, MoveComponent);
 }
 
 //---------------------------------------------------------
@@ -654,20 +639,21 @@ void EntityMgr::AddModelComponent(
 //         here we relate the same model to each input entt
 //---------------------------------------------------------
 void EntityMgr::AddModelComponent(
-    const EntityID* enttsIDs,
+    const EntityID* enttsIds,
     const ModelID modelID,
     const size numEntts)
 {
-    try
+    assert(enttsIds);
+    assert(numEntts);
+    assert(ids_.binary_search(enttsIds, numEntts));
+
+    if (!modelSys_.AddRecords(enttsIds, modelID, numEntts))
     {
-        modelSys_.AddRecords(enttsIDs, modelID, numEntts);
-        SetHasComponent(enttsIDs, numEntts, ModelComponent);
+        LogErr(LOG, ERR_ADD_COMPONENT, GetComponentName(ModelComponent));
+        return;
     }
-    catch (EngineException& e)
-    {
-        LogErr(LOG, e.what());
-        LogErr(LOG, "can't add MODEL component to entts: %s; \nmodel ID: %" PRIu32, GetEnttsIDsAsString(enttsIDs, numEntts).c_str(), modelID);
-    }
+
+    SetHasComponent(enttsIds, numEntts, ModelComponent);
 }
 
 //---------------------------------------------------------
@@ -684,16 +670,17 @@ void EntityMgr::AddRenderingComponent(const EntityID id)
 //---------------------------------------------------------
 void EntityMgr::AddRenderingComponent(const EntityID* ids, const size numEntts)
 {
-    try
+    assert(ids);
+    assert(numEntts > 0);
+    assert(ids_.binary_search(ids, numEntts));
+
+    if (!renderSys_.AddRecords(ids, numEntts))
     {
-        renderSys_.AddRecords(ids, numEntts);
-        SetHasComponent(ids, numEntts, RenderedComponent);
+        LogErr(LOG, ERR_ADD_COMPONENT, GetComponentName(RenderedComponent));
+        return;
     }
-    catch (EngineException& e)
-    {
-        LogErr(LOG, e.what());
-        LogErr(LOG, "can't add RENDERING component to entts: %s", GetEnttsIDsAsString(ids, numEntts).c_str());
-    }
+
+    SetHasComponent(ids, numEntts, RenderedComponent);
 }
 
 //---------------------------------------------------------
@@ -718,7 +705,7 @@ void EntityMgr::AddMaterialComponent(
     const MaterialID matId)
 {
     assert(enttsIds);
-    assert(numEntts);
+    assert(numEntts > 0);
     assert(matId > 0);
 
     for (index i = 0; i < numEntts; ++i)
@@ -738,24 +725,15 @@ void EntityMgr::AddMaterialComponent(
     const MaterialID* materialsIds,
     const size numMeshes)
 {
-    try
-    {
-        if (!HasEntt(enttId))
-        {
-            LogErr(LOG, "no entity by ID: %" PRIu32, enttId);
-            return;
-        }
-        
-        materialSys_.AddRecord(enttId, materialsIds, numMeshes);
-        SetHasComponent(enttId, MaterialComponent);
-    }
-    catch (EngineException& e)
-    {
-        const char* enttName = nameSys_.GetNameById(enttId);
+    assert(HasEntt(enttId));
 
-        LogErr(LOG, e.what());
-        LogErr(LOG, "can't add Material component to entt (id: %d; name: %s)", (int)enttId, enttName);
+    if (!materialSys_.AddRecord(enttId, materialsIds, numMeshes))
+    {
+        LogErr(LOG, ERR_ADD_COMPONENT, GetComponentName(MaterialComponent));
+        return;
     }
+
+    SetHasComponent(enttId, MaterialComponent);
 }
 
 //---------------------------------------------------------
@@ -763,19 +741,44 @@ void EntityMgr::AddMaterialComponent(
 //---------------------------------------------------------
 void EntityMgr::AddLightComponent(const EntityID id, const DirLight& initData)
 {
-    lightSys_.AddDirLight(id, initData);
+    assert(HasEntt(id));
+
+    if (!lightSys_.AddDirLight(id, initData))
+    {
+        LogErr(LOG, ERR_ADD_COMPONENT, GetComponentName(LightComponent));
+        return;
+    }
+
     SetHasComponent(id, LightComponent);
 }
+
+//---------------------------------------------------------
 
 void EntityMgr::AddLightComponent(const EntityID id, const PointLight& initData)
 {
-    lightSys_.AddPointLight(id, initData);
+    assert(HasEntt(id));
+
+    if (!lightSys_.AddPointLight(id, initData))
+    {
+        LogErr(LOG, ERR_ADD_COMPONENT, GetComponentName(LightComponent));
+        return;
+    }
+
     SetHasComponent(id, LightComponent);
 }
 
+//---------------------------------------------------------
+
 void EntityMgr::AddLightComponent(const EntityID id, const SpotLight& initData)
 {
-    lightSys_.AddSpotLight(id, initData);
+    assert(HasEntt(id));
+
+    if (!lightSys_.AddSpotLight(id, initData))
+    {
+        LogErr(LOG, ERR_ADD_COMPONENT, GetComponentName(LightComponent));
+        return;
+    }
+
     SetHasComponent(id, LightComponent);
 }
 
@@ -788,10 +791,12 @@ void EntityMgr::AddColliderComponent(
     const DirectX::BoundingBox& localBox,
     const eColliderType type)
 {
+    assert(HasEntt(id));
+
     // add a component in terms of arrays
     if (!colliderSys_.Add(&id, 1, &localSphere, &localBox, &type))
     {
-        LogErr(LOG, "can't add Collider component to entt: %" PRIu32, id);
+        LogErr(LOG, ERR_ADD_COMPONENT, GetComponentName(ColliderComponent));
         return;
     }
 
@@ -807,9 +812,13 @@ void EntityMgr::AddColliderComponent(
     const DirectX::BoundingBox* localBoxes,
     const eColliderType* types)
 {
+    assert(ids);
+    assert(numEntts);
+    assert(ids_.binary_search(ids, numEntts));      // check that these entts exist
+
     if (!colliderSys_.Add(ids, numEntts, localSpheres, localBoxes, types))
     {
-        LogErr(LOG, "can't add Collider component");
+        LogErr(LOG, ERR_ADD_COMPONENT, GetComponentName(ColliderComponent));
         return;
     }
 
@@ -821,16 +830,15 @@ void EntityMgr::AddColliderComponent(
 //---------------------------------------------------------
 void EntityMgr::AddCameraComponent(const EntityID id, const CameraData& data)
 {
-    try
+    assert(HasEntt(id));
+
+    if (!cameraSys_.AddRecord(id, data))
     {
-        cameraSys_.AddRecord(id, data);
-        SetHasComponent(id, CameraComponent);
+        LogErr(LOG, ERR_ADD_COMPONENT, GetComponentName(CameraComponent));
+        return;
     }
-    catch (EngineException& e)
-    {
-        LogErr(LOG, "can't add CAMERA component to entt: %" PRIu32, id);
-        LogErr(LOG, e.what());
-    }
+        
+    SetHasComponent(id, CameraComponent);
 }
 
 //---------------------------------------------------------
@@ -838,22 +846,11 @@ void EntityMgr::AddCameraComponent(const EntityID id, const CameraData& data)
 //---------------------------------------------------------
 void EntityMgr::AddPlayerComponent(const EntityID id)
 {
-    if (!HasEntt(id))
-    {
-        LogErr(LOG, GetErrMsgFailedAddComponent("player", id).c_str());
-        return;
-    }
+    assert(HasEntt(id));
+    assert(playerSys_.GetPlayerID() == INVALID_ENTT_ID);
 
-    try
-    {
-        playerSys_.SetPlayer(id);
-        SetHasComponent(id, PlayerComponent);
-    }
-    catch (EngineException& e)
-    {
-        LogErr(LOG, "can't add a PLAYER component to entt: %" PRIu32, id);
-        LogErr(LOG, e.what());
-    }
+    playerSys_.SetPlayer(id);
+    SetHasComponent(id, PlayerComponent);
 }
 
 //---------------------------------------------------------
@@ -862,13 +859,14 @@ void EntityMgr::AddPlayerComponent(const EntityID id)
 //---------------------------------------------------------
 void EntityMgr::AddParticleEmitterComponent(const EntityID id)
 {
-    if (!HasEntt(id))
+    assert(HasEntt(id));
+
+    if (!particleSys_.AddEmitter(id))
     {
-        LogErr(LOG, GetErrMsgFailedAddComponent("PARTICLE EMITTER", id).c_str());
+        LogErr(LOG, ERR_ADD_COMPONENT, GetComponentName(ParticlesComponent));
         return;
     }
 
-    particleSys_.AddEmitter(id);
     SetHasComponent(id, ParticlesComponent);
 }
 
@@ -877,13 +875,14 @@ void EntityMgr::AddParticleEmitterComponent(const EntityID id)
 //---------------------------------------------------------
 void EntityMgr::AddInventoryComponent(const EntityID id)
 {
-    if (!HasEntt(id))
+    assert(HasEntt(id));
+
+    if (!inventorySys_.AddInventory(id))
     {
-        LogErr(LOG, GetErrMsgFailedAddComponent("INVENTORY", id).c_str());
+        LogErr(LOG, ERR_ADD_COMPONENT, GetComponentName(InventoryComponent));
         return;
     }
 
-    inventorySys_.AddInventory(id);
     SetHasComponent(id, InventoryComponent);
 }
 
@@ -896,15 +895,11 @@ void EntityMgr::AddAnimationComponent(
     const AnimationID animId,
     const float animEndTime)
 {
-    if (!HasEntt(enttId))
-    {
-        LogErr(LOG, GetErrMsgFailedAddComponent("ANIMATION", enttId).c_str());
-        return;
-    }
+    assert(HasEntt(enttId));
 
     if (!animationSys_.AddRecord(enttId, skeletonId, animId, animEndTime))
     {
-        LogErr(LOG, "can't add a skeleton and animation for entt: %" PRIu32, enttId);
+        LogErr(LOG, ERR_ADD_COMPONENT, GetComponentName(AnimationComponent));
         return;
     }
 
@@ -930,15 +925,11 @@ void EntityMgr::AddSpriteComponent(
     const uint16 width,
     const uint16 height)
 {
-    if (!HasEntt(enttId))
-    {
-        LogErr(LOG, GetErrMsgFailedAddComponent("SPRITE", enttId).c_str());
-        return;
-    }
+    assert(HasEntt(enttId));
 
     if (!spriteSys_.Add(enttId, texId, translucency, leftPos, topPos, width, height))
     {
-        LogErr(LOG, "can't add a 2D sprite component for entt: %" PRIu32, enttId);
+        LogErr(LOG, ERR_ADD_COMPONENT, GetComponentName(SpriteComponent));
         return;
     }
 
@@ -952,15 +943,11 @@ void EntityMgr::AddSpriteComponent(
 //---------------------------------------------------------
 void EntityMgr::AddWeaponComponent(const EntityID id, const Weapon& wpnData)
 {
-    if (!HasEntt(id) && id != INVALID_ENTT_ID)
-    {
-        LogErr(LOG, GetErrMsgFailedAddComponent("WEAPON", id).c_str());
-        return;
-    }
+    assert(HasEntt(id));
 
     if (!weaponSys_.AddRecord(id, wpnData))
     {
-        LogErr(LOG, "can't add a WEAPON component for entt: %" PRIu32, id);
+        LogErr(LOG, ERR_ADD_COMPONENT, GetComponentName(WeaponComponent));
         return;
     }
 
@@ -978,15 +965,11 @@ void EntityMgr::AddTriggerComponent(
     const eTriggerType type,
     const TriggerInitData& initData)
 {
-    if (!HasEntt(id) && id != INVALID_ENTT_ID)
-    {
-        LogErr(LOG, GetErrMsgFailedAddComponent("TRIGGER", id).c_str());
-        return;
-    }
+    assert(HasEntt(id));
 
     if (!triggerSys_.AddRecord(id, type, initData))
     {
-        LogErr(LOG, "can't add a TRIGGER component for entt: %" PRIu32, id);
+        LogErr(LOG, ERR_ADD_COMPONENT, GetComponentName(TriggerComponent));
         return;
     }
 
@@ -1000,13 +983,15 @@ void EntityMgr::AddHierarchyComponent(const EntityID parentId,
                                       const EntityID childId,
                                       const Vec3& relPos)
 {
+    assert(HasEntt(parentId));
+    assert(HasEntt(childId));
+
     if (!hierarchySys_.AddChild(parentId, childId))
     {
-        LogErr(LOG, "can't add a HIERARCHY component (parent: [%u] '%s', child: [%u] '%s')",
-                    parentId, nameSys_.GetNameById(parentId),
-                    childId, nameSys_.GetNameById(childId));
+        LogErr(LOG, ERR_ADD_COMPONENT, GetComponentName(HierarchyComponent));
         return;
     }
+
     hierarchySys_.SetRelPos(childId, relPos);
     SetHasComponent(parentId, HierarchyComponent);
     SetHasComponent(childId, HierarchyComponent);
@@ -1038,9 +1023,11 @@ bool EntityMgr::GetComponents(
 
     outNumComponents = 0;
     const index idx = GetEnttIdx(id);
-
-    if (idx == 0 || ids_[idx] != id)
+    if (idx == 0)
+    {
+        LogErr(LOG, ERR_INVALID_ID, id);
         return false;
+    }
 
     const u32Flags flags = componentFlags_[idx];
 
@@ -1062,23 +1049,25 @@ void EntityMgr::DumpEntt(const EntityID id, const eComponentType comp) const
     // check input args
     if (!HasEntt(id))
     {
-        LogErr(LOG, "no entity by id: %d", id);
+        LogErr(LOG, ERR_INVALID_ID, id);
         return;
     }
+
     if (comp < 0 || comp >= NUM_COMPONENTS)
     {
-        LogErr(LOG, "no component by code: %d", (int)comp);
+        LogErr(LOG, "invalid component: %d", (int)comp);
         return;
     }
-    if (!HasComponent(id, comp))
-    {
-        LogErr(LOG, "no component (%d) of entt by id: %d", (int)comp, id);
-        return;
-    }
-
 
     const char* enttName = nameSys_.GetNameById(id);
-    const char* compName = componentNames_.at(comp).c_str();
+    const char* compName = GetComponentName(comp);
+
+    if (!HasComponent(id, comp))
+    {
+        LogErr(LOG, "entity '%s' has no '%s' component", enttName, compName);
+        return;
+    }
+
     SetConsoleColor(CYAN);
     LogMsg("\nDUMP entt's (id: %d, name: %s) component (%s)", (int)id, enttName, compName);
 

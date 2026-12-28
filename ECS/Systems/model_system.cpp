@@ -14,6 +14,7 @@
 \**********************************************************************************/
 #include "../Common/pch.h"
 #include "model_system.h"
+#include <map>
 
 namespace ECS
 {
@@ -34,7 +35,7 @@ ModelSystem::ModelSystem(Model* pModelComponent) : pModelComponent_(pModelCompon
 // Desc:   make relations one to one: 'entity_id' => 'model_id'
 //         NOTE: enttsIds are supposed to be SORTED!
 //---------------------------------------------------------
-void ModelSystem::AddRecords(
+bool ModelSystem::AddRecords(
     const EntityID* enttsIds,
     const ModelID modelID,
     const size numEntts)
@@ -55,6 +56,8 @@ void ModelSystem::AddRecords(
     // insert of model ID
     for (index i = 0; i < numEntts; ++i)
         comp.modelIds.insert_before(s_Idxs[i] + i, modelID);
+
+    return true;
 }
 
 ///////////////////////////////////////////////////////////

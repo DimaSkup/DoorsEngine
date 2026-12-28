@@ -42,17 +42,21 @@ ParticleSystem::ParticleSystem(
 // Desc:    add a new emitter
 // Args:    - id:   an identifier of the entity which owns this emitter
 //---------------------------------------------------------
-void ParticleSystem::AddEmitter(const EntityID id)
+bool ParticleSystem::AddEmitter(const EntityID id)
 {
-    if (id == INVALID_ENTT_ID)
+    ParticleEmitter& e = *pParticleComponent_;
+
+    if (e.ids.binary_search(id))
     {
-        LogErr(LOG, "invalid ID (%d)", id);
-        return;
+        LogErr(LOG, ERR_RECORD_ALREADY_EXIST, id);
+        return false;
     }
 
     // push a new emitter and set related entity ID
-    pParticleComponent_->ids.push_back(id);
-    pParticleComponent_->data.push_back(EmitterData());
+    e.ids.push_back(id);
+    e.data.push_back(EmitterData());
+
+    return true;
 }
 
 //---------------------------------------------------------

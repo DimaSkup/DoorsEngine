@@ -15,6 +15,8 @@
     Created:  27.05.2026  by DimaSkup
 \**********************************************************************************/
 #include <CoreCommon/pch.h>
+#include <UICommon/ui_ed_cmd.h>
+#include <UICommon/ui_ieditor_controller.h>
 #include "ui_ed_entt_collider_view.h"
 #include "../Model/ui_ed_entt_collider_data.h"
 #include <imgui.h>
@@ -33,9 +35,36 @@ void EnttColliderView::Render(
     assert(pController);
     assert(pData);
 
-    const Rect3d& lb = pData->localBox;
-    ImGui::Text("Local box min P: %.2f, %.2f, %.2f", lb.x0, lb.y0, lb.z0);
-    ImGui::Text("Local box max P: %.2f, %.2f, %.2f", lb.x1, lb.y1, lb.z1);
+    Vec3 center = pData->localBox.MidPoint();
+    Vec3 extents = pData->localBox.Extents();
+    float radius = pData->localSphere.radius;
+
+    ImGui::Text("Local center");
+    ImGui::SameLine();
+    if (ImGui::DragFloat3("##center", &center.x, 0.01f))
+    {
+        CmdChangeVec3 cmd(CHANGE_COLLIDER_LOCAL_CENTER, center);
+        pController->ExecCmd(&cmd);
+    }
+
+    ImGui::Text("Local extents");
+    ImGui::SameLine();
+    if (ImGui::DragFloat3("##extents", &extents.x, 0.01f))
+    {
+        CmdChangeVec3 cmd(CHANGE_COLLIDER_LOCAL_BOX_EXTENTS, extents);
+        pController->ExecCmd(&cmd);
+    }
+
+    ImGui::Text("Local radius");
+    ImGui::SameLine();
+    if (ImGui::DragFloat("##radius", &radius, 0.01f))
+    {
+        if (radius > 0)
+        {
+            CmdChangeFloat cmd(CHANGE_COLLIDER_LOCAL_SPHERE_RADIUS, radius);
+            pController->ExecCmd(&cmd);
+        }
+    }
 
     const Rect3d& wb = pData->worldBox;
     ImGui::Text("World box min P: %.2f, %.2f, %.2f", wb.x0, wb.y0, wb.z0);

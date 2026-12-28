@@ -162,11 +162,11 @@ void EditorPanels::RenderEntitiesListWnd()
     if (ImGui::Begin("Entities List", &showWndEnttsList))
     {
         const cvector<EntityID>& enttsIds = *g_pFacade->GetAllEnttsIDs();
-        const size            numAllEntts = enttsIds.size();
         const EntityID     selectedEnttId = g_EditorState.selectedEnttId;
 
         // render selectable menu with pairs [entt_id => entt_name]
-        for (index i = 0; i < numAllEntts; ++i)
+        // (start from 1 to skip "invalid" entity by index 0)
+        for (index i = 1; i < enttsIds.size(); ++i)
         {
             const EntityID    id = enttsIds[i];
             const char*     name = g_pFacade->GetEnttNameById(id);

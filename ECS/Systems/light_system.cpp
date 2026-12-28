@@ -14,10 +14,9 @@
 \**********************************************************************************/
 #include "../Common/pch.h"
 #include "light_system.h"
-
 #pragma warning (disable : 4996)
-using namespace DirectX;
 
+using namespace DirectX;
 
 namespace ECS
 {
@@ -27,7 +26,6 @@ namespace ECS
 //---------------------------------------------------------
 static cvector<EntityID> s_Ids;
 static cvector<index>    s_Idxs;
-
 
 //---------------------------------------------------------
 // Desc:  light system constructo/destructor
@@ -47,14 +45,6 @@ LightSystem::~LightSystem()
 // =================================================================================
 // private API: common helpers
 // =================================================================================
-const char* GenerateMsgNoEntity(const EntityID id, const char* lightTypename)
-{
-    assert(lightTypename && lightTypename[0] != '\0');
-    sprintf(g_String, "no %s light entity by ID: %" PRIu32, lightTypename, id);
-    return g_String;
-}
-
-//---------------------------------------------------------
 
 const char* GenMsgUnknownProperty(
     const EntityID id,
@@ -84,12 +74,12 @@ inline XMFLOAT4 GetLightPropInvalidData()
 // Args:   - id:        entity identifier
 //         - initData:  initial params for directed light source
 //---------------------------------------------------------
-void LightSystem::AddDirLight(const EntityID id, const DirLight& initData)
+bool LightSystem::AddDirLight(const EntityID id, const DirLight& initData)
 {
-    if (id == INVALID_ENTT_ID)
+    if (IsLightSource(id))
     {
-        LogErr(LOG, "input entity ID == 0");
-        return;
+        LogErr(LOG, ERR_RECORD_ALREADY_EXIST, id);
+        return false;
     }
 
     Light& comp = *pLightComp_;
@@ -106,6 +96,8 @@ void LightSystem::AddDirLight(const EntityID id, const DirLight& initData)
     idx = lights.ids.get_insert_idx(id);
     lights.ids.insert_before(idx, id);
     lights.data.insert_before(idx, initData);
+
+    return true;
 }
 
 //---------------------------------------------------------
@@ -113,12 +105,12 @@ void LightSystem::AddDirLight(const EntityID id, const DirLight& initData)
 // Args:   - id:        entity identifier
 //         - initData:  initial params for point light source
 //---------------------------------------------------------
-void LightSystem::AddPointLight(const EntityID id, const PointLight& initData)
+bool LightSystem::AddPointLight(const EntityID id, const PointLight& initData)
 {
-    if (id == INVALID_ENTT_ID)
+    if (IsLightSource(id))
     {
-        LogErr(LOG, "input entity ID == 0");
-        return;
+        LogErr(LOG, ERR_RECORD_ALREADY_EXIST, id);
+        return false;
     }
 
     Light& comp = *pLightComp_;
@@ -135,6 +127,8 @@ void LightSystem::AddPointLight(const EntityID id, const PointLight& initData)
     idx = lights.ids.get_insert_idx(id);
     lights.ids.insert_before(idx, id);
     lights.data.insert_before(idx, initData);
+
+    return true;
 }
 
 //---------------------------------------------------------
@@ -142,12 +136,12 @@ void LightSystem::AddPointLight(const EntityID id, const PointLight& initData)
 // Args:   - id:        entity identifier
 //         - initData:  initial params for spotlight source
 //---------------------------------------------------------
-void LightSystem::AddSpotLight(const EntityID id, const SpotLight& initData)
+bool LightSystem::AddSpotLight(const EntityID id, const SpotLight& initData)
 {
-    if (id == INVALID_ENTT_ID)
+    if (IsLightSource(id))
     {
-        LogErr(LOG, "input entity ID == 0");
-        return;
+        LogErr(LOG, ERR_RECORD_ALREADY_EXIST, id);
+        return false;
     }
 
     Light& comp = *pLightComp_;
@@ -164,6 +158,8 @@ void LightSystem::AddSpotLight(const EntityID id, const SpotLight& initData)
     idx = lights.ids.get_insert_idx(id);
     lights.ids.insert_before(idx, id);
     lights.data.insert_before(idx, initData);
+
+    return true;
 }
 
 // =================================================================================
@@ -177,11 +173,9 @@ void LightSystem::AddSpotLight(const EntityID id, const SpotLight& initData)
 bool LightSystem::GetDirectedLightData(EntityID id, ECS::DirLight& outData) const
 {
     const index idx = GetDirLightIdx(id);
-
-    // if we didn't find any entt by input Id
     if (idx == -1)
     {
-        LogErr(LOG, GenerateMsgNoEntity(id, "directed"));
+        LogErr(LOG, ERR_INVALID_ID, id);
         return false;
     }
 
@@ -197,11 +191,9 @@ bool LightSystem::SetDirLightProp(
     const XMFLOAT4& value)
 {
     const index idx = GetDirLightIdx(id);
-
-    // if there is no entity by such ID we cannot update any data so return false
     if (idx == -1)
     {
-        LogErr(LOG, GenerateMsgNoEntity(id, "directed"));
+        LogErr(LOG, ERR_INVALID_ID, id);
         return false;
     }
 
@@ -232,11 +224,9 @@ bool LightSystem::SetDirLightProp(
     const XMFLOAT3& val)
 {
     const index idx = GetDirLightIdx(id);
-
-    // if there is no entity by such ID we cannot update any data so return false
     if (idx == -1)
     {
-        LogErr(LOG, GenerateMsgNoEntity(id, "directed"));
+        LogErr(LOG, ERR_INVALID_ID, id);
         return false;
     }
 
@@ -257,15 +247,13 @@ bool LightSystem::SetDirLightProp(
 XMFLOAT4 LightSystem::GetDirLightProp(const EntityID id, const LightProp prop) const
 {
     const index idx = GetDirLightIdx(id);
-
     if (idx == -1)
     {
-        // return invalid data since we didn't find any entity by input ID
-        LogErr(LOG, GenerateMsgNoEntity(id, "directed"));
+        LogErr(LOG, ERR_INVALID_ID, id);
         return GetLightPropInvalidData();
     }
 
-    DirLight& L = GetDirLights().data[idx];
+    const DirLight& L = GetDirLights().data[idx];
 
     switch (prop)
     {
@@ -292,7 +280,7 @@ XMFLOAT4 LightSystem::GetDirLightProp(const EntityID id, const LightProp prop) c
 // =================================================================================
 
 //---------------------------------------------------------
-// get point light data by the input array of entities IDs
+// get ACTIVE point light data by the input array of entities IDs
 //---------------------------------------------------------
 void LightSystem::GetPointLightsData(
     const EntityID* ids,
@@ -395,10 +383,9 @@ void LightSystem::GetSpotLightsData(
 bool LightSystem::GetPointLightData(const EntityID id, ECS::PointLight& outData) const
 {
     const index idx = GetPointLightIdx(id);
-
     if (idx == -1)
     {
-        LogErr(LOG, GenerateMsgNoEntity(id, "point"));
+        LogErr(LOG, ERR_INVALID_ID, id);
         return false;
     }
 
@@ -412,10 +399,9 @@ bool LightSystem::GetPointLightData(const EntityID id, ECS::PointLight& outData)
 XMFLOAT4 LightSystem::GetPointLightProp(const EntityID id, const LightProp propType) const
 {
     const index idx = GetPointLightIdx(id);
-    
     if (idx == -1)
     {
-        LogErr(LOG, GenerateMsgNoEntity(id, "point"));
+        LogErr(LOG, ERR_INVALID_ID, id);
         return GetLightPropInvalidData();
     }
 
@@ -452,10 +438,9 @@ bool LightSystem::SetPointLightProp(
     const XMFLOAT4& value)
 {
     const index idx = GetPointLightIdx(id);
-
     if (idx == -1)
     {
-        LogErr(LOG, GenerateMsgNoEntity(id, "point"));
+        LogErr(LOG, ERR_INVALID_ID, id);
         return false;
     }
         
@@ -498,10 +483,9 @@ bool LightSystem::SetPointLightProp(
     const float value)
 {
     const index idx = GetPointLightIdx(id);
-
     if (idx == -1)
     {
-        LogErr(LOG, GenerateMsgNoEntity(id, "point"));
+        LogErr(LOG, ERR_INVALID_ID, id);
         return false;
     }
 
@@ -528,10 +512,9 @@ bool LightSystem::SetPointLightProp(
 bool LightSystem::GetSpotLightData(const EntityID id, ECS::SpotLight& outData) const
 {
     const index idx = GetSpotLightIdx(id);
-
     if (idx == -1)
     {
-        LogErr(LOG, GenerateMsgNoEntity(id, "spot"));
+        LogErr(LOG, ERR_INVALID_ID, id);
         return false;
     }
 
@@ -545,10 +528,9 @@ bool LightSystem::GetSpotLightData(const EntityID id, ECS::SpotLight& outData) c
 XMFLOAT4 LightSystem::GetSpotLightProp(const EntityID id, const LightProp prop) const
 {
     const index idx = GetSpotLightIdx(id);
-
     if (idx == -1)
     {
-        LogErr(LOG, GenerateMsgNoEntity(id, "spot"));
+        LogErr(LOG, ERR_INVALID_ID, id);
         return GetLightPropInvalidData();
     }
 
@@ -601,10 +583,9 @@ bool LightSystem::SetSpotLightProp(
     const XMFLOAT4& val)
 {
     const index idx = GetSpotLightIdx(id);
-
     if (idx == -1)
     {
-        LogErr(LOG, GenerateMsgNoEntity(id, "spot"));
+        LogErr(LOG, ERR_INVALID_ID, id);
         return false;
     }
 
@@ -652,11 +633,9 @@ bool LightSystem::SetSpotLightProp(
     const float value)
 {
     const index idx = GetSpotLightIdx(id);
-    
-    // if there is no entity by such ID we cannot update any data so return false
     if (idx == -1)
     {
-        LogErr(LOG, GenerateMsgNoEntity(id, "spot"));
+        LogErr(LOG, ERR_INVALID_ID, id);
         return false;
     }
 
@@ -681,10 +660,9 @@ bool LightSystem::SetSpotLightProp(
 bool LightSystem::SetLightIsActive(const EntityID id, const bool onOff)
 {
     const index idx = GetIdxById(id);
-
     if (idx == -1)
     {
-        LogErr(LOG, GenerateMsgNoEntity(id, "directed/point/spot"));
+        LogErr(LOG, ERR_INVALID_ID, id);
         return false;
     }
 
@@ -698,10 +676,9 @@ bool LightSystem::SetLightIsActive(const EntityID id, const bool onOff)
 bool LightSystem::IsLightActive(const EntityID id) const
 {
     const index idx = GetIdxById(id);
-
     if (idx == -1)
     {
-        LogErr(LOG, GenerateMsgNoEntity(id, "directed/point/spot"));
+        LogErr(LOG, ERR_INVALID_ID, id);
         return false;
     }
 

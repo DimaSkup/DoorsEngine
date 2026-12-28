@@ -29,26 +29,20 @@ static cvector<index> s_Idxs;
 // Desc:  transform input vector using quaternion
 // Args:  - Q:         quaternion
 //        - invQ:      inversed quaternion
-//        - vec:  in/out vector to transform
+//        - v:         in/out vector to transform
 //---------------------------------------------------------
-inline void TransformVecWithQuat(
-    const XMVECTOR& Q,
-    const XMVECTOR& invQ,
-    XMVECTOR& vec)
+inline void TransformVecWithQuat(const XMVECTOR& Q, const XMVECTOR& invQ, XMVECTOR& v)
 {
     // rotated_vector = inv_quat * orig_vec * quat; 
-    vec = XMQuaternionMultiply(XMQuaternionMultiply(invQ, vec), Q);
+    v = XMQuaternionMultiply(XMQuaternionMultiply(invQ, v), Q);
 }
 
 //---------------------------------------------------------
 
-inline XMVECTOR TransformVecWithQuat(
-    const XMVECTOR& Q,
-    const XMVECTOR& invQ,
-    const XMVECTOR& vec)
+inline XMVECTOR TransformVecWithQuat(const XMVECTOR& Q, const XMVECTOR& invQ, const XMVECTOR& v)
 {
     // rotated_vector = inv_quat * orig_vec * quat; 
-    return XMQuaternionMultiply(XMQuaternionMultiply(invQ, vec), Q);
+    return XMQuaternionMultiply(XMQuaternionMultiply(invQ, v), Q);
 }
 
 //---------------------------------------------------------
@@ -111,14 +105,19 @@ void TransformSystem::Dump(const EntityID id) const
 //                          ADD / REMOVE
 //*****************************************************************************
 //*****************************************************************************
-void TransformSystem::AddRecords(
+
+//---------------------------------------------------------
+// Desc:  bind transformation for each input entity
+// Ret:   false - if we fucked up
+//---------------------------------------------------------
+bool TransformSystem::AddRecords(
     const EntityID* ids,
     const XMFLOAT3* positions,
     const XMVECTOR* rotQuats,
     const float* uniformScales,
     const size numElems)
 {
-    AddRecordsHelper(ids, positions, rotQuats, uniformScales, numElems);
+    return AddRecordsHelper(ids, positions, rotQuats, uniformScales, numElems);
 }
 
 //---------------------------------------------------------
@@ -145,7 +144,7 @@ void TransformSystem::GetTransform(
     const EntityID id,
     Vec3& pos,
     Vec4& rotQuat,
-    float& scale)
+    float& scale) const
 {
     const index idx = GetIdx(id);
     rotQuat = ToVec4(pTransform_->rotQuats[idx]);
@@ -183,7 +182,7 @@ XMVECTOR TransformSystem::GetPosXmVec(const EntityID id) const
 }
 
 //---------------------------------------------------------
-// get a direction/rotation quaternion of entity by ID
+// get a direction of entity by ID
 //---------------------------------------------------------
 Vec3 TransformSystem::GetDirVec3(const EntityID id) const
 {
@@ -209,9 +208,23 @@ XMFLOAT4 TransformSystem::GetDirFloat4(const EntityID id) const
     return dir;
 }
 
+//---------------------------------------------------------
+// return a rotation quaternion of entity by ID
+//---------------------------------------------------------
 const DirectX::XMVECTOR& TransformSystem::GetRotationQuat(const EntityID id) const
 {
     return pTransform_->rotQuats[GetIdx(id)];
+}
+
+Vec4 TransformSystem::GetRotQuatVec4(const EntityID id) const
+{
+    const DirectX::XMVECTOR& q = GetRotationQuat(id);
+    return Vec4{
+        DirectX::XMVectorGetX(q),
+        DirectX::XMVectorGetY(q),
+        DirectX::XMVectorGetZ(q),
+        DirectX::XMVectorGetW(q)
+    };
 }
 
 //---------------------------------------------------------
@@ -759,7 +772,6 @@ bool TransformSystem::AddRecordsHelper(
         return false;
     }
 
-
     comp.ids.get_insert_idxs(ids, numEntts, s_Idxs);
 
     // execute indices correction (so we will insert data into proper positions)
@@ -813,15 +825,14 @@ bool TransformSystem::AddRecordsHelper(
 //---------------------------------------------------------
 index TransformSystem::GetIdx(const EntityID id) const
 {
-    const index idx = pTransform_->ids.get_idx(id);
+    Transform& t = *pTransform_;
+    const index idx = t.ids.get_idx(id);
 
-    if (idx <= 0 || idx >= pTransform_->ids.size() || pTransform_->ids[idx] != id)
-    {
-        LogErr(LOG, "no data for entt by id: %" PRIu32, id);
-        return 0;
-    }
+    if (idx > 0 && idx < t.ids.size() && t.ids[idx] == id)
+        return id;
 
-    return idx;
+    LogErr(LOG, ERR_INVALID_ID, id);
+    return 0;       // index to "invalid" data
 }
 
 //---------------------------------------------------------
@@ -831,9 +842,9 @@ DirectX::XMVECTOR TransformSystem::GetDirByIdx(const index idx) const
 {
     assert(idx >= 0 && idx < pTransform_->rotQuats.size());
 
-    // apply rotation quaternion to the default direction
+    // apply rotation quaternion to the default direction (+Z-forward)
     const XMVECTOR& q = pTransform_->rotQuats[idx];
-    return TransformVecWithQuat(q, XMQuaternionConjugate(q), pTransform_->defaultDir);
+    return TransformVecWithQuat(q, XMQuaternionConjugate(q), { 0,0,1,0 });
 }
 
 

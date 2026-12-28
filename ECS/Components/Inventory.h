@@ -19,6 +19,12 @@ struct InventoryData
 
 struct Inventory
 {
+    Inventory()
+    {
+        ownersIds.push_back(INVALID_ENTT_ID);
+        inventories.push_back(InventoryData{});
+    }
+
     cvector<EntityID>      ownersIds;
     cvector<InventoryData> inventories;
 };

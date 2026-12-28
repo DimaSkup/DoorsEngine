@@ -54,6 +54,12 @@ enum eEditorCmdType
 	CHANGE_FOG_START,     // distance where for starts
 	CHANGE_FOG_RANGE,     // distance after which the objects are fully fogged
 
+    // collider
+    CHANGE_COLLIDER_TYPE,
+    CHANGE_COLLIDER_LOCAL_CENTER,
+    CHANGE_COLLIDER_LOCAL_BOX_EXTENTS,
+    CHANGE_COLLIDER_LOCAL_SPHERE_RADIUS,
+
     // particles
     CHANGE_PARTICLES_COLOR,
     CHANGE_PARTICLES_EXTERNAL_FORCE,

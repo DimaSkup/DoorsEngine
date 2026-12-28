@@ -144,6 +144,34 @@ void ColliderSystem::UpdateWorldBoundings(const EntityID* ids, const size count)
 }
 
 //---------------------------------------------------------
+// update a collider (in local space) for entity by ID
+//---------------------------------------------------------
+bool ColliderSystem::SetLocalCollider(const EntityID id,
+                                      const Vec3 center,
+                                      const Vec3 extents,
+                                      const float radius)
+{
+    assert(radius > 0);
+
+    const index idx = GetIdx(id);
+    if (idx == 0)
+    {
+        LogErr(LOG, ERR_INVALID_ID, id);
+        return false;
+    }
+
+    ColliderData& data = pColliderComponent_->data[idx];
+
+    data.localCenter  = center;
+    data.localExtents = extents;
+    data.radiusL      = radius;
+
+    UpdateWorldBoundings(id);
+
+    return true;
+}
+
+//---------------------------------------------------------
 // add colliders to multiple entities at once
 //---------------------------------------------------------
 bool ColliderSystem::Add(

@@ -34,6 +34,11 @@ public:
     void UpdateWorldBoundings(const EntityID id);
     void UpdateWorldBoundings(const EntityID* ids, const size count);
 
+    bool SetLocalCollider(const EntityID id,
+                          const Vec3 center,
+                          const Vec3 extents,
+                          const float radius);
+
     // add multiple records
     bool Add(
         const EntityID* ids,
@@ -95,7 +100,7 @@ inline index ColliderSystem::GetIdx(const EntityID id) const
     if (ids.is_valid_index(idx) && ids[idx] == id)
         return idx;
 
-    LogErr(LOG, "no collider by id: %d", (int)id);
+    LogErr(LOG, ERR_INVALID_ID, id);
     return 0;
 }
 

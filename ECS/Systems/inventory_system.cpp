@@ -18,25 +18,28 @@
 namespace ECS
 {
 
+static const char ERR_NO_INVENTORY[] = "entity (%u) has no inventory";
+
+//---------------------------------------------------------
+
 InventorySystem::InventorySystem(Inventory* pInventory) : pInventory_(pInventory)
 {
     assert(pInventory);
 }
 
-InventorySystem::~InventorySystem()
-{
-}
-
 //---------------------------------------------------------
 // Desc:   an entity by input id will have its own inventory
 //---------------------------------------------------------
-void InventorySystem::AddInventory(const EntityID id)
+bool InventorySystem::AddInventory(const EntityID id)
 {
     Inventory& comp = *pInventory_;
 
     // check if input entity already has an inventory
     if (comp.ownersIds.binary_search(id))
-        return;
+    {
+        LogErr(LOG, ERR_RECORD_ALREADY_EXIST, id);
+        return false;
+    }
 
     // find a place for sorted insertion
     const index idx = comp.ownersIds.get_insert_idx(id);
@@ -44,6 +47,8 @@ void InventorySystem::AddInventory(const EntityID id)
     // add an empty inventory for entity
     comp.ownersIds.insert_before(idx, id);
     comp.inventories.insert_before(idx, InventoryData());
+
+    return true;
 }
 
 //---------------------------------------------------------
@@ -51,27 +56,25 @@ void InventorySystem::AddInventory(const EntityID id)
 //---------------------------------------------------------
 void InventorySystem::AddItem(const EntityID ownerId, const EntityID itemId)
 {
-    Inventory& comp = *pInventory_;
-    const index idx = comp.ownersIds.get_idx(ownerId);
-
-    // check if entity has inventory
-    if (comp.ownersIds[idx] != ownerId)
+    index idx = GetIdx(ownerId);
+    if (idx == 0)
     {
-        LogErr(LOG, "no inventory related to entity: %" PRIu32, ownerId);
+        LogErr(LOG, ERR_NO_INVENTORY, ownerId);
         return;
     }
 
     // prevent double adding
-    InventoryData& inventory = comp.inventories[idx];
+    InventoryData& inventory = pInventory_->inventories[idx];
 
     if (inventory.items.binary_search(itemId))
     {
-        LogErr(LOG, "already has an item (%" PRIu32 ") in the inventory of entity: %" PRIu32, itemId, ownerId);
+        LogErr(LOG, "entity (%u) already has an item (%u) in its inventory", ownerId, itemId);
         return;
     }
 
     // add an item
-    inventory.items.push_back(itemId);
+    idx = inventory.items.get_insert_idx(itemId);
+    inventory.items.insert_before(idx, itemId);
 }
 
 //---------------------------------------------------------
@@ -79,6 +82,7 @@ void InventorySystem::AddItem(const EntityID ownerId, const EntityID itemId)
 //---------------------------------------------------------
 void InventorySystem::DropItem(const EntityID ownerId, const EntityID itemId)
 {
+    assert(0 && "IMPELEMENT ME!");
 }
 
 //---------------------------------------------------------
@@ -90,6 +94,7 @@ void InventorySystem::MoveItem(
     const EntityID ownerIdDst,
     const EntityID itemId)
 {
+    assert(0 && "IMPLEMENT ME!");
 }
 
 //---------------------------------------------------------
@@ -99,27 +104,38 @@ void InventorySystem::MoveItem(
 //---------------------------------------------------------
 EntityID InventorySystem::GetItemByIdx(const EntityID ownerId, const index itemIdx)
 {
-    Inventory& comp = *pInventory_;
-    const index ownerIdx = comp.ownersIds.get_idx(ownerId);
+    const index ownerIdx = GetIdx(ownerId);
 
-    // check if entity has inventory
-    if (comp.ownersIds[ownerIdx] != ownerId)
+    if (ownerIdx == 0)
     {
-        LogErr(LOG, "no inventory related to entity: %" PRIu32, ownerId);
+        LogErr(LOG, ERR_NO_INVENTORY, ownerId);
         return INVALID_ENTT_ID;
     }
 
-    InventoryData& inventory = comp.inventories[ownerIdx];
-    const size numItems = inventory.items.size();
+    const InventoryData& inventory = pInventory_->inventories[ownerIdx];
 
-    // check if there is such item
-    if (itemIdx >= 0 && itemIdx < numItems)
+    if (itemIdx < 0 && itemIdx >= inventory.items.size())
     {
-        return inventory.items[itemIdx];
+        LogErr(LOG, "invalid item idx (%d) for inventory of entt (%u)", (int)itemIdx, ownerId);
+        return INVALID_ENTT_ID;
     }
 
-    LogErr(LOG, "no item by idx (%d) in inventory of entity: %" PRIu32, (int)itemIdx, ownerId);
-    return INVALID_ENTT_ID;
+    return inventory.items[itemIdx];
 }
 
+//---------------------------------------------------------
+// return an index to data of entity by ID
+//---------------------------------------------------------
+index InventorySystem::GetIdx(const EntityID id) const
+{
+    const cvector<EntityID>& ids = pInventory_->ownersIds;
+    const index idx = ids.get_idx(id);
+
+    if (ids.is_valid_index(idx) && ids[idx] == id)
+        return idx;
+
+    LogErr(LOG, ERR_INVALID_ID, id);
+    return 0;
 }
+
+} // namespace

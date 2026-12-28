@@ -397,6 +397,17 @@ Sphere FacadeEngineToUI::GetEnttColliderWorldSphere(const EntityID id) const
 }
 
 //---------------------------------------------------------
+// update collider (in local space) of entity by id
+//---------------------------------------------------------
+bool FacadeEngineToUI::SetEnttLocalCollider(const EntityID id,
+                                            const Vec3 center,
+                                            const Vec3 extents,
+                                            const float radius)
+{
+    return pEnttMgr_->colliderSys_.SetLocalCollider(id, center, extents, radius);
+}
+
+//---------------------------------------------------------
 // output:  a code of light type which is added to entity by ID
 // return:  false - if there is no light which is added to the entity;
 //---------------------------------------------------------

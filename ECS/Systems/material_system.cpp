@@ -26,8 +26,7 @@ static cvector<index> s_Idxs;
 //---------------------------------------------------------
 // constructor
 //---------------------------------------------------------
-MaterialSystem::MaterialSystem(Material* pMaterialComponent, NameSystem* pNameSys)
-    :
+MaterialSystem::MaterialSystem(Material* pMaterialComponent, NameSystem* pNameSys) :
     pMaterialComponent_(pMaterialComponent),
     pNameSystem_(pNameSys)
 {
@@ -41,7 +40,7 @@ MaterialSystem::MaterialSystem(Material* pMaterialComponent, NameSystem* pNameSy
 //                         to a single submesh of the entity)
 //         - numSubmeshes: how many meshes does input entity have
 //---------------------------------------------------------
-void MaterialSystem::AddRecord(
+bool MaterialSystem::AddRecord(
     const EntityID enttId,
     const MaterialID* materialsIds,
     const size numSubmeshes)
@@ -54,8 +53,8 @@ void MaterialSystem::AddRecord(
 
     if (comp.enttsIds.binary_search(enttId))
     {
-        LogErr(LOG, "there is already an entity by ID: %u", enttId);
-        return;
+        LogErr(LOG, ERR_RECORD_ALREADY_EXIST, enttId);
+        return false;
     }
 
     // add a record (here we execute sorted insertion into the data arrays)
@@ -63,14 +62,16 @@ void MaterialSystem::AddRecord(
 
     comp.enttsIds.insert_before(idx, enttId);
     comp.data.insert_before(idx, MaterialData(materialsIds, numSubmeshes));
+
+    return true;
 }
 
 //---------------------------------------------------------
-// Desc:   set a material (matID) for subset/mesh (enttSubmeshId) of entity (enttID)
+// Desc:   set a material (matID) for subset/mesh (meshIdx) of entity (enttID)
 //---------------------------------------------------------
 void MaterialSystem::SetMaterial(
     const EntityID enttId,
-    const SubmeshID enttSubmeshId,
+    const SubmeshID meshIdx,
     const MaterialID matId)
 {
     Material& comp = *pMaterialComponent_;
@@ -80,15 +81,15 @@ void MaterialSystem::SetMaterial(
     if (idx == 0)
         return;
 
-    // if input submesh id is invalid (is too big)
-    if ((vsize)enttSubmeshId >= comp.data[idx].materialsIds.size())
+    // is mesh index valid?
+    if (meshIdx >= 0 && (vsize)meshIdx >= comp.data[idx].materialsIds.size())
     {
-        LogErr(LOG, ERR_INVALID_ID, enttSubmeshId);
+        LogErr(LOG, ERR_INVALID_ID, meshIdx);
         return;
     }
 
     // set new material id for a submesh
-    comp.data[idx].materialsIds[enttSubmeshId] = matId;
+    comp.data[idx].materialsIds[meshIdx] = matId;
 }
 
 //---------------------------------------------------------
@@ -104,43 +105,14 @@ void MaterialSystem::GetDataByEnttsIds(
     const Material& comp = *pMaterialComponent_;
 
     comp.enttsIds.get_idxs(ids, s_Idxs);
-
-#if DEBUG || _DEBUG
-    //CheckEnttsHaveMaterialComponent(ids.data(), s_Idxs.data(), ids.size());
-#endif
-
     outData.resize(ids.size());
 
     for (int i = 0; const index idx : s_Idxs)
-        outData[i++] = comp.data[idx];
-}
-
-
-// =================================================================================
-// Private helper methods
-// =================================================================================
-
-//---------------------------------------------------------
-// print an error message into console if there is no entity
-// by particular ID in the Material component
-//---------------------------------------------------------
-void MaterialSystem::CheckEnttsHaveMaterialComponent(
-    const EntityID* ids,
-    const index* idxs,              // expected idxs of entity IDs in the Material component
-    const size numEntts) const
-{
-    assert(ids);
-    assert(idxs);
-    assert(numEntts > 0);
-
-    const char* errMsg = "entt ([%u] name: %s) hasn't a Material component!";
-
-    for (index i = 0; i < numEntts; ++i)
     {
-        if (pMaterialComponent_->enttsIds[idxs[i]] != ids[i])
-        {
-            LogErr(LOG, errMsg, ids[i], pNameSystem_->GetNameById(ids[i]));
-        }
+        assert(comp.enttsIds.is_valid_index(idx));
+        assert(comp.enttsIds[idx] == ids[i]);
+
+        outData[i++] = comp.data[idx];
     }
 }
 

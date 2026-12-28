@@ -24,11 +24,7 @@ public:
     ModelSystem(Model* pModelComponent);
     ~ModelSystem() {}
 
-    void AddRecords(
-        const EntityID* enttsIDs,
-        const ModelID modelID,
-        const size numEntts);
-
+    bool AddRecords   (const EntityID* enttsIDs, const ModelID modelID, const size numEntts);
     void RemoveRecords(const EntityID* ids, const size numEntts);
 
     ModelID GetModelIdRelatedToEntt(const EntityID enttID) const;

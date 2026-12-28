@@ -41,7 +41,7 @@ public:
 
     void FocusOnEntity(const EntityID camId, const EntityID targetId);
 
-    void AddRecord   (const EntityID id, const CameraData& data);
+    bool AddRecord   (const EntityID id, const CameraData& data);
     void RemoveRecord(const EntityID id);
 
     void Strafe      (const EntityID id, const float dist);

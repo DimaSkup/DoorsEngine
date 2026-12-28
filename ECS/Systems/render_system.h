@@ -25,7 +25,7 @@ public:
 
     ~RenderSystem() {}
 
-    void AddRecords   (const EntityID* ids, const size numEntts);
+    bool AddRecords   (const EntityID* ids, const size numEntts);
     void RemoveRecords(const EntityID* ids, const size numEntts);
     void RemoveRecord (const EntityID id);
     bool HasEntity    (const EntityID id) const;

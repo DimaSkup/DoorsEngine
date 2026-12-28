@@ -33,9 +33,9 @@ public:
     //
     // Public creation API
     //
-    void AddDirLight  (const EntityID id, const DirLight& initData);
-    void AddPointLight(const EntityID id, const PointLight& initData);
-    void AddSpotLight (const EntityID id, const SpotLight& initData);
+    bool AddDirLight  (const EntityID id, const DirLight& initData);
+    bool AddPointLight(const EntityID id, const PointLight& initData);
+    bool AddSpotLight (const EntityID id, const SpotLight& initData);
 
     //
     // Public update API
@@ -95,7 +95,7 @@ public:
         cvector<DirectX::XMFLOAT3>& outDirections) const;
 
     // get data for a single entity
-    bool GetDirectedLightData(const EntityID id, ECS::DirLight&   outData)  const;
+    bool GetDirectedLightData(const EntityID id, ECS::DirLight&   outData) const;
     bool GetPointLightData   (const EntityID id, ECS::PointLight& outData) const;
     bool GetSpotLightData    (const EntityID id, ECS::SpotLight&  outData) const;
 
@@ -127,7 +127,7 @@ inline index LightSystem::GetIdxById(const EntityID id) const
 {
     const index idx = pLightComp_->ids.get_idx(id);
 
-    if (pLightComp_->ids.is_valid_index(idx))
+    if (pLightComp_->ids.is_valid_index(idx) && pLightComp_->ids[idx] == id)
         return idx;
 
     return -1;
@@ -140,7 +140,7 @@ inline index GetIdxFromArrById(const cvector<EntityID>& ids, const EntityID id)
 {
     const index idx = ids.get_idx(id);
 
-    if (ids.is_valid_index(idx))
+    if (ids.is_valid_index(idx) && ids[idx] == id)
         return idx;
 
     return -1;

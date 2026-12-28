@@ -60,9 +60,9 @@ void ComponentLoaderCollider::Load(const char* filepath, EntityMgr* pEnttMgr)
         // read collider's params
 
         FileReadStr   (fp, "type:", colliderTypeName);
-        FileReadFloat3(fp, "localCenter:", &center.x);
-        FileReadFloat3(fp, "localExtents:", &extents.x);
-        FileReadFloat (fp, "localRadius:", &radius);
+        FileReadFloat3(fp, "lc:", &center.x);
+        FileReadFloat3(fp, "le:", &extents.x);
+        FileReadFloat (fp, "lr:", &radius);
 
         //---------------------------------------
         // add component

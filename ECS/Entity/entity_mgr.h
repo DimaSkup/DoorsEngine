@@ -341,12 +341,6 @@ private:
     IECSFacade* pFacade_ = nullptr;
 };
 
-//---------------------------------------------------------
-// global instance
-//---------------------------------------------------------
-//extern EntityMgr g_EnttMgr;
-
-
 //==================================================================================
 // inline functions
 //==================================================================================
@@ -357,8 +351,10 @@ private:
 inline index EntityMgr::GetEnttIdx(const EntityID id) const
 {
     const index idx = ids_.get_idx(id);
-    assert(idx > 0 && idx < ids_.size());
-    return idx;
+    if (idx > 0 && idx < ids_.size() && ids_[idx] == id)
+        return idx;
+
+    return 0;
 }
 
 //---------------------------------------------------------
@@ -366,7 +362,11 @@ inline index EntityMgr::GetEnttIdx(const EntityID id) const
 //---------------------------------------------------------
 inline const char* EntityMgr::GetComponentName(const eComponentType comp) const
 {
-    return componentNames_.at(comp).c_str();
+    const auto& it = componentNames_.find(comp);
+    if (it == componentNames_.end())
+        return "Invalid";
+
+    return it->second.c_str();
 }
 
 //---------------------------------------------------------
@@ -398,7 +398,7 @@ inline u32Flags EntityMgr::GetComponents(const EntityID id) const
 //---------------------------------------------------------
 inline bool EntityMgr::HasEntt(const EntityID id) const
 {
-    return ids_.binary_search(id);
+    return ids_.binary_search(id) && (id != INVALID_ENTT_ID);
 }
 
 inline bool EntityMgr::HasEntts(const EntityID* ids, const size numEntts) const

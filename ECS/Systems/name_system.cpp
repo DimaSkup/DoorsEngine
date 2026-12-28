@@ -82,10 +82,9 @@ bool NameSystem::AddRecord(const EntityID id, const char* name)
 
     if (!IsUnique(name))
     {
-        LogErr(LOG, "not unique name (entt_id: %" PRIu32 ", name: %s)", id, name);
+        LogErr(LOG, "name '%s' isn't unique", name);
         return false;
     } 
-
 
     Name& comp = *pNameComponent_;
     const index idx = comp.ids.get_insert_idx(id);
@@ -93,7 +92,8 @@ bool NameSystem::AddRecord(const EntityID id, const char* name)
     // execute sorted insertion of ID + name
     comp.ids.insert_before(idx, id);
     comp.names.insert_before(idx, EnttName());
-    strcpy(comp.names[idx].name, name);
+
+    snprintf(comp.names[idx].name, MAX_LEN_ENTT_NAME, "%s", name);
 
     return true;
 }
@@ -111,7 +111,6 @@ bool NameSystem::AddRecords(
     assert(names);
     assert(numEntts > 0);
 
-
     // check if each input name is not empty and is unique
     for (index i = 0; i < numEntts; ++i)
     {
@@ -125,7 +124,7 @@ bool NameSystem::AddRecords(
 
         if (!IsUnique(name))
         {
-            LogErr(LOG, "name by idx[%td] isn't unique (entt_id: %" PRIu32 ", name: %s)", i, ids[i], name);
+            LogErr(LOG, "name '%s' isn't unique", name);
             return false;
         }
     }
@@ -165,11 +164,10 @@ index NameSystem::GetIdx(const char* name) const
     for (index i = 0; i < pNameComponent_->names.size(); ++i)
     {
         if (strcmp(pNameComponent_->names[i].name, name) == 0)
-        {
             return i;
-        }
     }
 
+    LogErr(LOG, ERR_NO_ENTT_BY_NAME, name);
     return 0;
 }
 
@@ -193,21 +191,8 @@ EntityID NameSystem::GetIdByName(const char* name) const
         return comp.ids[idx];
 
     Dump();
-
-    LogErr(LOG, "no entity by name (%s)", name);
+    LogErr(LOG, ERR_NO_ENTT_BY_NAME, name);
     return INVALID_ENTT_ID;
-}
-
-//---------------------------------------------------------
-// Desc:  get arr of entities IDs by input arr of names
-//---------------------------------------------------------
-void NameSystem::GetIdsByNames(
-    const char** names,
-    const size numNames,
-    cvector<EntityID>& outIds) const
-{
-    outIds.resize(numNames);
-    GetIdsByNames(names, numNames, outIds.data());
 }
 
 //---------------------------------------------------------
@@ -235,7 +220,11 @@ void NameSystem::GetIdsByNames(
         const index idx = GetIdx(names[i]);
 
         if (idx == 0)
+        {
             LogErr(LOG, "can't get an index of entity by name: %s", names[i]);
+            s_Idxs[i] = 0;
+            continue;
+        }
 
         s_Idxs[i] = idx;
     }
@@ -251,12 +240,13 @@ void NameSystem::GetIdsByNames(
 const char* NameSystem::GetNameById(const EntityID id) const
 {
     const Name& comp = *pNameComponent_;
-    index        idx = comp.ids.get_idx(id);
+    const index  idx = comp.ids.get_idx(id);
 
-    if (!comp.names.is_valid_index(idx))
-        idx = 0;
+    if (idx > 0 && idx < comp.ids.size() && comp.ids[idx] == id)
+        return comp.names[idx].name;
 
-    return comp.names[idx].name;
+    LogErr(LOG, ERR_INVALID_ID, id);
+    return comp.names[0].name;
 }
 
 //-----------------------------------------------------
@@ -264,11 +254,7 @@ const char* NameSystem::GetNameById(const EntityID id) const
 //-----------------------------------------------------
 bool NameSystem::IsUnique(const char* name) const
 {
-    if (IsStrEmpty(name))
-    {
-        LogErr(LOG, ERR_EMPTY_NAME);
-        return false;
-    }
+    assert(name && name[0] != '\0');
 
     for (index i = 0; i < pNameComponent_->names.size(); ++i)
     {

@@ -102,12 +102,17 @@ void CameraSystem::FocusOnEntity(const EntityID camId, const EntityID targetId)
 // =================================================================================
 //                        public API: add / remove
 // =================================================================================
-void CameraSystem::AddRecord(const EntityID id, const CameraData& data)
+
+//---------------------------------------------------------
+// Desc:  bind a camera for entity by ID
+// Ret:   false - if we fucked up
+//---------------------------------------------------------
+bool CameraSystem::AddRecord(const EntityID id, const CameraData& data)
 {
     if (pCamera_->data.contains(id))
     {
         LogErr(LOG, "can't add a new record; there is already such by ID: %ud", id);
-        return;
+        return false;
     }
 
     // make a record and setup proj matrix
@@ -117,6 +122,8 @@ void CameraSystem::AddRecord(const EntityID id, const CameraData& data)
     // setup the "base view matrix" which is used for 2D rendering
     const DirectX::XMMATRIX& editorCamView = UpdateView(id);
     SetBaseViewMatrix(id, editorCamView);
+
+    return true;
 }
 
 ///////////////////////////////////////////////////////////

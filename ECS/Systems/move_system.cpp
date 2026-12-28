@@ -45,7 +45,12 @@ void MoveSystem::Update(const float deltaTime)
 // ================================================================================
 //                      PUBLIC CREATION / DELETING API
 // ================================================================================
-void MoveSystem::AddRecords(
+
+//---------------------------------------------------------
+// Desc:  add a Movement component to each input entity
+// Ret:   false - if we fucked up
+//---------------------------------------------------------
+bool MoveSystem::AddRecords(
     const EntityID* ids,
     const DirectX::XMFLOAT3* translations,
     const DirectX::XMVECTOR* rotationQuats,
@@ -62,7 +67,6 @@ void MoveSystem::AddRecords(
     cvector<DirectX::XMFLOAT4> packedTrScales(numEntts);
     cvector<DirectX::XMVECTOR> normRotQuats(numEntts);
     const DirectX::XMFLOAT3* tr = translations;
-
 
     // pack translation and uniformScale into a single XMFLOAT4
     for (index i = 0; i < numEntts; ++i)
@@ -99,6 +103,8 @@ void MoveSystem::AddRecords(
 
     for (index i = 0; i < numEntts; ++i)
         comp.rotationQuats_.insert_before(idxs[i] + i, normRotQuats[i]);
+
+    return true;
 }
 
 ///////////////////////////////////////////////////////////

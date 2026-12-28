@@ -69,9 +69,38 @@ const EnttColliderData* EnttColliderController::GetData() const
 //---------------------------------------------------------
 void EnttColliderController::ExecCmd(const CmdBase* pCmd, const EntityID id)
 {
-    assert(g_pFacade);
     assert(pCmd);
     assert(id != INVALID_ENTT_ID);
+
+    // prev data
+    const Vec3 center = pData_->localBox.MidPoint();
+    const Vec3 extents = pData_->localBox.Extents();
+    const float radius = pData_->localSphere.radius;
+
+    // update collider params according to the command type
+    switch (pCmd->type_)
+    {
+        case CHANGE_COLLIDER_LOCAL_CENTER:
+        {
+            const Vec3 newCenter = pCmd->GetVec3();
+            g_pFacade->SetEnttLocalCollider(id, newCenter, extents, radius);
+            break;
+        }
+        case CHANGE_COLLIDER_LOCAL_BOX_EXTENTS:
+        {
+            const Vec3 newExtents = pCmd->GetVec3();
+            g_pFacade->SetEnttLocalCollider(id, center, newExtents, radius);
+            break;
+        }
+        case CHANGE_COLLIDER_LOCAL_SPHERE_RADIUS:
+        {
+            const float newRadius = pCmd->GetFloat();
+            g_pFacade->SetEnttLocalCollider(id, center, extents, newRadius);
+            break;
+        }
+        default:
+            LogErr(LOG, "invalid cmd");
+    }
 }
 
 //---------------------------------------------------------
@@ -79,7 +108,6 @@ void EnttColliderController::ExecCmd(const CmdBase* pCmd, const EntityID id)
 //---------------------------------------------------------
 void EnttColliderController::UndoCmd(const CmdBase* pCmd, const EntityID id)
 {
-    assert(g_pFacade);
     assert(pCmd);
     assert(id != INVALID_ENTT_ID);
 }

@@ -22,15 +22,18 @@ class InventorySystem
 {
 public:
     InventorySystem(Inventory* pInventory);
-    ~InventorySystem();
+    ~InventorySystem() {};
 
-    void AddInventory(const EntityID id);
+    bool AddInventory(const EntityID id);
 
     void AddItem(const EntityID ownerId, const EntityID itemId);
     void DropItem(const EntityID ownerId, const EntityID itemId);
     void MoveItem(const EntityID ownerIdSrc, const EntityID ownerIdDst, const EntityID itemId);
 
-    EntityID GetItemByIdx(const EntityID ownerId, const index idx);
+    EntityID GetItemByIdx(const EntityID ownerId, const index itemIdx);
+
+private:
+    index GetIdx(const EntityID ownerId) const;
 
 private:
     Inventory* pInventory_ = nullptr;   // a ptr to the inventory component

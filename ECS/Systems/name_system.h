@@ -39,7 +39,6 @@ public:
     EntityID    GetIdByName(const char* name) const;
     const char* GetNameById(const EntityID id) const;
 
-    void GetIdsByNames(const char** names, const size numNames, cvector<EntityID>& outIds) const;
     void GetIdsByNames(const char** names, const size numNames, EntityID* outIdsArr)       const;
 
     bool IsUnique(const char* name) const;

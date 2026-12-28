@@ -32,7 +32,7 @@ public:
 
 	void Update(const float deltaTime);
 
-    void AddRecords(
+    bool AddRecords(
         const EntityID* ids,
         const DirectX::XMFLOAT3* translations,
         const DirectX::XMVECTOR* rotationQuats,

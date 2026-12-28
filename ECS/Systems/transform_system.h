@@ -32,7 +32,7 @@ public:
     //*****************************************************
     // ADD / REMOVE
     //*****************************************************
-    void AddRecords(
+    bool AddRecords(
         const EntityID* ids,
         const DirectX::XMFLOAT3* positions,
         const DirectX::XMVECTOR* rotQuats,
@@ -47,7 +47,7 @@ public:
     //*****************************************************
 
     // GETTERS
-    void GetTransform(const EntityID id, Vec3& pos, Vec4& rotQuat, float& scale);
+    void GetTransform(const EntityID id, Vec3& pos, Vec4& rotQuat, float& scale) const;
 
     Vec3                     GetPosVec3     (const EntityID id) const;
     DirectX::XMVECTOR        GetPosXmVec    (const EntityID id) const;
@@ -60,6 +60,7 @@ public:
     DirectX::XMFLOAT4        GetDirFloat4   (const EntityID id) const;
 
     const DirectX::XMVECTOR& GetRotationQuat(const EntityID id) const;
+    Vec4                     GetRotQuatVec4 (const EntityID id) const;
     float                    GetScale       (const EntityID id) const;
 
     void GetPosAndDir(const EntityID id,

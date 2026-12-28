@@ -85,18 +85,19 @@ static const char* AVAIL_LOCALES[] = { "en", "ru", "ua" };
 //
 // errors
 //
-static const char ERR_INVALID_FILE[]        = "you've opened a wrong file";
-static const char ERR_INVALID_ID[]          = "invalid id: %u";
-static const char ERR_EMPTY_NAME[]          = "empty name";
-static const char ERR_EMPTY_PATH[]          = "empty path";
-static const char ERR_OPEN_FILE[]           = "can't open a file: %s";
-static const char ERR_EMPTY_STR[]           = "empty str";
-static const char ERR_EMPTY_KEY[]           = "empty key";
-static const char ERR_NO_ENTT_BY_NAME[]     = "no entt by name: %s";
-static const char ERR_ALLOC_MEM[]           = "can't allocate memory";
-static const char ERR_ALLOC_MEM_FOR[]       = "can't allocate memory for: %s";
-static const char ERR_NO_RESOURCE_BY_ID[]   = "no resource by id: %d";
-static const char ERR_NO_RESOURCE_BY_NAME[] = "no resource by name: %s";
+static const char ERR_INVALID_FILE[]            = "you've opened a wrong file";
+static const char ERR_INVALID_ID[]              = "invalid id: %u";
+static const char ERR_EMPTY_NAME[]              = "empty name";
+static const char ERR_EMPTY_PATH[]              = "empty path";
+static const char ERR_OPEN_FILE[]               = "can't open a file: %s";
+static const char ERR_EMPTY_STR[]               = "empty str";
+static const char ERR_EMPTY_KEY[]               = "empty key";
+static const char ERR_NO_ENTT_BY_NAME[]         = "no entt by name: %s";
+static const char ERR_ALLOC_MEM[]               = "can't allocate memory";
+static const char ERR_ALLOC_MEM_FOR[]           = "can't allocate memory for: %s";
+static const char ERR_NO_RESOURCE_BY_ID[]       = "no resource by id: %d";
+static const char ERR_NO_RESOURCE_BY_NAME[]     = "no resource by name: %s";
+static const char ERR_RECORD_ALREADY_EXIST[]    = "there is already a record for entt by id: %u";
 
 //
 // paths ( Rel - relative )

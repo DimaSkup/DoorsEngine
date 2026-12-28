@@ -51,6 +51,7 @@
     <ClInclude Include="Components\weapon.h" />
     <ClInclude Include="Entity\entity_mgr.h" />
     <ClInclude Include="Entity\entity_load.h" />
+    <ClInclude Include="Entity\entity_save.h" />
     <ClInclude Include="Events\IEvent.h" />
     <ClInclude Include="Load\comp_loader_camera.h" />
     <ClInclude Include="Load\comp_loader_collider.h" />
@@ -92,6 +93,7 @@
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Create</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="Entity\entity_save.cpp" />
     <ClCompile Include="Load\comp_loader_material.cpp" />
     <ClCompile Include="Entity\entity_mgr.cpp" />
     <ClCompile Include="Entity\entity_load.cpp" />

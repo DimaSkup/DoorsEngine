@@ -13,7 +13,6 @@
     Created:   23.11.2026 by DimaSkup
 \**********************************************************************************/
 #pragma once
-
 #include "entity_mgr.h"
 
 namespace ECS
